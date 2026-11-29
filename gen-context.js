@@ -4289,6 +4289,8 @@ __factories["./src/config/defaults"] = function(module, exports) {
       // (clangd/gopls/rust-analyzer), cached per content hash + server binary,
       // silent regex fallback. lspServers lays { ".ext": ["cmd", ...] } entries
       // over the built-in registry — commands are spawned directly, never a shell.
+      // A config file may name only the built-in servers; other commands need
+      // SIGMAP_TRUST_PROJECT_COMMANDS=1 in the environment (lsp_symbols.js).
       lsp: false,
       lspServers: {},
       // T4 spike (#618): read a CI-produced index.scip at the repo root as a
@@ -13962,6 +13964,34 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
     '.rs': ['rust-analyzer'],
   };
 
+  // A config file travels with its repository, so on its own it may choose among the
+  // servers SigMap already knows and nothing else: the bare name, plus arguments that
+  // only pick the transport (clangd's `--query-driver`, for one, runs programs). Any
+  // other command needs the user's say-so from outside the project.
+  const KNOWN_SERVERS = new Set(Object.values(DEFAULT_SERVERS).map((cmd) => cmd[0]));
+  const TRANSPORT_ARGS = new Set(['--stdio', '-stdio', 'stdio', 'serve']);
+  const TRUST_ENV = 'SIGMAP_TRUST_PROJECT_COMMANDS';
+  const _warnedExts = new Set();
+
+  /**
+   * The command for an extension: the config's override when it may be run, else the
+   * built-in one. An empty override still turns the extension off.
+   * @param {string} ext
+   * @param {object} [overrides] - `exactness.lspServers`
+   * @returns {string[]|undefined}
+   */
+  function serverFor(ext, overrides) {
+    const own = overrides && Object.prototype.hasOwnProperty.call(overrides, ext) ? overrides[ext] : null;
+    if (!own) return DEFAULT_SERVERS[ext];
+    if (!Array.isArray(own) || own.length === 0 || process.env[TRUST_ENV] === '1') return own;
+    if (KNOWN_SERVERS.has(own[0]) && own.slice(1).every((arg) => TRANSPORT_ARGS.has(arg))) return own;
+    if (!_warnedExts.has(ext)) {
+      _warnedExts.add(ext);
+      process.stderr.write(`[sigmap] exactness.lspServers[${JSON.stringify(ext)}] ignored: a config file may name only ${[...KNOWN_SERVERS].join(', ')}, by bare name with transport arguments. Set ${TRUST_ENV}=1 to run other commands.\n`);
+    }
+    return DEFAULT_SERVERS[ext];
+  }
+
   const LANGUAGE_IDS = {
     '.c': 'c', '.cc': 'cpp', '.cpp': 'cpp', '.cxx': 'cpp',
     '.h': 'cpp', '.hpp': 'cpp', '.hh': 'cpp',
@@ -14074,7 +14104,7 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
   function extractViaLsp(filePath, src, serverOverrides, cwd) {
     if (!src || typeof src !== 'string') return null;
     const ext = path.extname(filePath).toLowerCase();
-    const cmd = (serverOverrides && serverOverrides[ext]) || DEFAULT_SERVERS[ext];
+    const cmd = serverFor(ext, serverOverrides);
     if (!Array.isArray(cmd) || cmd.length === 0) return null;
     const cmdKey = cmd.join(' ');
     if (_deadServers.has(cmdKey)) return null;
@@ -14118,7 +14148,7 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
     return [..._labels].sort();
   }
 
-  module.exports = { extractViaLsp, acceptLabel, toolchainLabels, DEFAULT_SERVERS };
+  module.exports = { extractViaLsp, serverFor, acceptLabel, toolchainLabels, DEFAULT_SERVERS };
   
 };
 

@@ -40,8 +40,10 @@ function repo(exactness) {
   return dir;
 }
 
+// These cases point a project's config at a fake server, which a config file may only
+// do when the user says so (config-project-commands.test.js covers the refusal).
 function generate(dir, env) {
-  execFileSync('node', [CLI], { cwd: dir, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, ...env } });
+  execFileSync('node', [CLI], { cwd: dir, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, SIGMAP_TRUST_PROJECT_COMMANDS: '1', ...env } });
   return fs.readFileSync(path.join(dir, '.github', 'copilot-instructions.md'), 'utf8');
 }
 const stable = (s) => s.split('\n').filter((l) => !/<!-- Updated:/.test(l)).join('\n');
