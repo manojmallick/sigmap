@@ -139,9 +139,13 @@ try {
   });
 
   test('one refresh is one request', () => {
+    // Loaded in a child that runs to its natural end: a request the loader merely started
+    // is only sent once its event loop turns, which never happens inside this test.
+    const dir = project(`${server.base}/once.json`);
+    const script = `require(${JSON.stringify(path.join(ROOT, 'src', 'config', 'loader.js'))}).loadConfig(${JSON.stringify(dir)})`;
     const before = hits().filter((u) => u === '/once.json').length;
-    load(project(`${server.base}/once.json`));
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+    const r = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', timeout: 60000 });
+    assert.strictEqual(r.status, 0, r.stderr);
     assert.strictEqual(hits().filter((u) => u === '/once.json').length - before, 1);
   });
 
