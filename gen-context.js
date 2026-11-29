@@ -14010,24 +14010,60 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
   // flag on but no server pays one fast ENOENT, not one per file), and the
   // cache file is loaded once and written through on miss.
   const _deadServers = new Set();
-  const _serverStat = new Map(); // cmd key → binary stat fragment | null
+  const _serverStat = new Map(); // project + command name → { program, stat } | null
   let _cache = null;
   let _cachePath = null;
   const _labels = new Set();
 
-  function _resolveBinaryStat(cmd0) {
-    if (_serverStat.has(cmd0)) return _serverStat.get(cmd0);
+  const NPM_BIN_DIR = /(^|[\\/])node_modules[\\/]\.bin[\\/]?$/;
+
+  /**
+   * Where a bare server name is run from: the first executable on an absolute PATH entry
+   * outside the project. The name is never handed to the OS as it is, because Windows
+   * looks in the current directory before PATH and a relative PATH entry means the
+   * current directory too, and that directory is the repository being read. npm's
+   * node_modules/.bin entries are skipped for the same reason.
+   *
+   * @param {string} name - command with no directory part
+   * @param {string} [projectDir]
+   * @returns {string|null} absolute path
+   */
+  function findOnPath(name, projectDir) {
+    const suffixes = process.platform === 'win32' && !/\.(exe|com)$/i.test(name) ? ['.exe', '.com'] : [''];
+    // compared as real paths: the project is often reached through a symlink
+    const real = (d) => { try { return fs.realpathSync(d); } catch (_) { return path.resolve(d); } };
+    const own = new Set([process.cwd(), projectDir || process.cwd()].map(real));
+    for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
+      if (!path.isAbsolute(dir) || NPM_BIN_DIR.test(dir) || own.has(real(dir))) continue;
+      for (const suffix of suffixes) {
+        const candidate = path.join(dir, name + suffix);
+        try {
+          if (!fs.statSync(candidate).isFile()) continue;
+          fs.accessSync(candidate, fs.constants.X_OK);
+          return candidate;
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The program to spawn for a command name, with the size and mtime that key the cache.
+   * A name with a directory part is the user's own explicit choice and is used as it is.
+   * @returns {{ program: string, stat: string }|null} null when there is nothing to run
+   */
+  function _resolveServer(cmd0, projectDir) {
+    const key = `${projectDir || ''}\0${cmd0}`;
+    if (_serverStat.has(key)) return _serverStat.get(key);
     let out = null;
-    const candidates = path.isAbsolute(cmd0)
-      ? [cmd0]
-      : String(process.env.PATH || '').split(path.delimiter).map((d) => path.join(d, cmd0));
-    for (const c of candidates) {
+    const program = /[\\/]/.test(cmd0) ? cmd0 : findOnPath(cmd0, projectDir);
+    if (program) {
       try {
-        const st = fs.statSync(c);
-        if (st.isFile()) { out = `${st.size}:${Math.round(st.mtimeMs)}`; break; }
+        const st = fs.statSync(program);
+        if (st.isFile()) out = { program, stat: `${st.size}:${Math.round(st.mtimeMs)}` };
       } catch (_) {}
     }
-    _serverStat.set(cmd0, out);
+    _serverStat.set(key, out);
     return out;
   }
 
@@ -14109,17 +14145,19 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
     const cmdKey = cmd.join(' ');
     if (_deadServers.has(cmdKey)) return null;
 
-    const binStat = _resolveBinaryStat(cmd[0]);
+    const server = _resolveServer(cmd[0], cwd);
+    if (!server) {
+      _deadServers.add(cmdKey);
+      return null;
+    }
     const cache = cwd ? _loadCache(cwd) : null;
-    const key = binStat
-      ? `${crypto.createHash('sha1').update(src).digest('hex')}|${cmdKey}|${binStat}`
-      : null;
-    if (cache && key && Array.isArray(cache.entries[key])) {
+    const key = `${crypto.createHash('sha1').update(src).digest('hex')}|${cmdKey}|${server.stat}`;
+    if (cache && Array.isArray(cache.entries[key])) {
       return { sigs: cache.entries[key], label: cache.servers[cmdKey] || null };
     }
 
     const languageId = LANGUAGE_IDS[ext] || 'plaintext';
-    const out = documentSymbols(cmd, filePath, src, languageId);
+    const out = documentSymbols([server.program, ...cmd.slice(1)], filePath, src, languageId);
     if (!out || out.missing || !out.symbols) {
       if (out && out.missing) _deadServers.add(cmdKey);
       return null;
