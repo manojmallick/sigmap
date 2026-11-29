@@ -5,52 +5,113 @@ const path = require('path');
 const { DEFAULTS } = require('./defaults');
 
 const BASE_CONFIG_TTL_MS = 60 * 60 * 1000; // 1 hour
+const MAX_BASE_BYTES = 1024 * 1024;
+
+// Plain http gives anyone on the network path a say in the config, so it is accepted
+// only where the request never leaves this machine.
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+// Runs in a child Node process so that loading stays synchronous. Shell-free:
+// execFileSync runs the node binary directly and the URL is an argv value, never part
+// of a command string. Redirects are not followed: any status but 200 is a refusal.
+const SYNC_FETCH = [
+  'const u = process.argv[1], max = Number(process.argv[2]);',
+  'const fail = (why) => { process.stderr.write(why); process.exit(2); };',
+  "require(u.startsWith('https:') ? 'https' : 'http').get(u, (res) => {",
+  "  if (res.statusCode !== 200) fail('HTTP status ' + res.statusCode);",
+  '  const parts = []; let size = 0;',
+  "  res.on('data', (c) => { size += c.length; if (size > max) fail('body larger than ' + max + ' bytes'); parts.push(c); });",
+  "  res.on('end', () => process.stdout.write(Buffer.concat(parts)));",
+  "  res.on('error', (e) => fail(e.message));",
+  "}).on('error', (e) => fail(e.message));",
+].join('\n');
+
+/**
+ * The URL a remote `extends` may be fetched from.
+ * @param {string} value - the `extends` string
+ * @returns {{ url: string|null, reason: string|null }}
+ */
+function checkBaseUrl(value) {
+  let url;
+  try { url = new URL(value); } catch (_) { return { url: null, reason: 'not a valid URL' }; }
+  if (url.protocol === 'http:' && !LOOPBACK_HOSTS.has(url.hostname)) {
+    return { url: null, reason: 'plain http:// is accepted only for localhost, 127.0.0.1 and [::1]; use https://' };
+  }
+  return { url: url.href, reason: null };
+}
+
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * A remote base never says which program SigMap runs. Applied to every copy of it,
+ * fetched or cached.
+ * @param {object} base - parsed remote config (changed in place and returned)
+ */
+function stripRemoteCommands(base) {
+  const exactness = base.exactness;
+  if (isPlainObject(exactness) && Object.prototype.hasOwnProperty.call(exactness, 'lspServers')) {
+    delete exactness.lspServers;
+    process.stderr.write('[sigmap] config extends: exactness.lspServers from a remote base is ignored\n');
+  }
+  return base;
+}
+
+/** The cached copy of a remote base, or null when there is none worth using. */
+function readCachedBase(cachePath) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    return isPlainObject(parsed) ? stripRemoteCommands(parsed) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function loadRemoteBase(extendsVal, cwd) {
+  const checked = checkBaseUrl(extendsVal);
+  if (!checked.url) {
+    // Refused before the cache is read: an earlier copy of a refused URL is not used either.
+    process.stderr.write(`[sigmap] config extends: refused ${extendsVal}: ${checked.reason}\n`);
+    return {};
+  }
+
+  const cacheDir  = path.join(cwd, '.context', 'config-cache');
+  const cacheKey  = Buffer.from(extendsVal).toString('base64url').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const cachePath = path.join(cacheDir, `${cacheKey}.json`);
+
+  if (fs.existsSync(cachePath) && Date.now() - fs.statSync(cachePath).mtimeMs < BASE_CONFIG_TTL_MS) {
+    const cached = readCachedBase(cachePath);
+    if (cached) return cached;
+  }
+
+  try {
+    const { execFileSync } = require('child_process');
+    const out = execFileSync(process.execPath, ['-e', SYNC_FETCH, checked.url, String(MAX_BASE_BYTES)], {
+      timeout: 10000,
+      encoding: 'utf8',
+      maxBuffer: 2 * MAX_BASE_BYTES,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let parsed = null;
+    try { parsed = JSON.parse(out); } catch (_) { /* reported below */ }
+    if (!isPlainObject(parsed)) throw new Error('the body is not a JSON object');
+    stripRemoteCommands(parsed);
+    if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
+    fs.writeFileSync(cachePath, JSON.stringify(parsed), 'utf8');
+    return parsed;
+  } catch (err) {
+    const why = (err.stderr && String(err.stderr).trim()) || err.message;
+    process.stderr.write(`[sigmap] config extends: could not fetch ${extendsVal}: ${why}\n`);
+    return readCachedBase(cachePath) || {};
+  }
+}
 
 function loadBaseConfig(extendsVal, cwd) {
   if (!extendsVal || typeof extendsVal !== 'string') return {};
 
   if (extendsVal.startsWith('https://') || extendsVal.startsWith('http://')) {
-    const cacheDir  = path.join(cwd, '.context', 'config-cache');
-    const cacheKey  = Buffer.from(extendsVal).toString('base64url').replace(/[^a-zA-Z0-9_-]/g, '_');
-    const cachePath = path.join(cacheDir, `${cacheKey}.json`);
-
-    if (fs.existsSync(cachePath)) {
-      const age = Date.now() - fs.statSync(cachePath).mtimeMs;
-      if (age < BASE_CONFIG_TTL_MS) {
-        try { return JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch (_) {}
-      }
-    }
-
-    try {
-      const https = require('https');
-      const http  = require('http');
-      const mod   = extendsVal.startsWith('https://') ? https : http;
-      const raw   = (() => {
-        let data = '';
-        return new Promise((resolve, reject) => {
-          mod.get(extendsVal, (res) => {
-            res.on('data', (c) => { data += c; });
-            res.on('end', () => resolve(data));
-          }).on('error', reject);
-        });
-      })();
-      // Sync fallback: run a tiny fetch in a child node process. Shell-free —
-      // execFileSync runs the node binary directly (no /bin/sh) and the URL is
-      // passed as an argv value, never interpolated into a command string.
-      const { execFileSync } = require('child_process');
-      const SYNC_FETCH = "const u=process.argv[1];const h=require(u.startsWith('https')?'https':'http');let d='';h.get(u,r=>{r.on('data',c=>d+=c);r.on('end',()=>process.stdout.write(d))}).on('error',()=>process.exit(1))";
-      const out = execFileSync(process.execPath, ['-e', SYNC_FETCH, extendsVal], { timeout: 10000, encoding: 'utf8' });
-      const parsed = JSON.parse(out);
-      if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
-      fs.writeFileSync(cachePath, JSON.stringify(parsed), 'utf8');
-      return parsed;
-    } catch (err) {
-      process.stderr.write(`[sigmap] config extends: could not fetch ${extendsVal}: ${err.message}\n`);
-      if (fs.existsSync(cachePath)) {
-        try { return JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch (_) {}
-      }
-      return {};
-    }
+    return loadRemoteBase(extendsVal, cwd);
   }
 
   // Local file path
@@ -403,4 +464,4 @@ function deepClone(obj) {
   return JSON.parse(JSON.stringify(obj));
 }
 
-module.exports = { loadConfig, loadBaseConfig };
+module.exports = { loadConfig, loadBaseConfig, checkBaseUrl };

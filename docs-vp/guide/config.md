@@ -133,6 +133,12 @@ Remote URL (cached 1 hour in `.context/config-cache/`):
 
 The base file is a plain `gen-context.config.json` without an `extends` key itself.
 
+A remote base is somebody else's text, so it is held to more than a local one:
+
+- It cannot set `exactness.lspServers`. The key is removed from the fetched file and from its cached copy.
+- It must come over `https://`. Plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`.
+- The answer must be a JSON object, at most 1 MiB, with status 200. Redirects are not followed. A refused answer is not cached; the last good copy is used if there is one.
+
 ---
 
 ## Output
