@@ -172,6 +172,16 @@ test('node: built-in imports are not reported as missing packages', () => {
   assert.strictEqual(summary.claims.imports, 4, 'three node: imports and the missing package were decided; the unknown node: name was left alone');
 });
 
+test('core modules named without node: are not reported, and a call by the same name still is', () => {
+  const mods = ['constants', 'domain', 'punycode', 'sys', 'trace_events', 'wasi', 'node:punycode'];
+  const text = ['```js', ...mods.map((m, i) => `import m${i} from '${m}';`), '```'].join('\n');
+  const { issues, summary } = verify(text, indexed);
+  assert.deepStrictEqual(issues.map((i) => i.value), []);
+  assert.strictEqual(summary.claims.imports, mods.length);
+  const calls = verify('Call `punycode(1)` and `domain()`.', indexed).issues.map((i) => i.value);
+  assert.deepStrictEqual(calls, ['punycode', 'domain'], 'the call allow-list did not grow');
+});
+
 // ---------------------------------------------------------------------------
 // 5. Bare file names
 // ---------------------------------------------------------------------------
@@ -180,6 +190,18 @@ test('a bare file name resolves against the files the repo has', () => {
   assert.strictEqual(real.issues.filter((i) => i.type === 'fake-file').length, 0, 'src/util.js answers util.js');
   const fake = verify('Edit `nothere.js` to add a case.', indexed);
   assert.strictEqual(fake.issues.filter((i) => i.type === 'fake-file').length, 1, 'a name the repo does not have is still reported');
+});
+
+test('a bare name of a file in the tree stands even when the index does not hold it', () => {
+  fs.mkdirSync(path.join(indexed, 'deploy'), { recursive: true });
+  fs.writeFileSync(path.join(indexed, 'deploy', 'rollout.yml'), 'a: 1\n');
+  fs.mkdirSync(path.join(indexed, 'node_modules', 'dep'), { recursive: true });
+  fs.writeFileSync(path.join(indexed, 'node_modules', 'dep', 'vendored.yml'), 'a: 1\n');
+  const missing = (answer) => verify(answer, indexed).issues.filter((i) => i.type === 'fake-file').map((i) => i.value);
+  assert.deepStrictEqual(missing('Edit `rollout.yml` first.'), []);
+  assert.deepStrictEqual(missing('Edit `absent.yml` first.'), ['absent.yml']);
+  assert.deepStrictEqual(missing('Edit `vendored.yml` first.'), ['vendored.yml'], 'a dependency\'s file is not the repository\'s');
+  assert.deepStrictEqual(missing('Edit `deploy/absent.yml` first.'), ['deploy/absent.yml'], 'a path is still looked up as a path');
 });
 
 // ---------------------------------------------------------------------------
