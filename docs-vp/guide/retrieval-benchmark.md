@@ -151,6 +151,14 @@ corpora and is what actually blocks a merge. Do not confuse its `hard` corpus
 with the `benchmark:honest` hard split above; they are different task sets that
 happen to share an adjective.
 
+**What the gate searches (#1117).** The `hard`, `mined` and `easy` corpora are about
+SigMap's own source. The gate (and `--save`) indexes and ranks a frozen snapshot of
+this repository, the release named in `benchmarks/retrieval-corpus.json`, with the
+current checkout's ranking code and tasks. Searching the live checkout, as it did
+before, let a change with no ranking code in it move the score. The history below was
+recorded that way; running the script without `--gate` still reports on the checkout
+as it is.
+
 | Corpus | Tasks | hit@5 | Gated on | What it measures |
 |---|---:|:---:|---|---|
 | `hard` | 90 | **71.1%** | 70% floor | Leak-free tasks over **SigMap's own source** |
