@@ -73,12 +73,29 @@ test('detectIntent: "user authentication" → search', () => {
 });
 
 // ---------------------------------------------------------------------------
-// CLI tests — run against the real repo (context file already exists)
+// CLI tests — run in a throwaway project. They ran against this repository, and
+// one of them rewrote its tracked AGENTS.md on every test run (#1102).
 // ---------------------------------------------------------------------------
+const PROJECT = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-intent-'));
+// bodies long enough that the source outweighs its map, as `--cost` assumes
+const filler = Array.from({ length: 300 }, (_, i) => `  const step${i} = 'value number ${i} used only to give the function a body';`).join('\n');
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-intent-home-'));
+process.on('exit', () => { for (const d of [PROJECT, HOME]) fs.rmSync(d, { recursive: true, force: true }); });
+for (const [rel, body] of Object.entries({
+  'package.json': '{"name":"intent-fixture","version":"1.0.0"}\n',
+  'src/auth/login.js': `function loginUser(name, password) { \n${filler}\n  return !!name && !!password;\n}\nmodule.exports = { loginUser };\n`,
+  'src/retrieval/ranker.js': `function rankFiles(query, files) { \n${filler}\n  return files.filter((f) => f.includes(query));\n}\nmodule.exports = { rankFiles };\n`,
+})) {
+  fs.mkdirSync(path.dirname(path.join(PROJECT, rel)), { recursive: true });
+  fs.writeFileSync(path.join(PROJECT, rel), body);
+}
+const ENV = { ...process.env, HOME };
+const generated = spawnSync(process.execPath, [SCRIPT], { encoding: 'utf8', cwd: PROJECT, env: ENV, timeout: 120000 });
+if (generated.status !== 0) throw new Error(`could not generate the fixture project: ${generated.stderr}`);
 
 // 6. sigmap ask — missing query exits 1
 test('sigmap ask (no query) → exits 1', () => {
-  const r = spawnSync(process.execPath, [SCRIPT, 'ask'], { encoding: 'utf8', cwd: ROOT });
+  const r = spawnSync(process.execPath, [SCRIPT, 'ask'], { encoding: 'utf8', cwd: PROJECT, env: ENV });
   assert.strictEqual(r.status, 1, `expected exit 1, got ${r.status}`);
   assert.ok(r.stderr.includes('Usage'), `expected Usage in stderr, got: ${r.stderr}`);
 });
@@ -86,7 +103,7 @@ test('sigmap ask (no query) → exits 1', () => {
 // 7. sigmap ask --json — valid JSON with required fields
 test('sigmap ask --json → valid JSON with required fields', () => {
   const r = spawnSync(process.execPath, [SCRIPT, 'ask', 'fix the login bug', '--json'], {
-    encoding: 'utf8', cwd: ROOT, timeout: 120000,
+    encoding: 'utf8', cwd: PROJECT, env: ENV, timeout: 120000,
   });
   assert.strictEqual(r.status, 0, `exit ${r.status}\nstderr: ${r.stderr}`);
   let parsed;
@@ -103,7 +120,7 @@ test('sigmap ask --json → valid JSON with required fields', () => {
 // 8. sigmap suggest-profile — exits 0, has 'suggested profile' in output
 test('sigmap suggest-profile → exits 0 and prints profile line', () => {
   const r = spawnSync(process.execPath, [SCRIPT, 'suggest-profile'], {
-    encoding: 'utf8', cwd: ROOT, timeout: 120000,
+    encoding: 'utf8', cwd: PROJECT, env: ENV, timeout: 120000,
   });
   assert.strictEqual(r.status, 0, `exit ${r.status}\nstderr: ${r.stderr}`);
   assert.ok(
@@ -115,7 +132,7 @@ test('sigmap suggest-profile → exits 0 and prints profile line', () => {
 // 9. sigmap suggest-profile --short — one-word output
 test('sigmap suggest-profile --short → single word', () => {
   const r = spawnSync(process.execPath, [SCRIPT, 'suggest-profile', '--short'], {
-    encoding: 'utf8', cwd: ROOT, timeout: 120000,
+    encoding: 'utf8', cwd: PROJECT, env: ENV, timeout: 120000,
   });
   assert.strictEqual(r.status, 0, `exit ${r.status}\nstderr: ${r.stderr}`);
   const word = r.stdout.trim();
@@ -125,7 +142,7 @@ test('sigmap suggest-profile --short → single word', () => {
 // 10. sigmap --cost --json — valid JSON with cost fields
 test('sigmap --cost --json → valid JSON with cost fields', () => {
   const r = spawnSync(process.execPath, [SCRIPT, '--cost', '--json'], {
-    encoding: 'utf8', cwd: ROOT, timeout: 120000,
+    encoding: 'utf8', cwd: PROJECT, env: ENV, timeout: 120000,
   });
   assert.strictEqual(r.status, 0, `exit ${r.status}\nstderr: ${r.stderr}`);
   let parsed;
@@ -141,11 +158,11 @@ test('sigmap --cost --json → valid JSON with cost fields', () => {
 
 // 11. sigmap query --context — writes .context/query-context.md
 test('sigmap query --context → writes query-context.md', () => {
-  const ctxPath = path.join(ROOT, '.context', 'query-context.md');
+  const ctxPath = path.join(PROJECT, '.context', 'query-context.md');
   if (fs.existsSync(ctxPath)) fs.unlinkSync(ctxPath);
 
   const r = spawnSync(process.execPath, [SCRIPT, '--query', 'rank files', '--context'], {
-    encoding: 'utf8', cwd: ROOT, timeout: 120000,
+    encoding: 'utf8', cwd: PROJECT, env: ENV, timeout: 120000,
   });
   assert.strictEqual(r.status, 0, `exit ${r.status}\nstderr: ${r.stderr}`);
   assert.ok(fs.existsSync(ctxPath), `query-context.md not created at ${ctxPath}`);
@@ -156,7 +173,7 @@ test('sigmap query --context → writes query-context.md', () => {
 // 12. sigmap share — exits 0 and prints expected lines
 test('sigmap share → exits 0 and prints shareable text', () => {
   const r = spawnSync(process.execPath, [SCRIPT, 'share'], {
-    encoding: 'utf8', cwd: ROOT, timeout: 120000,
+    encoding: 'utf8', cwd: PROJECT, env: ENV, timeout: 120000,
   });
   assert.strictEqual(r.status, 0, `exit ${r.status}\nstderr: ${r.stderr}`);
   assert.ok(r.stdout.includes('SigMap'), `missing SigMap in output: ${r.stdout}`);
