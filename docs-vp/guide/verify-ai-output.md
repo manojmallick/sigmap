@@ -33,7 +33,7 @@ not been indexed has no symbol index, so the symbol check does not run, and
 | `fake-file` | A referenced path is not on disk | High |
 | `fake-test-file` | A referenced **test** path is not on disk | High |
 | `fake-import` | A relative import doesn't resolve, a bare package isn't in `package.json`, or a **Python / Go** import of the repo's own package doesn't resolve (#909) | High |
-| `fake-import-name` | A name imported from a repo module that resolves to **one** file, and occurs nowhere in it (#909, D1) | Medium |
+| `fake-import-name` | A name imported from a repo module that resolves to **one** file, and occurs nowhere in it (#909, D1); or a named import from an installed JS/TS library that was read in full and does not declare it (#990) | Medium |
 | `fake-symbol` | A called function/class isn't in the repo index **or the installed libraries**, and is neither called nor defined anywhere in your source (#914) | Medium |
 | `fake-npm-script` | `npm run X` where `X` isn't a `package.json` script | High |
 | `arity-mismatch` | A **known** repo function is called with an argument count outside its signature's `[min, max]` (v8.28.0, D1) | Medium |
@@ -59,14 +59,15 @@ HTML report and in the `verify_suggestion` MCP tool:
 
 ```text
   checked 7 claims — 2 file paths · 3 imports · 1 backticked call · 1 npm script
-  not checked: calls in fenced or raw code · member calls (obj.method()) · library APIs (named imports from, and members of, installed libraries)
+  not checked: calls in fenced or raw code · member calls (obj.method()) · library APIs (members of installed libraries, and named imports from any it could not read in full)
 ```
 
 | Checked | Not checked |
 |---|---|
 | File and test-file paths the answer names | Calls in fenced or raw code (only backticked `name(...)` calls are read) |
 | Relative imports, Python and Go imports of the repo's own packages, `node:` built-ins, bare packages against `package.json` | Member calls (`obj.method()`) and options |
-| Names imported from a repo module that resolves to one file | Whether a library API exists — a named import from, or a member of, an installed library |
+| Names imported from a repo module that resolves to one file | Members of an installed library |
+| Names imported from an installed JS/TS library whose types were read in full | A named import from a partial or untyped library, from a subpath, or from a Python package |
 | Backticked `name(...)` calls against the index, then your source | Anything the index does not hold (excluded files, files over budget) |
 | `npm run X` against `package.json` scripts | |
 | Argument counts of top-level calls to known functions | |
@@ -207,7 +208,7 @@ installed library with the number of names read:
 
 ```text
 2 installed libraries read:
-  rxjs@7.8.2: 228 names indexed
+  rxjs@7.8.2: 230 names indexed
   lodash@4.18.1: 1 name indexed (partial: not every name could be read, so a name that is absent is not proof)
 ```
 
@@ -216,13 +217,25 @@ imports not checked`; it is never described as grounded against. **Partial** mea
 something could not be enumerated — a re-export whose file is missing, a read limit,
 or an `export =` namespace (lodash, express, debug: their members are not listed
 yet) — so the count is a floor. `summary.libraries[].partial` carries the same flag.
-A named import is **not** checked against these names in this release; the lists
-currently only stop a real library call from being flagged as fake.
+The `sigmap verify` terminal report prints the same line for each library the
+answer imports from.
+
+**Named imports (#990).** For `import { x } from 'lib'`, and the same with `require`
+destructuring, `verify` reports `x` when `lib` was read in full and declares no such
+name. It decides nothing, and lists the module as not checked, for a library that is
+partial or untyped, a subpath (`lib/sub`) and a package that is not installed; Python
+packages are not checked. To keep a declaration form the reader does not know from
+becoming a false report, a name counts as present if the library declares it anywhere,
+exported or not. The price: an invented name that matches an internal declaration is
+not reported.
 
 Measure it on your own tree, or on the pinned 46-package sample, with
 `node scripts/measure-lib-index.mjs --dir <dir>` (it installs with
 `--ignore-scripts`; `--runtime` also compares with the package's runtime exports and
-does `require()` each one, so it is off by default).
+does `require()` each one, so it is off by default). `--typescript <typescript.js>`
+checks "read in full" against a compiler you supply, parsing declarations only: on the
+committed sample 32 packages read in full and none lacks a name TypeScript 5.9.3 says
+it exports.
 
 **Ecosystems:** JS/TS from `node_modules` (`.d.ts` exports). **Since v8.3.0,
 Python** too — SigMap reads direct deps from `requirements.txt`/`pyproject.toml`,
@@ -302,7 +315,7 @@ sigmap verify-ai-output answer.md --json
     "claims": { "files": 1, "imports": 3, "symbols": 2, "scripts": 0, "total": 6 },
     "repoSymbolsIndexed": 1790,
     "checks": { "symbols": true, "files": true, "relativeImports": true, "bareImports": true, "scripts": true },
-    "coverage": { "index": "ok", "vacuous": false, "checked": ["file paths", "imports", "backticked calls", "npm scripts"], "notChecked": ["calls in fenced or raw code", "member calls (obj.method())", "library APIs (named imports from, and members of, installed libraries)"] },
+    "coverage": { "index": "ok", "vacuous": false, "checked": ["file paths", "imports", "backticked calls", "npm scripts"], "notChecked": ["calls in fenced or raw code", "member calls (obj.method())", "library APIs (members of installed libraries, and named imports from any it could not read in full)"] },
     "verifiedImports": ["./src/util", "fs", "app.config"]
   }
 }

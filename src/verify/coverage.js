@@ -29,7 +29,7 @@
 const NOT_CHECKED = [
   'calls in fenced or raw code',
   'member calls (obj.method())',
-  'library APIs (named imports from, and members of, installed libraries)',
+  'library APIs (members of installed libraries, and named imports from any it could not read in full)',
 ];
 
 const CLASS_LABELS = {
@@ -37,6 +37,7 @@ const CLASS_LABELS = {
   imports: ['import', 'imports'],
   symbols: ['backticked call', 'backticked calls'],
   scripts: ['npm script', 'npm scripts'],
+  libraryNames: ['library import name', 'library import names'],
 };
 
 /**
@@ -85,7 +86,13 @@ function coverageOf(summary, index) {
   if (checks.symbols) checked.push('backticked calls');
   else notChecked.push('backticked calls (no symbol index)');
   if (checks.scripts) checked.push('npm scripts');
+  if (claims.libraryNames) checked.push('named library imports');
   notChecked.push(...NOT_CHECKED);
+  const unread = (summary && summary.uncheckedImports) || [];
+  if (unread.length) {
+    const shown = unread.slice(0, 5).join(', ');
+    notChecked.push(`named imports from ${shown}${unread.length > 5 ? ` and ${unread.length - 5} more` : ''}`);
+  }
   return {
     claims,
     checked,

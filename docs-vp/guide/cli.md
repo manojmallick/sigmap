@@ -962,7 +962,7 @@ JSON output (`--json`) for CI:
     "coverage": {
       "claims": { "files": 0, "imports": 0, "symbols": 1, "scripts": 0, "total": 1 },
       "checked": ["file paths", "imports", "backticked calls", "npm scripts"],
-      "notChecked": ["calls in fenced or raw code", "member calls (obj.method())", "library APIs (named imports from, and members of, installed libraries)"],
+      "notChecked": ["calls in fenced or raw code", "member calls (obj.method())", "library APIs (members of installed libraries, and named imports from any it could not read in full)"],
       "index": "ok",
       "vacuous": false
     }

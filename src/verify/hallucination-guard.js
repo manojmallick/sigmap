@@ -11,7 +11,9 @@
  *                      Python or Go import of the repo's own package does not
  *                      resolve (src/verify/imports.js, #909)
  *   - fake-import-name: a name imported from a repo module that resolves to one
- *                      file, and never occurs in it (#909)
+ *                      file, and never occurs in it (#909); or a named import
+ *                      from an installed JS/TS library whose declarations were
+ *                      read in full and hold no such name (#990)
  *   - fake-symbol    : a called function/class is absent from the symbol index
  *                      and is neither called nor defined anywhere in the source
  *                      (src/verify/source-confirm.js, #914)
@@ -175,6 +177,7 @@ function defaultRelativeResolvable(cwd, mod, fileBasenames) {
  * @param {Array}       [opts.symbolCandidates] override { name, file, line } list
  * @param {Array<string>} [opts.fileCandidates]  override repo file paths (suggestions)
  * @param {Set<string>} [opts.deps]           override package deps
+ * @param {Map}         [opts.libraryNames]   override fully-read library name sets (lib-index `known`)
  * @param {Set<string>} [opts.scripts]        override package.json script names
  * @param {boolean}     [opts.hasPkg]         whether a package.json exists
  * @param {(ref: string) => boolean} [opts.fileExists]          override file check
@@ -215,6 +218,7 @@ function verify(answerText, cwd, opts = {}) {
   // answer was verified against. Auto-runs only when the caller did not override
   // the symbol set (keeps hermetic callers unchanged); disable with libIndex:false.
   let libraries = opts.libraries || [];
+  let libraryNames = opts.libraryNames || new Map(); // name → { exported, declared }, fully read libraries only
   {
     let libSyms = opts.libSymbols;
     if (!libSyms && opts.libIndex !== false && !opts.symbolSet) {
@@ -222,6 +226,7 @@ function verify(answerText, cwd, opts = {}) {
         const li = buildLibraryIndex(cwd, { version: opts.version });
         libSyms = li.symbols;
         if (!opts.libraries) libraries = li.libraries;
+        if (!opts.libraryNames) libraryNames = li.known || new Map();
       } catch (_) { libSyms = null; }
     }
     if (libSyms && libSyms.size) {
@@ -263,6 +268,9 @@ function verify(answerText, cwd, opts = {}) {
   // flagged" only means something next to "N were checked": an answer with no
   // checkable claim is not a clean answer, it is an empty check.
   const claims = { files: 0, imports: 0, symbols: 0, scripts: 0 };
+  let libraryNameClaims = 0;
+  const importedLibraries = new Set(); // installed libraries the answer imports from
+  const uncheckedImports = new Set(); // modules whose named imports could not be decided
 
   // 1. fake-file / fake-test-file
   //
@@ -307,6 +315,30 @@ function verify(answerText, cwd, opts = {}) {
         message: `Not exported by ${imp.module} (${miss.file}): ${name}`,
         confidence: 'medium',
         suggestion: match ? formatSuggestion(match, false) : null,
+      });
+    }
+  };
+  // A named import from an installed library (#990). Decided only for the package root
+  // of a library whose declarations were read in full; a subpath, a partial or untyped
+  // library, or one that is not installed is reported as not checked, never as clean.
+  const libraryByName = new Map(libraries.map((l) => [l.name, l]));
+  const checkLibraryNames = (imp, pkgName) => {
+    if (libraryByName.has(pkgName)) importedLibraries.add(pkgName);
+    if (!imp.names || !imp.names.length) return;
+    const lib = libraryByName.get(imp.module);
+    const known = libraryNames.get(imp.module);
+    if (!lib || !known) { uncheckedImports.add(imp.module); return; }
+    for (const name of imp.names) {
+      libraryNameClaims++;
+      if (known.declared.has(name)) continue;
+      const match = closestMatch(name, known.exported, { minLen: 3, maxRatio: 0.34 });
+      add({
+        type: 'fake-import-name',
+        value: name,
+        line: imp.line,
+        message: `Not exported by ${imp.module}${lib.version ? `@${lib.version}` : ''}: ${name}`,
+        confidence: 'medium',
+        suggestion: match ? formatSuggestion({ name: match.name }, false) : null,
       });
     }
   };
@@ -361,11 +393,10 @@ function verify(answerText, cwd, opts = {}) {
       if (!hasPkg) continue;
       claims.imports++;
       if (NODE_BUILTINS.has(imp.module) || NODE_BUILTINS.has(top)) { verifiedImports.add(imp.module); continue; }
-      if (top.startsWith('@')) {
-        const scoped = imp.module.split('/').slice(0, 2).join('/');
-        if (deps.has(scoped) || deps.has(imp.module)) { verifiedImports.add(imp.module); continue; }
-      } else if (deps.has(top) || deps.has(imp.module)) {
+      const pkgName = top.startsWith('@') ? imp.module.split('/').slice(0, 2).join('/') : top;
+      if (deps.has(pkgName) || deps.has(imp.module)) {
         verifiedImports.add(imp.module);
+        checkLibraryNames(imp, pkgName);
         continue;
       }
       const match = closestMatch(top, [...deps], { minLen: 3 });
@@ -488,7 +519,13 @@ function verify(answerText, cwd, opts = {}) {
     librariesIndexed: libraries.length,
     libraries: libraries.map((l) => ({ name: l.name, version: l.version, symbols: l.symbols, typed: l.typed, ...(l.partial ? { partial: true } : {}) })),
     // Claims each class decided (#989): the number a clean verdict is a verdict ON.
-    claims: { ...claims, total: claims.files + claims.imports + claims.symbols + claims.scripts },
+    claims: {
+      ...claims,
+      ...(libraryNameClaims ? { libraryNames: libraryNameClaims } : {}),
+      total: claims.files + claims.imports + claims.symbols + claims.scripts + libraryNameClaims,
+    },
+    ...(importedLibraries.size ? { importedLibraries: [...importedLibraries].sort() } : {}),
+    ...(uncheckedImports.size ? { uncheckedImports: [...uncheckedImports].sort() } : {}),
     // Which claim classes actually ran (J1, #640): lets callers distinguish
     // "checked and clean" from "check skipped" — a symbol NOT flagged means
     // nothing when no symbol index exists.
