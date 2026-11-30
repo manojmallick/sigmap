@@ -38,38 +38,118 @@ const ASSUMED_TS = [5, 9];
 const DEP_KEYS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
 const VENV_DIRS = ['.venv', 'venv', 'env', '.env'];
 
-/**
- * Extract exported symbol names from a `.d.ts` declaration file. Deterministic,
- * regex-based (declaration files are already normalized, so this is robust
- * without a full TS parser and stays zero-dependency).
- * @param {string} src
- * @returns {string[]} sorted unique exported names
- */
-function extractDtsExports(src) {
-  const names = new Set();
-  if (!src) return [];
+// An identifier as TypeScript allows it: any letter, not only ASCII.
+const ID = '[\\p{ID_Start}$_][\\p{ID_Continue}$\\u200c\\u200d]*';
+const IS_ID_RE = new RegExp(`^${ID}$`, 'u');
+const KINDS = '(?:const\\s+enum|function|const|let|var|class|interface|type|enum|namespace|module|import(?:\\s+type)?)';
+const EXPORTED_DECL_RE = new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:default\\s+)?(?:abstract\\s+)?(?:async\\s+)?${KINDS}\\s+(${ID})`, 'gu');
+const ANY_DECL_RE = new RegExp(`\\b${KINDS}\\s+(${ID})`, 'gu');
+const NEXT_DECLARATOR_RE = new RegExp(`^\\s*(${ID})`, 'u');
+// The `export` forms read below. Any other one means the file holds names this reader may miss.
+const KNOWN_EXPORT_RE = /^export\s*(?:[={*]|type\s*[{*]|as\s+namespace\b|default\b|(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(?:const\s+enum|function|const|let|var|class|interface|type|enum|namespace|module|global|import)\b)/;
 
-  // export [declare] [default] function|const|let|var|class|interface|type|enum|namespace Name
-  const declRe = /\bexport\s+(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(?:function|const|let|var|class|interface|type|enum|namespace|module)\s+([A-Za-z_$][\w$]*)/g;
+// Declarations hold no expressions, so no regular-expression literals: one pattern finds
+// every comment and string, several times faster than a tokenizer over megabytes of types.
+// (A file that is not a declaration file is marked partial in `readDtsClosure`.)
+const COMMENT_OR_STRING_RE = /(\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*)|("(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)/g;
+const blankOut = (text) => text.replace(/[^\n]/g, ' ');
+
+/** `code` has comments blanked; `masked` has comments and strings blanked. */
+function splitDts(src) {
+  return {
+    code: src.replace(COMMENT_OR_STRING_RE, (all, comment) => (comment ? blankOut(all) : all)),
+    masked: src.replace(COMMENT_OR_STRING_RE, blankOut),
+  };
+}
+
+/** `declare const a: A, b: B` — the names after the first, found at bracket depth 0. */
+function addLaterDeclarators(masked, declared) {
+  const starts = /\b(?:const|let|var)\s+(?!enum\b)/g;
   let m;
-  while ((m = declRe.exec(src)) !== null) names.add(m[1]);
+  while ((m = starts.exec(masked)) !== null) {
+    let depth = 0;
+    for (let i = m.index + m[0].length; i < masked.length; i++) {
+      const c = masked[i];
+      if (c === '=' && masked[i + 1] === '>') { i++; continue; }
+      if (c === '(' || c === '[' || c === '{' || c === '<') depth++;
+      else if (c === ')' || c === ']' || c === '}' || c === '>') { if (--depth < 0) break; }
+      else if (depth === 0 && c === ';') break;
+      else if (depth === 0 && c === '\n' && /^\s*(?:export|declare|import)\b/.test(masked.slice(i + 1, i + 200))) break;
+      else if (depth === 0 && c === ',') {
+        const next = NEXT_DECLARATOR_RE.exec(masked.slice(i + 1, i + 200));
+        if (next) declared.add(next[1]);
+      }
+    }
+  }
+}
 
-  // export { a, b as c, default as d }
-  const listRe = /\bexport\s*(?:type\s*)?\{([^}]*)\}/g;
-  while ((m = listRe.exec(src)) !== null) {
+/**
+ * Read one declaration file. Deterministic and regex-based (declaration files are
+ * already normalized, so this works without a TypeScript parser and stays
+ * zero-dependency).
+ *
+ * Two name sets come back. `names` is what the file exports, and is what gets
+ * counted. `declared` is every name it declares anywhere, exported or not: a
+ * superset, so that a name is only ever called absent when it is in neither.
+ * `gaps` counts the constructs that leave both sets possibly short.
+ *
+ * @param {string} src
+ * @returns {{ names: Set<string>, declared: Set<string>, gaps: number, code: string }}
+ */
+function analyzeDts(src) {
+  const names = new Set();
+  const declared = new Set();
+  let gaps = 0;
+  const { code, masked } = splitDts(src);
+  let m;
+
+  // export [declare] [default] function|const|let|var|class|interface|type|enum|namespace|import Name
+  EXPORTED_DECL_RE.lastIndex = 0;
+  while ((m = EXPORTED_DECL_RE.exec(code)) !== null) names.add(m[1]);
+
+  // export { a, b as c, type d, default as e }
+  const listRe = /\bexport\s*(?:type\s*)?\{([^{}]*)\}/g;
+  while ((m = listRe.exec(code)) !== null) {
     for (const part of m[1].split(',')) {
-      const name = part.trim().split(/\s+as\s+/).pop().trim();
-      if (/^[A-Za-z_$][\w$]*$/.test(name) && name !== 'default') names.add(name);
+      const spec = part.trim().replace(/^type\s+(?!as\s)/, '');
+      if (!spec) continue;
+      const name = spec.split(/\s+as\s+/).pop().trim();
+      if (IS_ID_RE.test(name)) { if (name !== 'default') names.add(name); }
+      else if (!/^['"]/.test(name)) gaps++;
     }
   }
 
   // export as namespace Name  /  export = Name
   const nsRe = /\bexport\s+as\s+namespace\s+([A-Za-z_$][\w$]*)/g;
-  while ((m = nsRe.exec(src)) !== null) names.add(m[1]);
+  while ((m = nsRe.exec(code)) !== null) names.add(m[1]);
   const assignRe = /\bexport\s*=\s*([A-Za-z_$][\w$]*)/g;
-  while ((m = assignRe.exec(src)) !== null) names.add(m[1]);
+  while ((m = assignRe.exec(code)) !== null) {
+    names.add(m[1]);
+    // `export = X` makes X's members the module's names, and X is a namespace or interface
+    // whose members this reader does not enumerate: the list is a floor, not the whole.
+    gaps++;
+  }
 
-  return [...names].sort();
+  ANY_DECL_RE.lastIndex = 0;
+  while ((m = ANY_DECL_RE.exec(code)) !== null) declared.add(m[1]);
+  addLaterDeclarators(masked, declared);
+
+  const exportWord = /\bexport\b/g;
+  while ((m = exportWord.exec(masked)) !== null) {
+    const rest = masked.slice(m.index, m.index + 80);
+    if (/^export\s*[:?(,;.)\]}|&<]/.test(rest)) continue; // a property or method called `export`
+    if (!KNOWN_EXPORT_RE.test(rest)) gaps++;
+  }
+  return { names, declared, gaps, code };
+}
+
+/**
+ * The exported symbol names of a `.d.ts` declaration file.
+ * @param {string} src
+ * @returns {string[]} sorted unique exported names
+ */
+function extractDtsExports(src) {
+  return src ? [...analyzeDts(src).names].sort() : [];
 }
 
 /** Read direct dependency names declared in the project's package.json. */
@@ -142,6 +222,8 @@ function applyTypesVersions(pkg, rel) {
   return [rel];
 }
 
+const EXPORT_CONDITIONS = new Set(['import', 'require', 'node', 'default']);
+
 /** The declaration (or, failing that, JS) paths a package.json `exports` map names for `subpath` ('.' is the root). */
 function exportsEntries(pkg, subpath = '.') {
   const ex = pkg && pkg.exports;
@@ -155,6 +237,9 @@ function exportsEntries(pkg, subpath = '.') {
     if ('types' in node) visit(node.types, depth + 1); // the `types` condition leads
     for (const k of Object.keys(node)) {
       if (k === 'types' || (k.startsWith('.') && k !== '.')) continue; // a subpath, not the root
+      // only conditions a resolver matches by default: a custom one (stripe's `extensibility`,
+      // `browser`, `worker`) names a different entry that the answer's import does not get
+      if (k !== '.' && !EXPORT_CONDITIONS.has(k)) continue;
       visit(node[k], depth + 1);
     }
   };
@@ -268,21 +353,27 @@ function resolveBare(fromFile, spec) {
   return null;
 }
 
-const EXPORT_STAR_RE = /\bexport\s*\*\s*(?:as\s+([A-Za-z_$][\w$]*)\s*)?from\s*(['"])([^'"\r\n]+)\2/g;
+const EXPORT_STAR_RE = /\bexport\s*(?:type\s+)?\*\s*(?:as\s+([A-Za-z_$][\w$]*)\s*)?from\s*(['"])([^'"\r\n]+)\2/g;
+// `/// <reference path="./aggregate.d.ts" />`: how some libraries (mongoose) pull their declarations in.
+const REFERENCE_PATH_RE = /^\/\/\/\s*<reference\s+path\s*=\s*(['"])([^'"\r\n]+)\1/gm;
 
 /**
  * Every exported name of a library: its entry declaration file and the relative
  * `export * from` files behind it. A barrel (`export * from './external'`) holds no
  * names of its own, which is how zod and rxjs read as empty before (#990).
  *
- * `unread` counts what could not be enumerated — a re-export whose file is not there,
- * the read caps, and an `export =` whose members are not listed — so a caller can say
- * the list is partial instead of treating it as the whole.
+ * `unread` counts what could not be enumerated — a re-export or reference whose file is
+ * not there, the read caps, an `export =` whose members are not listed, an `export` form
+ * this reader does not know, a TypeScript source standing in for declarations — so a
+ * caller can say the list is partial instead of treating it as the whole.
  *
- * @returns {{ names: string[], parts: Array<[string, number]>, unread: number }}
+ * `declared` holds names declared in those files but not read as exports (see `analyzeDts`).
+ *
+ * @returns {{ names: string[], declared: string[], parts: Array<[string, number]>, unread: number }}
  */
 function readDtsClosure(entryPath, root) {
   const names = new Set();
+  const declared = new Set();
   const parts = [];
   const seen = new Set();
   const queue = [{ file: entryPath, root }];
@@ -303,15 +394,21 @@ function readDtsClosure(entryPath, root) {
     } catch (_) { unread++; continue; }
     bytes += src.length;
     parts.push([file, mtime]);
-    for (const n of extractDtsExports(src)) names.add(n);
-    // `export = X` makes X's members the module's names, and X is a namespace or interface
-    // whose members this extractor does not enumerate: the list is a floor, not the whole.
-    if (/\bexport\s*=\s*[A-Za-z_$]/.test(src)) unread++;
+    const read = analyzeDts(src);
+    for (const n of read.names) names.add(n);
+    for (const n of read.declared) declared.add(n);
+    unread += read.gaps;
+    // a package shipping TypeScript source can declare names in ways a declaration cannot
+    if (!/\.d(?:\.[\w-]+)?\.[cm]?ts$/.test(file)) unread++;
     let m;
+    REFERENCE_PATH_RE.lastIndex = 0;
+    while ((m = REFERENCE_PATH_RE.exec(src)) !== null) {
+      const target = path.resolve(path.dirname(file), m[2]);
+      if (target.startsWith(pkgRoot + path.sep) && isFile(target)) queue.push({ file: target, root: pkgRoot }); else unread++;
+    }
     EXPORT_STAR_RE.lastIndex = 0;
-    while ((m = EXPORT_STAR_RE.exec(src)) !== null) {
-      if (m[1]) names.add(m[1]); // export * as ns from '…'
-      if (m[1]) continue; // its members are reached as ns.x, which is not a named import
+    while ((m = EXPORT_STAR_RE.exec(read.code)) !== null) {
+      if (m[1]) { names.add(m[1]); continue; } // export * as ns: its members are reached as ns.x
       const spec = m[3];
       if (spec.startsWith('.')) {
         const target = resolveReexport(file, spec, pkgRoot);
@@ -322,7 +419,7 @@ function readDtsClosure(entryPath, root) {
       }
     }
   }
-  return { names: [...names].sort(), parts, unread };
+  return { names: [...names].sort(), declared: [...declared].filter((n) => !names.has(n)).sort(), parts, unread };
 }
 
 // ── Python ──────────────────────────────────────────────────────────────────
@@ -456,8 +553,10 @@ function resolvePyEntry(sitePkgsDirs, dep) {
  * @param {object} [opts]
  * @param {string} [opts.version='0']  sigmap version, for cache busting
  * @param {boolean} [opts.cache=true]  use the on-disk sig-cache
- * @returns {{ symbols: Set<string>, libraries: Array<{name,version,symbols,typed,partial}>, count: number }}
- *   `partial` is present (true) only when a re-export behind the entry could not be read, so `symbols` is a floor
+ * @returns {{ symbols: Set<string>, libraries: Array<{name,version,symbols,typed,partial}>, count: number,
+ *             known: Map<string, { exported: string[], declared: Set<string> }> }}
+ *   `partial` is present (true) only when a re-export behind the entry could not be read, so `symbols` is a floor.
+ *   `known` holds, for each JS library read in full, every name it could export: a name outside it is not there.
  */
 function buildLibraryIndex(cwd, opts = {}) {
   const version = opts.version || '0';
@@ -484,29 +583,34 @@ function buildLibraryIndex(cwd, opts = {}) {
   const mtimeOf = (p) => { try { return fs.statSync(p).mtimeMs; } catch (_) { return null; } };
   // A declaration entry is valid while every file it was read from is unchanged: a
   // barrel's names live in its children, so the entry file's own mtime says nothing (#990).
-  const partsCurrent = (c, p) => !!c && Array.isArray(c.parts) && c.mtime === mtimeOf(p)
+  // An entry written without `declared` came from an earlier reader and is read again.
+  const partsCurrent = (c, p) => !!c && Array.isArray(c.parts) && Array.isArray(c.declared) && c.mtime === mtimeOf(p)
     && c.parts.every(([f, m]) => mtimeOf(f) === m);
 
   const symbols = new Set();
   const libraries = [];
+  const known = new Map();
   const fresh = [];
 
   let dirty = false;
   for (const e of entries) {
     let names;
     let unread = 0;
+    let declared = [];
     if (!e.sourcePath) {
       names = [];
     } else if (e.kind === 'dts') {
       const hit = cache.get(e.sourcePath);
       if (useCache && partsCurrent(hit, e.sourcePath)) {
         names = hit.sigs || [];
+        declared = hit.declared;
         unread = hit.unread || 0;
       } else {
         const closure = readDtsClosure(e.sourcePath, e.pkgDir);
         names = closure.names;
+        declared = closure.declared;
         unread = closure.unread;
-        cache.set(e.sourcePath, { mtime: mtimeOf(e.sourcePath), sigs: names, parts: closure.parts, unread });
+        cache.set(e.sourcePath, { mtime: mtimeOf(e.sourcePath), sigs: names, declared, parts: closure.parts, unread });
         dirty = true;
       }
     } else if (unchangedSet.has(e.sourcePath) && cache.get(e.sourcePath)) {
@@ -521,6 +625,9 @@ function buildLibraryIndex(cwd, opts = {}) {
     }
     for (const n of names) symbols.add(n);
     libraries.push({ name: e.name, version: e.version, symbols: names.length, typed: !!e.sourcePath, ...(unread > 0 ? { partial: true } : {}) });
+    if (e.kind === 'dts' && e.sourcePath && unread === 0 && names.length) {
+      known.set(e.name, { exported: names, declared: new Set([...names, ...declared]) });
+    }
   }
 
   if (useCache && (fresh.length || dirty)) {
@@ -529,7 +636,7 @@ function buildLibraryIndex(cwd, opts = {}) {
   }
 
   libraries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return { symbols, libraries, count: symbols.size };
+  return { symbols, libraries, count: symbols.size, known };
 }
 
 /** D8: render `name@version` pins for the typed/installed libraries. */

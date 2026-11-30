@@ -57,7 +57,7 @@ That map is exactly what agentic grep is worst at: reproducible, auditable conte
 
 **Deterministic and verifiable — the two things an agentic-grep loop can't give you:**
 - **Deterministic** — no LLM calls, no agent loop; the same repo always produces a byte-identical map you can diff, cache, and gate in CI.
-- **Auditable & grounded** — every symbol in the AST and anchored-regex tiers carries a real `:start-end` line anchor; Tier-3 formats (R, Lua, Elixir, config formats) are listed without anchors, as [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) states. `sigmap verify` checks the files, imports, backticked calls and npm scripts an AI answer names against your repo, and its footer says what it did not check, among them member calls, library APIs (named imports from, and members of, installed libraries) and whether a call in raw code or a fenced block exists (in a fenced block it does check the argument count of a function it knows).
+- **Auditable & grounded** — every symbol in the AST and anchored-regex tiers carries a real `:start-end` line anchor; Tier-3 formats (R, Lua, Elixir, config formats) are listed without anchors, as [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) states. `sigmap verify` checks the files, imports, backticked calls and npm scripts an AI answer names against your repo, and the names it imports from an installed JS/TS library whose types it can read in full; its footer says what it did not check, among them member calls, library APIs (members of installed libraries, and named imports from any it could not read in full) and whether a call in raw code or a fenced block exists (in a fenced block it does check the argument count of a function it knows).
 - **Zero dependencies** — `npx sigmap` on any machine; no embeddings, no vector DB, no hosted service, fully offline.
 
 **Proof it pays off** (full benchmark below):
@@ -78,7 +78,7 @@ That map is exactly what agentic grep is worst at: reproducible, auditable conte
 
 ## 🔒 `sigmap verify` — the grounding flagship
 
-A zero-config, offline linter for the claims an AI answer makes about *your* repo: the files and test files it names, its `npm run` scripts, its relative and Python imports and the names it takes from repo modules, the functions it calls in backticks, and the argument counts of top-level calls — each looked up in a fresh SigMap index. Deterministic, no LLM. It **cannot** tell you that a method, an option or a library API exists, so it complements `tsc` / `pyright` rather than replacing them, and every run prints what it checked and what it did not.
+A zero-config, offline linter for the claims an AI answer makes about *your* repo: the files and test files it names, its `npm run` scripts, its relative and Python imports and the names it takes from repo modules, the functions it calls in backticks, and the argument counts of top-level calls — each looked up in a fresh SigMap index — plus the names it imports from installed JS/TS libraries whose types SigMap can read in full. Deterministic, no LLM. It **cannot** tell you that a method or an option exists, or decide an import from a library it could not read in full, so it complements `tsc` / `pyright` rather than replacing them, and every run prints what it checked and what it did not.
 
 ```bash
 sigmap verify answer.md                 # a line-by-line list of what the repo does not have, and what was not checked
@@ -96,7 +96,7 @@ sigmap verify answer.md --report        # standalone red/amber/green HTML report
          ↳ Did you mean `summarize()` in scripts/lib/agent-ab.mjs?
 
   checked 2 claims — 1 file path · 1 backticked call
-  not checked: calls in fenced or raw code · member calls (obj.method()) · library APIs (named imports from, and members of, installed libraries)
+  not checked: calls in fenced or raw code · member calls (obj.method()) · library APIs (members of installed libraries, and named imports from any it could not read in full)
 ```
 
 <sub>Real output of `sigmap verify` on a two-line `answer.md` that names a file and a function this repository does not have; the "Did you mean" targets depend on the repository.</sub>

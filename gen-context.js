@@ -31294,10 +31294,11 @@ __factories["./src/mcp/tools"] = function(module, exports) {
       name: 'verify_suggestion',
       description:
         'Ground an AI code suggestion before writing it: check a snippet or answer against the ' +
-        'repository AND the libraries actually installed in node_modules. Flags fake file paths, ' +
-        'unresolvable imports, backticked calls in neither the repo nor the installed libraries, and ' +
-        'non-existent npm scripts. Does not check member calls, calls in raw code, or whether a ' +
-        'library API exists, and reports what it checked and what it did not. Deterministic, offline, no LLM.',
+        'repository AND the libraries actually installed in node_modules. Flags fake paths, ' +
+        'unresolvable imports, names a fully read library does not export, backticked calls in ' +
+        'neither the repo nor those libraries, and non-existent npm scripts. Does not check member ' +
+        'calls or calls in raw code, and reports what it checked and what it did not. ' +
+        'Deterministic, offline, no LLM.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -41652,7 +41653,7 @@ __factories["./src/verify/coverage"] = function(module, exports) {
   const NOT_CHECKED = [
     'calls in fenced or raw code',
     'member calls (obj.method())',
-    'library APIs (named imports from, and members of, installed libraries)',
+    'library APIs (members of installed libraries, and named imports from any it could not read in full)',
   ];
 
   const CLASS_LABELS = {
@@ -41660,6 +41661,7 @@ __factories["./src/verify/coverage"] = function(module, exports) {
     imports: ['import', 'imports'],
     symbols: ['backticked call', 'backticked calls'],
     scripts: ['npm script', 'npm scripts'],
+    libraryNames: ['library import name', 'library import names'],
   };
 
   /**
@@ -41708,7 +41710,13 @@ __factories["./src/verify/coverage"] = function(module, exports) {
     if (checks.symbols) checked.push('backticked calls');
     else notChecked.push('backticked calls (no symbol index)');
     if (checks.scripts) checked.push('npm scripts');
+    if (claims.libraryNames) checked.push('named library imports');
     notChecked.push(...NOT_CHECKED);
+    const unread = (summary && summary.uncheckedImports) || [];
+    if (unread.length) {
+      const shown = unread.slice(0, 5).join(', ');
+      notChecked.push(`named imports from ${shown}${unread.length > 5 ? ` and ${unread.length - 5} more` : ''}`);
+    }
     return {
       claims,
       checked,
@@ -41924,7 +41932,9 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
    *                      Python or Go import of the repo's own package does not
    *                      resolve (src/verify/imports.js, #909)
    *   - fake-import-name: a name imported from a repo module that resolves to one
-   *                      file, and never occurs in it (#909)
+   *                      file, and never occurs in it (#909); or a named import
+   *                      from an installed JS/TS library whose declarations were
+   *                      read in full and hold no such name (#990)
    *   - fake-symbol    : a called function/class is absent from the symbol index
    *                      and is neither called nor defined anywhere in the source
    *                      (src/verify/source-confirm.js, #914)
@@ -42088,6 +42098,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
    * @param {Array}       [opts.symbolCandidates] override { name, file, line } list
    * @param {Array<string>} [opts.fileCandidates]  override repo file paths (suggestions)
    * @param {Set<string>} [opts.deps]           override package deps
+   * @param {Map}         [opts.libraryNames]   override fully-read library name sets (lib-index `known`)
    * @param {Set<string>} [opts.scripts]        override package.json script names
    * @param {boolean}     [opts.hasPkg]         whether a package.json exists
    * @param {(ref: string) => boolean} [opts.fileExists]          override file check
@@ -42128,6 +42139,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
     // answer was verified against. Auto-runs only when the caller did not override
     // the symbol set (keeps hermetic callers unchanged); disable with libIndex:false.
     let libraries = opts.libraries || [];
+    let libraryNames = opts.libraryNames || new Map(); // name → { exported, declared }, fully read libraries only
     {
       let libSyms = opts.libSymbols;
       if (!libSyms && opts.libIndex !== false && !opts.symbolSet) {
@@ -42135,6 +42147,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
           const li = buildLibraryIndex(cwd, { version: opts.version });
           libSyms = li.symbols;
           if (!opts.libraries) libraries = li.libraries;
+          if (!opts.libraryNames) libraryNames = li.known || new Map();
         } catch (_) { libSyms = null; }
       }
       if (libSyms && libSyms.size) {
@@ -42176,6 +42189,9 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
     // flagged" only means something next to "N were checked": an answer with no
     // checkable claim is not a clean answer, it is an empty check.
     const claims = { files: 0, imports: 0, symbols: 0, scripts: 0 };
+    let libraryNameClaims = 0;
+    const importedLibraries = new Set(); // installed libraries the answer imports from
+    const uncheckedImports = new Set(); // modules whose named imports could not be decided
 
     // 1. fake-file / fake-test-file
     //
@@ -42220,6 +42236,30 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
           message: `Not exported by ${imp.module} (${miss.file}): ${name}`,
           confidence: 'medium',
           suggestion: match ? formatSuggestion(match, false) : null,
+        });
+      }
+    };
+    // A named import from an installed library (#990). Decided only for the package root
+    // of a library whose declarations were read in full; a subpath, a partial or untyped
+    // library, or one that is not installed is reported as not checked, never as clean.
+    const libraryByName = new Map(libraries.map((l) => [l.name, l]));
+    const checkLibraryNames = (imp, pkgName) => {
+      if (libraryByName.has(pkgName)) importedLibraries.add(pkgName);
+      if (!imp.names || !imp.names.length) return;
+      const lib = libraryByName.get(imp.module);
+      const known = libraryNames.get(imp.module);
+      if (!lib || !known) { uncheckedImports.add(imp.module); return; }
+      for (const name of imp.names) {
+        libraryNameClaims++;
+        if (known.declared.has(name)) continue;
+        const match = closestMatch(name, known.exported, { minLen: 3, maxRatio: 0.34 });
+        add({
+          type: 'fake-import-name',
+          value: name,
+          line: imp.line,
+          message: `Not exported by ${imp.module}${lib.version ? `@${lib.version}` : ''}: ${name}`,
+          confidence: 'medium',
+          suggestion: match ? formatSuggestion({ name: match.name }, false) : null,
         });
       }
     };
@@ -42274,11 +42314,10 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
         if (!hasPkg) continue;
         claims.imports++;
         if (NODE_BUILTINS.has(imp.module) || NODE_BUILTINS.has(top)) { verifiedImports.add(imp.module); continue; }
-        if (top.startsWith('@')) {
-          const scoped = imp.module.split('/').slice(0, 2).join('/');
-          if (deps.has(scoped) || deps.has(imp.module)) { verifiedImports.add(imp.module); continue; }
-        } else if (deps.has(top) || deps.has(imp.module)) {
+        const pkgName = top.startsWith('@') ? imp.module.split('/').slice(0, 2).join('/') : top;
+        if (deps.has(pkgName) || deps.has(imp.module)) {
           verifiedImports.add(imp.module);
+          checkLibraryNames(imp, pkgName);
           continue;
         }
         const match = closestMatch(top, [...deps], { minLen: 3 });
@@ -42401,7 +42440,13 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
       librariesIndexed: libraries.length,
       libraries: libraries.map((l) => ({ name: l.name, version: l.version, symbols: l.symbols, typed: l.typed, ...(l.partial ? { partial: true } : {}) })),
       // Claims each class decided (#989): the number a clean verdict is a verdict ON.
-      claims: { ...claims, total: claims.files + claims.imports + claims.symbols + claims.scripts },
+      claims: {
+        ...claims,
+        ...(libraryNameClaims ? { libraryNames: libraryNameClaims } : {}),
+        total: claims.files + claims.imports + claims.symbols + claims.scripts + libraryNameClaims,
+      },
+      ...(importedLibraries.size ? { importedLibraries: [...importedLibraries].sort() } : {}),
+      ...(uncheckedImports.size ? { uncheckedImports: [...uncheckedImports].sort() } : {}),
       // Which claim classes actually ran (J1, #640): lets callers distinguish
       // "checked and clean" from "check skipped" — a symbol NOT flagged means
       // nothing when no symbol index exists.
@@ -42848,38 +42893,118 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
   const DEP_KEYS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
   const VENV_DIRS = ['.venv', 'venv', 'env', '.env'];
 
-  /**
-   * Extract exported symbol names from a `.d.ts` declaration file. Deterministic,
-   * regex-based (declaration files are already normalized, so this is robust
-   * without a full TS parser and stays zero-dependency).
-   * @param {string} src
-   * @returns {string[]} sorted unique exported names
-   */
-  function extractDtsExports(src) {
-    const names = new Set();
-    if (!src) return [];
+  // An identifier as TypeScript allows it: any letter, not only ASCII.
+  const ID = '[\\p{ID_Start}$_][\\p{ID_Continue}$\\u200c\\u200d]*';
+  const IS_ID_RE = new RegExp(`^${ID}$`, 'u');
+  const KINDS = '(?:const\\s+enum|function|const|let|var|class|interface|type|enum|namespace|module|import(?:\\s+type)?)';
+  const EXPORTED_DECL_RE = new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:default\\s+)?(?:abstract\\s+)?(?:async\\s+)?${KINDS}\\s+(${ID})`, 'gu');
+  const ANY_DECL_RE = new RegExp(`\\b${KINDS}\\s+(${ID})`, 'gu');
+  const NEXT_DECLARATOR_RE = new RegExp(`^\\s*(${ID})`, 'u');
+  // The `export` forms read below. Any other one means the file holds names this reader may miss.
+  const KNOWN_EXPORT_RE = /^export\s*(?:[={*]|type\s*[{*]|as\s+namespace\b|default\b|(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(?:const\s+enum|function|const|let|var|class|interface|type|enum|namespace|module|global|import)\b)/;
 
-    // export [declare] [default] function|const|let|var|class|interface|type|enum|namespace Name
-    const declRe = /\bexport\s+(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(?:function|const|let|var|class|interface|type|enum|namespace|module)\s+([A-Za-z_$][\w$]*)/g;
+  // Declarations hold no expressions, so no regular-expression literals: one pattern finds
+  // every comment and string, several times faster than a tokenizer over megabytes of types.
+  // (A file that is not a declaration file is marked partial in `readDtsClosure`.)
+  const COMMENT_OR_STRING_RE = /(\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*)|("(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)/g;
+  const blankOut = (text) => text.replace(/[^\n]/g, ' ');
+
+  /** `code` has comments blanked; `masked` has comments and strings blanked. */
+  function splitDts(src) {
+    return {
+      code: src.replace(COMMENT_OR_STRING_RE, (all, comment) => (comment ? blankOut(all) : all)),
+      masked: src.replace(COMMENT_OR_STRING_RE, blankOut),
+    };
+  }
+
+  /** `declare const a: A, b: B` — the names after the first, found at bracket depth 0. */
+  function addLaterDeclarators(masked, declared) {
+    const starts = /\b(?:const|let|var)\s+(?!enum\b)/g;
     let m;
-    while ((m = declRe.exec(src)) !== null) names.add(m[1]);
+    while ((m = starts.exec(masked)) !== null) {
+      let depth = 0;
+      for (let i = m.index + m[0].length; i < masked.length; i++) {
+        const c = masked[i];
+        if (c === '=' && masked[i + 1] === '>') { i++; continue; }
+        if (c === '(' || c === '[' || c === '{' || c === '<') depth++;
+        else if (c === ')' || c === ']' || c === '}' || c === '>') { if (--depth < 0) break; }
+        else if (depth === 0 && c === ';') break;
+        else if (depth === 0 && c === '\n' && /^\s*(?:export|declare|import)\b/.test(masked.slice(i + 1, i + 200))) break;
+        else if (depth === 0 && c === ',') {
+          const next = NEXT_DECLARATOR_RE.exec(masked.slice(i + 1, i + 200));
+          if (next) declared.add(next[1]);
+        }
+      }
+    }
+  }
 
-    // export { a, b as c, default as d }
-    const listRe = /\bexport\s*(?:type\s*)?\{([^}]*)\}/g;
-    while ((m = listRe.exec(src)) !== null) {
+  /**
+   * Read one declaration file. Deterministic and regex-based (declaration files are
+   * already normalized, so this works without a TypeScript parser and stays
+   * zero-dependency).
+   *
+   * Two name sets come back. `names` is what the file exports, and is what gets
+   * counted. `declared` is every name it declares anywhere, exported or not: a
+   * superset, so that a name is only ever called absent when it is in neither.
+   * `gaps` counts the constructs that leave both sets possibly short.
+   *
+   * @param {string} src
+   * @returns {{ names: Set<string>, declared: Set<string>, gaps: number, code: string }}
+   */
+  function analyzeDts(src) {
+    const names = new Set();
+    const declared = new Set();
+    let gaps = 0;
+    const { code, masked } = splitDts(src);
+    let m;
+
+    // export [declare] [default] function|const|let|var|class|interface|type|enum|namespace|import Name
+    EXPORTED_DECL_RE.lastIndex = 0;
+    while ((m = EXPORTED_DECL_RE.exec(code)) !== null) names.add(m[1]);
+
+    // export { a, b as c, type d, default as e }
+    const listRe = /\bexport\s*(?:type\s*)?\{([^{}]*)\}/g;
+    while ((m = listRe.exec(code)) !== null) {
       for (const part of m[1].split(',')) {
-        const name = part.trim().split(/\s+as\s+/).pop().trim();
-        if (/^[A-Za-z_$][\w$]*$/.test(name) && name !== 'default') names.add(name);
+        const spec = part.trim().replace(/^type\s+(?!as\s)/, '');
+        if (!spec) continue;
+        const name = spec.split(/\s+as\s+/).pop().trim();
+        if (IS_ID_RE.test(name)) { if (name !== 'default') names.add(name); }
+        else if (!/^['"]/.test(name)) gaps++;
       }
     }
 
     // export as namespace Name  /  export = Name
     const nsRe = /\bexport\s+as\s+namespace\s+([A-Za-z_$][\w$]*)/g;
-    while ((m = nsRe.exec(src)) !== null) names.add(m[1]);
+    while ((m = nsRe.exec(code)) !== null) names.add(m[1]);
     const assignRe = /\bexport\s*=\s*([A-Za-z_$][\w$]*)/g;
-    while ((m = assignRe.exec(src)) !== null) names.add(m[1]);
+    while ((m = assignRe.exec(code)) !== null) {
+      names.add(m[1]);
+      // `export = X` makes X's members the module's names, and X is a namespace or interface
+      // whose members this reader does not enumerate: the list is a floor, not the whole.
+      gaps++;
+    }
 
-    return [...names].sort();
+    ANY_DECL_RE.lastIndex = 0;
+    while ((m = ANY_DECL_RE.exec(code)) !== null) declared.add(m[1]);
+    addLaterDeclarators(masked, declared);
+
+    const exportWord = /\bexport\b/g;
+    while ((m = exportWord.exec(masked)) !== null) {
+      const rest = masked.slice(m.index, m.index + 80);
+      if (/^export\s*[:?(,;.)\]}|&<]/.test(rest)) continue; // a property or method called `export`
+      if (!KNOWN_EXPORT_RE.test(rest)) gaps++;
+    }
+    return { names, declared, gaps, code };
+  }
+
+  /**
+   * The exported symbol names of a `.d.ts` declaration file.
+   * @param {string} src
+   * @returns {string[]} sorted unique exported names
+   */
+  function extractDtsExports(src) {
+    return src ? [...analyzeDts(src).names].sort() : [];
   }
 
   /** Read direct dependency names declared in the project's package.json. */
@@ -42952,6 +43077,8 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
     return [rel];
   }
 
+  const EXPORT_CONDITIONS = new Set(['import', 'require', 'node', 'default']);
+
   /** The declaration (or, failing that, JS) paths a package.json `exports` map names for `subpath` ('.' is the root). */
   function exportsEntries(pkg, subpath = '.') {
     const ex = pkg && pkg.exports;
@@ -42965,6 +43092,9 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
       if ('types' in node) visit(node.types, depth + 1); // the `types` condition leads
       for (const k of Object.keys(node)) {
         if (k === 'types' || (k.startsWith('.') && k !== '.')) continue; // a subpath, not the root
+        // only conditions a resolver matches by default: a custom one (stripe's `extensibility`,
+        // `browser`, `worker`) names a different entry that the answer's import does not get
+        if (k !== '.' && !EXPORT_CONDITIONS.has(k)) continue;
         visit(node[k], depth + 1);
       }
     };
@@ -43078,21 +43208,27 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
     return null;
   }
 
-  const EXPORT_STAR_RE = /\bexport\s*\*\s*(?:as\s+([A-Za-z_$][\w$]*)\s*)?from\s*(['"])([^'"\r\n]+)\2/g;
+  const EXPORT_STAR_RE = /\bexport\s*(?:type\s+)?\*\s*(?:as\s+([A-Za-z_$][\w$]*)\s*)?from\s*(['"])([^'"\r\n]+)\2/g;
+  // `/// <reference path="./aggregate.d.ts" />`: how some libraries (mongoose) pull their declarations in.
+  const REFERENCE_PATH_RE = /^\/\/\/\s*<reference\s+path\s*=\s*(['"])([^'"\r\n]+)\1/gm;
 
   /**
    * Every exported name of a library: its entry declaration file and the relative
    * `export * from` files behind it. A barrel (`export * from './external'`) holds no
    * names of its own, which is how zod and rxjs read as empty before (#990).
    *
-   * `unread` counts what could not be enumerated — a re-export whose file is not there,
-   * the read caps, and an `export =` whose members are not listed — so a caller can say
-   * the list is partial instead of treating it as the whole.
+   * `unread` counts what could not be enumerated — a re-export or reference whose file is
+   * not there, the read caps, an `export =` whose members are not listed, an `export` form
+   * this reader does not know, a TypeScript source standing in for declarations — so a
+   * caller can say the list is partial instead of treating it as the whole.
    *
-   * @returns {{ names: string[], parts: Array<[string, number]>, unread: number }}
+   * `declared` holds names declared in those files but not read as exports (see `analyzeDts`).
+   *
+   * @returns {{ names: string[], declared: string[], parts: Array<[string, number]>, unread: number }}
    */
   function readDtsClosure(entryPath, root) {
     const names = new Set();
+    const declared = new Set();
     const parts = [];
     const seen = new Set();
     const queue = [{ file: entryPath, root }];
@@ -43113,15 +43249,21 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
       } catch (_) { unread++; continue; }
       bytes += src.length;
       parts.push([file, mtime]);
-      for (const n of extractDtsExports(src)) names.add(n);
-      // `export = X` makes X's members the module's names, and X is a namespace or interface
-      // whose members this extractor does not enumerate: the list is a floor, not the whole.
-      if (/\bexport\s*=\s*[A-Za-z_$]/.test(src)) unread++;
+      const read = analyzeDts(src);
+      for (const n of read.names) names.add(n);
+      for (const n of read.declared) declared.add(n);
+      unread += read.gaps;
+      // a package shipping TypeScript source can declare names in ways a declaration cannot
+      if (!/\.d(?:\.[\w-]+)?\.[cm]?ts$/.test(file)) unread++;
       let m;
+      REFERENCE_PATH_RE.lastIndex = 0;
+      while ((m = REFERENCE_PATH_RE.exec(src)) !== null) {
+        const target = path.resolve(path.dirname(file), m[2]);
+        if (target.startsWith(pkgRoot + path.sep) && isFile(target)) queue.push({ file: target, root: pkgRoot }); else unread++;
+      }
       EXPORT_STAR_RE.lastIndex = 0;
-      while ((m = EXPORT_STAR_RE.exec(src)) !== null) {
-        if (m[1]) names.add(m[1]); // export * as ns from '…'
-        if (m[1]) continue; // its members are reached as ns.x, which is not a named import
+      while ((m = EXPORT_STAR_RE.exec(read.code)) !== null) {
+        if (m[1]) { names.add(m[1]); continue; } // export * as ns: its members are reached as ns.x
         const spec = m[3];
         if (spec.startsWith('.')) {
           const target = resolveReexport(file, spec, pkgRoot);
@@ -43132,7 +43274,7 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
         }
       }
     }
-    return { names: [...names].sort(), parts, unread };
+    return { names: [...names].sort(), declared: [...declared].filter((n) => !names.has(n)).sort(), parts, unread };
   }
 
   // ── Python ──────────────────────────────────────────────────────────────────
@@ -43266,8 +43408,10 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
    * @param {object} [opts]
    * @param {string} [opts.version='0']  sigmap version, for cache busting
    * @param {boolean} [opts.cache=true]  use the on-disk sig-cache
-   * @returns {{ symbols: Set<string>, libraries: Array<{name,version,symbols,typed,partial}>, count: number }}
-   *   `partial` is present (true) only when a re-export behind the entry could not be read, so `symbols` is a floor
+   * @returns {{ symbols: Set<string>, libraries: Array<{name,version,symbols,typed,partial}>, count: number,
+   *             known: Map<string, { exported: string[], declared: Set<string> }> }}
+   *   `partial` is present (true) only when a re-export behind the entry could not be read, so `symbols` is a floor.
+   *   `known` holds, for each JS library read in full, every name it could export: a name outside it is not there.
    */
   function buildLibraryIndex(cwd, opts = {}) {
     const version = opts.version || '0';
@@ -43294,29 +43438,34 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
     const mtimeOf = (p) => { try { return fs.statSync(p).mtimeMs; } catch (_) { return null; } };
     // A declaration entry is valid while every file it was read from is unchanged: a
     // barrel's names live in its children, so the entry file's own mtime says nothing (#990).
-    const partsCurrent = (c, p) => !!c && Array.isArray(c.parts) && c.mtime === mtimeOf(p)
+    // An entry written without `declared` came from an earlier reader and is read again.
+    const partsCurrent = (c, p) => !!c && Array.isArray(c.parts) && Array.isArray(c.declared) && c.mtime === mtimeOf(p)
       && c.parts.every(([f, m]) => mtimeOf(f) === m);
 
     const symbols = new Set();
     const libraries = [];
+    const known = new Map();
     const fresh = [];
 
     let dirty = false;
     for (const e of entries) {
       let names;
       let unread = 0;
+      let declared = [];
       if (!e.sourcePath) {
         names = [];
       } else if (e.kind === 'dts') {
         const hit = cache.get(e.sourcePath);
         if (useCache && partsCurrent(hit, e.sourcePath)) {
           names = hit.sigs || [];
+          declared = hit.declared;
           unread = hit.unread || 0;
         } else {
           const closure = readDtsClosure(e.sourcePath, e.pkgDir);
           names = closure.names;
+          declared = closure.declared;
           unread = closure.unread;
-          cache.set(e.sourcePath, { mtime: mtimeOf(e.sourcePath), sigs: names, parts: closure.parts, unread });
+          cache.set(e.sourcePath, { mtime: mtimeOf(e.sourcePath), sigs: names, declared, parts: closure.parts, unread });
           dirty = true;
         }
       } else if (unchangedSet.has(e.sourcePath) && cache.get(e.sourcePath)) {
@@ -43331,6 +43480,9 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
       }
       for (const n of names) symbols.add(n);
       libraries.push({ name: e.name, version: e.version, symbols: names.length, typed: !!e.sourcePath, ...(unread > 0 ? { partial: true } : {}) });
+      if (e.kind === 'dts' && e.sourcePath && unread === 0 && names.length) {
+        known.set(e.name, { exported: names, declared: new Set([...names, ...declared]) });
+      }
     }
 
     if (useCache && (fresh.length || dirty)) {
@@ -43339,7 +43491,7 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
     }
 
     libraries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    return { symbols, libraries, count: symbols.size };
+    return { symbols, libraries, count: symbols.size, known };
   }
 
   /** D8: render `name@version` pins for the typed/installed libraries. */
@@ -51378,7 +51530,13 @@ function main() {
     // verdict then covers fewer claim classes than the line would suggest (#1007).
     const symbolsSkipped = vindex.state === 'missing' && vindex.symbolsRan === false;
     const indexNote = vindex.warning ? `[sigmap] ⚠ ${symbolsSkipped ? 'symbol check skipped: ' : ''}${vindex.warning}` : null;
-    const detail = () => { for (const l of vcov.detailLines(summary.coverage)) console.log(`  ${l}`); };
+    // What was and was not checked, then a line for each installed library the answer
+    // imports from (#990): how many names were read, and whether that is all of them.
+    const detail = () => {
+      for (const l of vcov.detailLines(summary.coverage)) console.log(`  ${l}`);
+      const imported = new Set(summary.importedLibraries || []);
+      for (const l of vcov.libraryLines((summary.libraries || []).filter((x) => imported.has(x.name)))) console.log(`  ${l}`);
+    };
 
     if (summary.total === 0) {
       if (vindex.state !== 'ok') {

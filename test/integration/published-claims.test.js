@@ -650,7 +650,7 @@ test('14. what verify is said to check matches a run of it and the list of what 
   const line = linesMatching(/`sigmap verify` checks/).find((h) => h.where.startsWith('README.md'));
   assert.ok(line, 'the README states what `sigmap verify` checks');
   assert.ok(line.line.includes('member calls') && line.line.includes('library APIs') && /raw code/.test(line.line) && /fenced/.test(line.line), 'the README line must name what the footer says verify skips: member calls, library APIs, and whether a call in raw code or a fenced block exists');
-  assert.ok(/named imports from, and members of, installed libraries/.test(line.line), 'and say which library claims it skips, as the footer does');
+  assert.ok(/members of installed libraries, and named imports from any it could not read in full/.test(line.line), 'and say which library claims it skips, as the footer does');
   // arity checks run for the languages the arity module reads
   const { EXACT_PARAM_EXTS } = require(path.join(ROOT, 'src', 'verify', 'arity.js'));
   const limits = readRel('KNOWN_LIMITATIONS.md').split('\n').find((l) => /arity checks/.test(l));
