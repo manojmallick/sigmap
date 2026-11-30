@@ -882,7 +882,7 @@ A plan with any **error** exits non-zero (useful as a gate before execution); wa
 
 ## verify
 
-**The grounding flagship (v8.6.0+).** `sigmap verify` is the first-class short alias of [`verify-ai-output`](#verify-ai-output) — identical behaviour, flags, and exit codes. It is the headline command: a deterministic, offline check of the files, imports, scripts and backticked calls an AI answer names against your repo's index. It is a name-level linter — it does **not** check member calls, calls in raw code, or whether a library API exists, so it complements `tsc` / `pyright` rather than replacing them. Every run prints what it checked and what it did not.
+**The grounding flagship (v8.6.0+).** `sigmap verify` is the first-class short alias of [`verify-ai-output`](#verify-ai-output) — identical behaviour, flags, and exit codes. It is the headline command: a deterministic, offline check of the files, imports, scripts and backticked calls an AI answer names against your repo's index, plus a list of the calls in its code blocks that are found nowhere ([not counted as issues](./verify-ai-output#calls-in-code-989)). It is a name-level linter — it does **not** check member calls or whether a library API exists, so it complements `tsc` / `pyright` rather than replacing them. Every run prints what it checked and what it did not.
 
 ```bash
 sigmap verify answer.md               # a line-by-line list of what the repo does not have, and what was not checked
@@ -961,8 +961,8 @@ JSON output (`--json`) for CI:
     "claims": { "files": 0, "imports": 0, "symbols": 1, "scripts": 0, "total": 1 },
     "coverage": {
       "claims": { "files": 0, "imports": 0, "symbols": 1, "scripts": 0, "total": 1 },
-      "checked": ["file paths", "imports", "backticked calls", "npm scripts"],
-      "notChecked": ["calls in fenced or raw code", "member calls (obj.method())", "library APIs (members of installed libraries, and named imports from any it could not read in full)"],
+      "checked": ["file paths", "imports", "backticked calls", "calls in JavaScript, TypeScript and Python code", "npm scripts"],
+      "notChecked": ["calls in untagged or other-language code blocks", "member calls (obj.method())", "library APIs (members of installed libraries, and named imports from any it could not read in full)"],
       "index": "ok",
       "vacuous": false
     }

@@ -331,8 +331,8 @@ const TOOLS = [
       'Ground an AI code suggestion before writing it: check a snippet or answer against the ' +
       'repository AND the libraries actually installed in node_modules. Flags fake paths, ' +
       'unresolvable imports, names a fully read library does not export, backticked calls in ' +
-      'neither the repo nor those libraries, and non-existent npm scripts. Does not check member ' +
-      'calls or calls in raw code, and reports what it checked and what it did not. ' +
+      'neither, and nonexistent npm scripts. Lists, without counting them, calls in code ' +
+      'it finds nowhere. Does not check member calls; reports what it did and didn\'t check. ' +
       'Deterministic, offline, no LLM.',
     inputSchema: {
       type: 'object',

@@ -209,7 +209,7 @@ Drop-in content for AI search (Perplexity, SearchGPT, Gemini) and traditional SE
 Each answer opens with a one-sentence direct answer AI search can lift verbatim, then the command. Publish on a public FAQ page and wrap in the `FAQPage` JSON-LD (schema above).
 
 **Q: How do I stop my AI coding agent from hallucinating file paths, imports, or APIs?**
-Run `sigmap verify` (or the `verify_suggestion` MCP tool). It deterministically checks an AI suggestion against your repo, your private symbols, **and the libraries actually installed** in `node_modules` / site-packages — flagging files, imports and backticked function names it cannot find, and saying what it did not check (calls in raw code, member calls and library APIs), before they ship. No LLM, no network, byte-stable.
+Run `sigmap verify` (or the `verify_suggestion` MCP tool). It deterministically checks an AI suggestion against your repo, your private symbols, **and the libraries actually installed** in `node_modules` / site-packages — flagging files, imports and backticked function names it cannot find, listing calls in code it cannot find, and saying what it did not check (member calls and library APIs), before they ship. No LLM, no network, byte-stable.
 
 **Q: How do I give Cursor or Claude Code the right files without pasting my whole repo?**
 Run `sigmap ask "<task>"`. A deterministic offline ranker (identifier-aware BM25 + intent + graph-boost) returns the most relevant files as a compact signature map — roughly 2–5k tokens instead of 80k+ (~97% reduction) — written to `.context/query-context.md`, or served live via the `query_context` MCP tool.

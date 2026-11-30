@@ -389,6 +389,7 @@ function extractSymbols(text) {
 }
 
 module.exports = {
+  fenceLanguages,
   extractCodeBlocks,
   extractFilePaths,
   extractImports,

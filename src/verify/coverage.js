@@ -5,7 +5,7 @@
  * can be trusted (#989, #1007).
  *
  * `verify` is a name-level linter: it looks up the files, imports, backticked
- * calls and npm scripts an answer mentions in the repo and its index. A clean
+ * calls, bare calls in code and npm scripts an answer mentions in the repo and its index. A clean
  * verdict from it is a statement about THOSE claims, and only when the index it
  * read is there and current. Three states used to read the same as "all clear":
  *
@@ -27,7 +27,7 @@
 // Claim classes verify never reads, whatever the repo looks like. Kept as data
 // so the README, the docs and the output can be tested against the same list.
 const NOT_CHECKED = [
-  'calls in fenced or raw code',
+  'calls in untagged or other-language code blocks',
   'member calls (obj.method())',
   'library APIs (members of installed libraries, and named imports from any it could not read in full)',
 ];
@@ -38,7 +38,11 @@ const CLASS_LABELS = {
   symbols: ['backticked call', 'backticked calls'],
   scripts: ['npm script', 'npm scripts'],
   libraryNames: ['library import name', 'library import names'],
+  codeCalls: ['call in code', 'calls in code'],
 };
+
+/** The heading of the calls in code that were found nowhere. They are not issues (#989). */
+const NOT_FOUND_HEADING = 'called in code but not found in the repo or installed libraries (not counted as issues):';
 
 /**
  * Whether the index verify reads is there and current.
@@ -83,8 +87,9 @@ function coverageOf(summary, index) {
   const claims = (summary && summary.claims) || { files: 0, imports: 0, symbols: 0, scripts: 0, total: 0 };
   const checked = ['file paths', 'imports'];
   const notChecked = [];
-  if (checks.symbols) checked.push('backticked calls');
-  else notChecked.push('backticked calls (no symbol index)');
+  if (checks.symbols) checked.push('backticked calls', 'calls in JavaScript, TypeScript and Python code');
+  else notChecked.push('backticked calls (no symbol index)', 'calls in code (no symbol index)');
+  if (summary && summary.wildcardImport) notChecked.push('Python calls in code (a wildcard import could supply any name)');
   if (checks.scripts) checked.push('npm scripts');
   if (claims.libraryNames) checked.push('named library imports');
   notChecked.push(...NOT_CHECKED);
@@ -127,6 +132,27 @@ function detailLines(coverage) {
 }
 
 /**
+ * The listing of calls in code that were found nowhere, or no lines when there are none.
+ * @param {object} summary a `verify()` summary
+ */
+function notFoundLines(summary) {
+  const calls = (summary && summary.callsNotFound) || [];
+  if (!calls.length) return [];
+  const out = [NOT_FOUND_HEADING];
+  for (const c of calls) {
+    out.push(`  L${c.line}  ${c.name}()`);
+    if (c.suggestion) out.push(`         ↳ ${c.suggestion}`);
+  }
+  return out;
+}
+
+/** "2 calls in code were not found" */
+function notFoundCount(summary) {
+  const n = ((summary && summary.callsNotFound) || []).length;
+  return n ? `${n} call${n === 1 ? '' : 's'} in code ${n === 1 ? 'was' : 'were'} not found` : '';
+}
+
+/**
  * Per-library footer lines for the installed libraries a run read (#990).
  * A library with no readable names is said to be unread, never "grounded against".
  */
@@ -139,4 +165,4 @@ function libraryLines(libraries) {
   });
 }
 
-module.exports = { NOT_CHECKED, indexState, coverageOf, exitCodeFor, claimsLine, detailLines, libraryLines };
+module.exports = { NOT_CHECKED, NOT_FOUND_HEADING, indexState, coverageOf, exitCodeFor, claimsLine, detailLines, libraryLines, notFoundLines, notFoundCount };

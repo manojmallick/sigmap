@@ -16,8 +16,13 @@
  *                      read in full and hold no such name (#990)
  *   - fake-symbol    : a called function/class is absent from the symbol index
  *                      and is neither called nor defined anywhere in the source
- *                      (src/verify/source-confirm.js, #914)
+ *                      (src/verify/source-confirm.js, #914). The calls read are
+ *                      backticked ones
  *   - fake-npm-script: `npm run X` where X is not a package.json script
+ *
+ * Listed apart, and NOT an issue (#989): a bare call in the answer's code that is
+ * found nowhere (`summary.callsNotFound`). Real answers and docs call helpers the
+ * reader is meant to write, so this is information, not a verdict.
  *
  * Each issue carries a `confidence` (detection certainty) and, where a near
  * match exists, a heuristic `suggestion` ("Did you mean …?"). No network, no
@@ -33,6 +38,8 @@ const { buildLibraryIndex } = require('./lib-index');
 const { buildArityIndex, extractCallArgCounts, checkArity } = require('./arity');
 const { buildImportContext, classifyImport, missingNames } = require('./imports');
 const { confirmSymbols } = require('./source-confirm');
+const { extractCodeCalls } = require('./code-calls');
+const { NODE_NAMES, PY_NAMES } = require('./stdlib-names');
 
 // A path that looks like a test file (JS/TS spec/test, Python test_/_test, or
 // a tests/__tests__ directory). Used to flag fake-test-file separately.
@@ -219,6 +226,7 @@ function defaultRelativeResolvable(cwd, mod, fileBasenames) {
  * @param {(names: string[]) => { has: (name: string) => boolean }} [opts.confirmSymbols]
  *        override the source confirmation of a symbol the index lacks (#914)
  * @param {boolean}     [opts.sourceConfirm]  false skips it; by default it runs only when verify built the symbol set itself
+ * @param {'js'|'py'|null} [opts.rawCode]     the text is unfenced code of this language (#989)
  * @returns {{ issues: object[], summary: object }}
  */
 function verify(answerText, cwd, opts = {}) {
@@ -457,22 +465,36 @@ function verify(answerText, cwd, opts = {}) {
   // names that would be flagged are looked up in the source, in one pass, and a
   // name that is called or defined there is dropped. Skipped when the caller
   // supplied its own symbol set: that set is then the whole truth.
+  //
+  // Bare calls in the answer's code are looked up the same way (#989), read under
+  // a stricter rule (src/verify/code-calls.js), and what is not found is listed in
+  // `callsNotFound` rather than counted as an issue.
   const sourceConfirmed = new Set();
   const confirmSource = opts.confirmSymbols
     || (ownSymbols && opts.sourceConfirm !== false
       ? (names) => confirmSymbols(cwd, names, { priority: fileCandidates }).confirmed
       : null);
+  let codeCallClaims = 0;
+  let wildcardImport = false;
+  const callsNotFound = [];
   if (symbolSet.size > 0) {
     const pending = [];
+    const known = (name) => symbolSet.has(name)
+      || LANG_GLOBALS.has(name) || NODE_BUILTINS.has(name) || PY_BUILTINS.has(name);
     const calls = parsers.extractSymbols(answerText);
     claims.symbols = calls.length;
     for (const { name, line } of calls) {
-      if (symbolSet.has(name)) continue;
-      if (LANG_GLOBALS.has(name) || NODE_BUILTINS.has(name) || PY_BUILTINS.has(name)) continue;
-      pending.push({ name, line });
+      if (!known(name)) pending.push({ name, line });
+    }
+    const inCode = extractCodeCalls(answerText, { rawCode: opts.rawCode });
+    codeCallClaims = inCode.calls.length;
+    wildcardImport = inCode.wildcard;
+    for (const { name, line, family } of inCode.calls) {
+      // a snippet may leave a standard-library import out: that is not an invention
+      if (!known(name) && !(family === 'py' ? PY_NAMES : NODE_NAMES).has(name)) pending.push({ name, line, inCode: true });
     }
     const confirmed = pending.length && confirmSource ? confirmSource([...new Set(pending.map((p) => p.name))]) : null;
-    for (const { name, line } of pending) {
+    for (const { name, line, inCode: fromCode } of pending) {
       if (confirmed && confirmed.has(name)) { sourceConfirmed.add(name); continue; }
       // Similarity floor (#777): the default 0.5 ratio let `low`-confidence
       // matches through, so `debounce()` was answered with `drone()` — a
@@ -480,13 +502,19 @@ function verify(answerText, cwd, opts = {}) {
       // high/medium band (`buildEvidencPack` → `buildEvidencePack`, `scanx` →
       // `scan`) and drops the rest, since no suggestion beats a wrong one.
       const match = closestMatch(name, symbolCandidates, { minLen: 4, maxRatio: 0.34 });
+      const suggestion = match ? formatSuggestion(match, true) : null;
+      if (fromCode) {
+        // a name already reported from prose is not listed a second time
+        if (!dedupe.has(`fake-symbol::${name}`)) callsNotFound.push({ name, line, suggestion });
+        continue;
+      }
       add({
         type: 'fake-symbol',
         value: name,
         line,
         message: `Symbol not found in repo index: ${name}()`,
         confidence: 'medium',
-        suggestion: match ? formatSuggestion(match, true) : null,
+        suggestion,
       });
     }
   }
@@ -560,8 +588,12 @@ function verify(answerText, cwd, opts = {}) {
     claims: {
       ...claims,
       ...(libraryNameClaims ? { libraryNames: libraryNameClaims } : {}),
-      total: claims.files + claims.imports + claims.symbols + claims.scripts + libraryNameClaims,
+      ...(codeCallClaims ? { codeCalls: codeCallClaims } : {}),
+      total: claims.files + claims.imports + claims.symbols + claims.scripts + libraryNameClaims + codeCallClaims,
     },
+    ...(wildcardImport ? { wildcardImport: true } : {}),
+    // Calls in code found nowhere (#989): listed, never part of `total` or `clean`.
+    ...(callsNotFound.length ? { callsNotFound: callsNotFound.sort((a, b) => a.line - b.line) } : {}),
     ...(importedLibraries.size ? { importedLibraries: [...importedLibraries].sort() } : {}),
     ...(uncheckedImports.size ? { uncheckedImports: [...uncheckedImports].sort() } : {}),
     // Which claim classes actually ran (J1, #640): lets callers distinguish
