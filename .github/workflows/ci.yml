@@ -37,8 +37,12 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ripgrep
+      - name: Remember the tree, to compare after every check
+        run: node scripts/check-clean-tree.mjs --save
       - name: Workflow hygiene (actions pinned to a commit SHA, default token read-only)
         run: npm run check:workflows
+      - name: Zero dependencies (manifests, and what every shipped module requires)
+        run: node scripts/check-zero-deps.mjs
       - name: Bundle integrity (src/ modules present in gen-context.js __factories)
         run: node scripts/check-bundle.mjs
       - name: Bundle reproducibility (committed gen-context.js == fresh build from src/)
@@ -60,6 +64,8 @@ jobs:
         run: npm run validate:retrieval
       - name: Grounding regression gate (labelled good/bad fixtures)
         run: npm run validate:grounding
+      - name: The checks left the checkout as they found it
+        run: node scripts/check-clean-tree.mjs
 
   # Retrieval scored on third-party repositories pinned to exact commits, against
   # a corpus labelled before any ranker run (#892). Every other retrieval gate
