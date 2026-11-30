@@ -51,6 +51,11 @@ jobs:
         run: npm run test:python
       - name: Run integration tests
         run: node test/integration/all.js
+      # The gate searches a frozen snapshot of this repository (benchmarks/retrieval-corpus.json), which a shallow
+      # checkout does not hold. Provisioning, not a check, so it is a multi-line `run:` and stays out of `npm run test:ci`.
+      - name: Fetch the frozen retrieval corpus commit
+        run: |
+          git fetch --no-tags --depth=1 origin "$(node -p "require('./benchmarks/retrieval-corpus.json').commit")"
       - name: Retrieval quality gate (leak-free hard corpus)
         run: npm run validate:retrieval
       - name: Grounding regression gate (labelled good/bad fixtures)

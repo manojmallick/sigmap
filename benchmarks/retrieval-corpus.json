@@ -1,0 +1,5 @@
+{
+  "what": "The snapshot of this repository that `run-retrieval-gate.mjs --gate` and `--save` index and rank. The ranking code, tasks, floor and baseline are the current checkout's; only the source being searched is frozen, so a change to source text cannot move the score (#1117). Move the pin deliberately, in its own commit, and re-record the baseline with `--save`.",
+  "release": "v8.88.0",
+  "commit": "27e6c0c6c61cc5a61535e1f2ad54ac2a29d2d70f"
+}
