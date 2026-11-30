@@ -27,14 +27,23 @@
  * the answer's own filename, so it measures index coverage far more than it
  * measures ranking, and it moves ~3x further than reality for any given change.
  *
+ * WHAT IS SEARCHED (#1117). `--gate` and `--save` index and rank a frozen snapshot of
+ * this repository, the release commit in benchmarks/retrieval-corpus.json, with the
+ * current checkout's ranking code, tasks and baseline. Scoring the live checkout made
+ * every source edit shift the BM25 statistics, so a change with no ranking code in it
+ * could fail the gate. The report modes (no flag, --why, --signals, --per-task) still
+ * read the live checkout. A clone without the pinned commit gets the command that
+ * fetches it.
+ *
  * Reproducibility: run with `learned: false` so a developer's local
  * .context/weights.json cannot change the numbers CI sees. The retrieval index
  * (.context/sig-index.json) is gitignored, so a fresh checkout is regenerated
  * before scoring.
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, mkdirSync, rmSync } from 'fs';
 import { join, dirname, resolve } from 'path';
+import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 import { execFileSync, } from 'child_process';
 import { createRequire } from 'module';
@@ -84,14 +93,47 @@ const MIN = parseFloat(val('--min', '0.68'));
 // repeated, so the floor is kept as it was — 7 tasks of headroom.
 const MIN_MINED = parseFloat(val('--min-mined', '0.50'));
 const BASELINE = join(DATA, 'benchmarks', 'retrieval-baseline.json');
+
+/**
+ * The pinned commit, written out as a one-commit repository: what a shallow CI checkout
+ * of that release would look like, so history-based signals read the same everywhere.
+ * Removed when the process exits.
+ */
+function frozenCorpus() {
+  const pin = JSON.parse(readFileSync(join(ROOT, 'benchmarks', 'retrieval-corpus.json'), 'utf8'));
+  try {
+    execFileSync('git', ['cat-file', '-e', `${pin.commit}^{commit}`], { cwd: ROOT, stdio: 'ignore' });
+  } catch {
+    console.error(`[retrieval-gate] the frozen corpus commit ${pin.commit} (${pin.release}) is not in this clone. Fetch it with:\n  git fetch --no-tags --depth=1 origin ${pin.commit}`);
+    process.exit(1);
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'sigmap-corpus-'));
+  process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+  const tree = join(dir, 'repo');
+  const noHooks = join(dir, 'no-hooks');
+  mkdirSync(tree);
+  mkdirSync(noHooks);
+  execFileSync('git', ['archive', '--format=tar', '-o', join(dir, 'corpus.tar'), pin.commit], { cwd: ROOT });
+  execFileSync('tar', ['-xf', join(dir, 'corpus.tar'), '-C', tree]);
+  const git = (...args) => execFileSync('git', ['-c', `core.hooksPath=${noHooks}`, '-c', 'commit.gpgsign=false', '-c', 'user.name=sigmap', '-c', 'user.email=gate@example.invalid', ...args], { cwd: tree, stdio: 'ignore' });
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'frozen retrieval corpus');
+  return { tree, pin };
+}
 const EPS = 1e-9;
+
+// What gets indexed and ranked. An explicit data root wins; otherwise the two modes
+// that set and enforce the standard read the frozen snapshot, and reports read the checkout.
+const FROZEN = !process.env.SIGMAP_RETRIEVAL_DATA && (has('--gate') || has('--save')) ? frozenCorpus() : null;
+const CORPUS = FROZEN ? FROZEN.tree : DATA;
 
 // Always regenerate, never reuse. The index is gitignored and every benchmark
 // suite regenerates repo contexts, so an index left by an earlier suite — or by
 // a working tree that has since changed — silently shifts this score. Reusing it
 // is how `hard` read 75.6% and 76.7% for the same commit on the same machine.
 // Regeneration costs a second and makes the number reproducible.
-execFileSync(process.execPath, [join(ROOT, 'gen-context.js')], { cwd: DATA, stdio: 'ignore' });
+execFileSync(process.execPath, [join(ROOT, 'gen-context.js')], { cwd: CORPUS, stdio: 'ignore' });
 
 const { run, rank: rankQuery, loadTasks, buildSigIndex } = require(join(ROOT, 'src/eval/runner'));
 const { queryLeakage } = require(join(ROOT, 'src/eval/corpus'));
@@ -101,8 +143,9 @@ const { buildRankingGraph } = require(join(ROOT, 'src/graph/builder'));
 const corpora = [];
 
 function score(file, split) {
-  corpora.push({ split, cwd: DATA, file: join(DATA, 'benchmarks/tasks', file) });
-  const m = run(join('benchmarks/tasks', file), DATA, { topK: 5, learned: false }).metrics;
+  const tasksFile = join(DATA, 'benchmarks/tasks', file);
+  corpora.push({ split, cwd: CORPUS, file: tasksFile });
+  const m = run(tasksFile, CORPUS, { topK: 5, learned: false }).metrics;
   return { hitAt5: m.hitAt5, mrr: m.mrr, precisionAt5: m.precisionAt5, tasks: m.tasks };
 }
 
@@ -167,6 +210,9 @@ const leakMined = assertLeakFree('retrieval-mined.jsonl');
 
 const pct = (n) => (n * 100).toFixed(1) + '%';
 console.log('\n[sigmap] retrieval quality\n');
+console.log(FROZEN
+  ? `  searching: the frozen snapshot of this repository at ${FROZEN.pin.release} (${FROZEN.pin.commit.slice(0, 7)}), with this checkout's ranking code\n`
+  : `  searching: ${DATA === ROOT ? 'this checkout as it is now' : DATA}\n`);
 console.log('  corpus            tasks   hit@5     MRR     P@5');
 console.log('  ' + '-'.repeat(48));
 console.log(`  hard (gated)      ${String(hard.tasks).padStart(5)}   ${pct(hard.hitAt5).padStart(6)}   ${hard.mrr.toFixed(3)}   ${pct(hard.precisionAt5).padStart(6)}`);
@@ -433,9 +479,10 @@ if (NO_REGRESS && prior && prior.jvm && jvm && jvm.hitAt5 < prior.jvm.hitAt5 - E
 if (hard.hitAt5 < MIN - EPS) {
   reasons.push(`hard hit@5 ${pct(hard.hitAt5)} below floor ${pct(MIN)}`);
 }
-// The hard corpus targets THIS repo's own source, so its score moves whenever
-// the indexed file set changes — BM25 statistics shift with every added or
-// edited document. Measured in CI: a branch adding one two-assertion test file
+// The hard corpus targets THIS repo's own source. Scored on the live checkout its
+// number moved whenever the indexed file set changed — BM25 statistics shift with
+// every added or edited document. The gate now searches a frozen snapshot (#1117);
+// the account below is why `hard` was held to a floor, and it still is. Measured in CI: a branch adding one two-assertion test file
 // and nothing else scored 75.6% -> 74.4%; a branch additionally touching 20
 // extractor files scored 72.2%, with its ranking behaviour provably unchanged
 // (every ceiling restored to its original value produced the identical number).
@@ -447,8 +494,8 @@ if (hard.hitAt5 < MIN - EPS) {
 // entirely, so it is free of this feedback loop.
 if (NO_REGRESS && prior && prior.hard && hard.hitAt5 < prior.hard.hitAt5 - EPS) {
   console.log(`\n  note: hard ${pct(prior.hard.hitAt5)} → ${pct(hard.hitAt5)}`
-    + ' — reported, not enforced: hard scores against this repo, so the number moves'
-    + '\n        with the indexed file set. The floor below is the enforced check.');
+    + ' — reported, not enforced: the stored figure was recorded on another file set.'
+    + '\n        The floor below is the enforced check.');
 }
 
 // One task is worth 100/N points. Compute headroom in TASKS, not in
