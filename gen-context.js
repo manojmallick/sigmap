@@ -2707,6 +2707,7 @@ __factories["./src/cache/entry"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { keepDeclarations } = __require('./src/util/truncate');
 
   /**
    * Redact secrets from a file's signatures. Fails CLOSED: a scanner that cannot
@@ -2840,7 +2841,7 @@ __factories["./src/cache/entry"] = function(module, exports) {
     let dropped = 0;
     const last = list.length ? TRUNCATION_NOTICE.exec(list[list.length - 1]) : null;
     if (last) { dropped += Number(last[1]); list = list.slice(0, -1); }
-    if (list.length > limit) { dropped += list.length - limit; list = list.slice(0, limit); }
+    if (list.length > limit) { dropped += list.length - limit; list = keepDeclarations(list, limit); }
     return { sigs: list, dropped };
   }
 
@@ -41213,7 +41214,35 @@ __factories["./src/util/truncate"] = function(module, exports) {
    */
 
   /**
-   * Cap a string array, appending a `… +N more <label>` marker when items drop.
+   * The `limit` signature lines a file keeps when it has more: every declaration first,
+   * then member lines in file order with the room left. A member line is one indented
+   * under another; keeping the first N instead let the fields of early interfaces push
+   * every later class and function out of the index (#1101). A truncation notice
+   * (`  … +N more`) counts as a declaration, so the disclosure stays with its class.
+   * The kept lines stay in file order, and a member is never kept without the room
+   * having first gone to the declaration above it.
+   *
+   * @param {string[]} lines
+   * @param {number} limit
+   * @returns {string[]}
+   */
+  function keepDeclarations(lines, limit) {
+    if (!Array.isArray(lines) || lines.length <= limit) return lines;
+    const member = lines.map((line) => /^\s/.test(line) && !/^\s*…/.test(line));
+    const keep = new Array(lines.length).fill(false);
+    let room = Math.max(0, limit);
+    for (const wanted of [false, true]) {
+      for (let i = 0; i < lines.length && room > 0; i++) {
+        if (member[i] === wanted) { keep[i] = true; room--; }
+      }
+    }
+    return lines.filter((_, i) => keep[i]);
+  }
+
+  /**
+   * Cap a string array, appending a `… +N more <label>` marker when items drop. A list of
+   * `signatures` keeps declarations ahead of members (`keepDeclarations`); other lists
+   * keep their first `limit` items.
    * @param {string[]} items
    * @param {number} limit
    * @param {string} label e.g. 'signatures'
@@ -41222,7 +41251,8 @@ __factories["./src/util/truncate"] = function(module, exports) {
   function capWithNotice(items, limit, label) {
     if (!Array.isArray(items) || items.length <= limit) return items;
     const dropped = items.length - limit;
-    return items.slice(0, limit).concat(`… +${dropped} more ${label}`);
+    const kept = label === 'signatures' ? keepDeclarations(items, limit) : items.slice(0, limit);
+    return kept.concat(`… +${dropped} more ${label}`);
   }
 
   /**
@@ -41239,7 +41269,7 @@ __factories["./src/util/truncate"] = function(module, exports) {
     return members.slice(0, limit).concat({ text: `… +${dropped} more ${label}`, start: 0, end: 0 });
   }
 
-  module.exports = { capWithNotice, capMembersWithNotice };
+  module.exports = { capWithNotice, capMembersWithNotice, keepDeclarations };
   
 };
 
