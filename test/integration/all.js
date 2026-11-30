@@ -2,11 +2,34 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 const INTEGRATION_DIR = path.join(ROOT, 'test', 'integration');
+
+/**
+ * Several tests read this repository's own index and context files (`--query`, the ranker
+ * guards). Build them before the tests run, through the two adapters whose files are ignored
+ * (`copilot` and `claude`; `codex` would rewrite the tracked AGENTS.md), and write nothing
+ * under the caller's home. They used to be a side effect of one test (#1102).
+ */
+function buildRepoIndex() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-it-home-'));
+  for (const adapter of ['copilot', 'claude']) {
+    const res = spawnSync(process.execPath, [path.join(ROOT, 'gen-context.js'), '--adapter', adapter], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+    });
+    if (res.status !== 0) {
+      console.error(`[integration] could not build the repository index for ${adapter} (exit ${res.status})\n${res.stderr || res.error}`);
+      process.exit(1);
+    }
+  }
+  fs.rmSync(home, { recursive: true, force: true });
+}
 
 function listTests(dir) {
   const results = [];
@@ -46,6 +69,8 @@ function main() {
     console.log('[integration] no integration tests found');
     process.exit(0);
   }
+
+  buildRepoIndex();
 
   let passed = 0;
   let failed = 0;
