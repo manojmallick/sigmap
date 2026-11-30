@@ -48,6 +48,10 @@ const NODE_BUILTINS = new Set([
   'http2', 'diagnostics_channel',
 ]);
 
+// Core modules the list above leaves out. They count for imports only: a bare call such
+// as `domain()` or `sys()` is still looked up like any other (#989).
+const NODE_IMPORT_ONLY = new Set(['constants', 'domain', 'punycode', 'sys', 'trace_events', 'wasi']);
+
 // Core modules that exist only behind the `node:` scheme: `import test from 'node:test'`.
 const NODE_PREFIX_ONLY = new Set(['test', 'sqlite', 'sea']);
 
@@ -139,6 +143,35 @@ function defaultFileExists(cwd, ref) {
     } catch (_) {}
   }
   return false;
+}
+
+const TREE_SKIP = new Set(['node_modules', '.git']);
+const TREE_MAX_ENTRIES = 100000;
+const TREE_MAX_DEPTH = 16;
+
+/**
+ * The name of every file in the checkout. The index holds source files only, so a bare
+ * `config.yml` or `schema.sql` has to be looked for in the tree itself (#989).
+ * `complete` is false when a limit stopped the walk: absence then proves nothing.
+ */
+function treeFileNames(cwd) {
+  const names = new Set();
+  let entries = 0;
+  let complete = true;
+  const walk = (dir, depth) => {
+    let list;
+    try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    for (const e of list) {
+      if (++entries > TREE_MAX_ENTRIES) { complete = false; return; }
+      if (!e.isDirectory()) names.add(e.name);
+      else if (!TREE_SKIP.has(e.name)) {
+        if (depth < TREE_MAX_DEPTH) walk(path.join(dir, e.name), depth + 1);
+        else complete = false;
+      }
+    }
+  };
+  walk(cwd, 0);
+  return { names, complete };
 }
 
 /** Default relative-import resolver: fs candidates + basename match in index. */
@@ -280,9 +313,14 @@ function verify(answerText, cwd, opts = {}) {
   const indexedNames = new Set(fileCandidates.map((f) => path.basename(f)));
   const fileRefs = parsers.extractFilePaths(answerText);
   claims.files = fileRefs.length;
+  let tree = null; // walked once, and only for a bare name nothing else accounts for
   for (const { path: p, line } of fileRefs) {
     if (fileExists(p)) continue;
     if (!p.includes('/') && indexedNames.has(p)) continue;
+    if (!p.includes('/') && !opts.fileExists) {
+      tree = tree || treeFileNames(cwd);
+      if (tree.names.has(p) || !tree.complete) continue;
+    }
     const isTest = isTestPath(p);
     const match = closestMatch(path.basename(p), fileBasenameCandidates, { minLen: 4 });
     add({
@@ -384,7 +422,7 @@ function verify(answerText, cwd, opts = {}) {
       // rather than guessed at: Node adds core modules.
       if (imp.module.startsWith('node:')) {
         const core = imp.module.slice(5).split('/')[0];
-        if (NODE_BUILTINS.has(core) || NODE_PREFIX_ONLY.has(core)) {
+        if (NODE_BUILTINS.has(core) || NODE_IMPORT_ONLY.has(core) || NODE_PREFIX_ONLY.has(core)) {
           claims.imports++;
           verifiedImports.add(imp.module);
         }
@@ -392,7 +430,7 @@ function verify(answerText, cwd, opts = {}) {
       }
       if (!hasPkg) continue;
       claims.imports++;
-      if (NODE_BUILTINS.has(imp.module) || NODE_BUILTINS.has(top)) { verifiedImports.add(imp.module); continue; }
+      if (NODE_BUILTINS.has(imp.module) || NODE_BUILTINS.has(top) || NODE_IMPORT_ONLY.has(top)) { verifiedImports.add(imp.module); continue; }
       const pkgName = top.startsWith('@') ? imp.module.split('/').slice(0, 2).join('/') : top;
       if (deps.has(pkgName) || deps.has(imp.module)) {
         verifiedImports.add(imp.module);
