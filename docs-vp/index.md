@@ -205,3 +205,7 @@ Latest saved benchmark run: **2026-11-21 (v8.88.0)**.
 - 🌍 See the community: [where SigMap's stargazers are around the world](https://starmapper.bruniaux.com/manojmallick/sigmap)
 
 </div>
+
+<div style="max-width:840px;margin:0 auto;padding:0 24px 40px;text-align:center">
+<a href="https://peerpush.com/p/sigmap" target="_blank" rel="noopener"><img src="https://peerpush.com/p/sigmap/badge.png" alt="SigMap on PeerPush" width="230" height="65" loading="lazy" style="width: 230px; height: auto; display: inline-block;" /></a>
+</div>
