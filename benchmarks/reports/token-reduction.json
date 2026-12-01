@@ -1,6 +1,6 @@
 {
-  "version": "8.88.0",
-  "timestamp": "2026-11-21T17:15:08.279Z",
+  "version": "8.89.0",
+  "timestamp": "2026-12-01T11:48:10.945Z",
   "assumptions": {
     "tokensPerSecUncached": 2000,
     "cacheSpeedup": 10,
@@ -16,7 +16,7 @@
       "reductionPct": 91,
       "fileCount": 6,
       "droppedCount": 0,
-      "timestamp": "2026-11-21T17:13:17.257Z",
+      "timestamp": "2026-12-01T11:47:42.485Z",
       "timings": {
         "rawColdSec": 7.73,
         "sigColdSec": 0.69,
@@ -36,7 +36,7 @@
       "reductionPct": 94.6,
       "fileCount": 20,
       "droppedCount": 4,
-      "timestamp": "2026-11-21T17:13:21.373Z",
+      "timestamp": "2026-12-01T11:47:43.007Z",
       "timings": {
         "rawColdSec": 42.44,
         "sigColdSec": 2.31,
@@ -56,7 +56,7 @@
       "reductionPct": 94.1,
       "fileCount": 118,
       "droppedCount": 38,
-      "timestamp": "2026-11-21T17:13:27.158Z",
+      "timestamp": "2026-12-01T11:47:43.600Z",
       "timings": {
         "rawColdSec": 105.33,
         "sigColdSec": 6.22,
@@ -76,7 +76,7 @@
       "reductionPct": 95.4,
       "fileCount": 65,
       "droppedCount": 22,
-      "timestamp": "2026-11-21T17:13:32.708Z",
+      "timestamp": "2026-12-01T11:47:44.229Z",
       "timings": {
         "rawColdSec": 53.55,
         "sigColdSec": 2.45,
@@ -96,7 +96,7 @@
       "reductionPct": 98.5,
       "fileCount": 1193,
       "droppedCount": 958,
-      "timestamp": "2026-11-21T17:13:40.581Z",
+      "timestamp": "2026-12-01T11:47:46.512Z",
       "timings": {
         "rawColdSec": 749.53,
         "sigColdSec": 11.53,
@@ -116,7 +116,7 @@
       "reductionPct": 91.4,
       "fileCount": 49,
       "droppedCount": 0,
-      "timestamp": "2026-11-21T17:13:43.156Z",
+      "timestamp": "2026-12-01T11:47:47.100Z",
       "timings": {
         "rawColdSec": 18.71,
         "sigColdSec": 1.61,
@@ -136,7 +136,7 @@
       "reductionPct": 99.3,
       "fileCount": 675,
       "droppedCount": 520,
-      "timestamp": "2026-11-21T17:13:58.293Z",
+      "timestamp": "2026-12-01T11:47:55.256Z",
       "timings": {
         "rawColdSec": 1765.57,
         "sigColdSec": 11.81,
@@ -152,19 +152,19 @@
       "language": "C++",
       "description": "Google Abseil C++ library",
       "rawTokens": 2362086,
-      "finalTokens": 23493,
+      "finalTokens": 23506,
       "reductionPct": 99,
       "fileCount": 760,
       "droppedCount": 638,
-      "timestamp": "2026-11-21T17:14:13.989Z",
+      "timestamp": "2026-12-01T11:47:58.193Z",
       "timings": {
         "rawColdSec": 1181.04,
         "sigColdSec": 11.75,
-        "savedColdSec": 1169.3,
+        "savedColdSec": 1169.29,
         "rawCachedSec": 118.1,
-        "sigCachedSec": 1.17,
+        "sigCachedSec": 1.18,
         "savedCachedSec": 116.93,
-        "savedPerDaySec": 11692.97
+        "savedPerDaySec": 11692.9
       }
     },
     {
@@ -176,7 +176,7 @@
       "reductionPct": 95.5,
       "fileCount": 101,
       "droppedCount": 41,
-      "timestamp": "2026-11-21T17:14:25.805Z",
+      "timestamp": "2026-12-01T11:48:00.397Z",
       "timings": {
         "rawColdSec": 59.37,
         "sigColdSec": 2.66,
@@ -196,7 +196,7 @@
       "reductionPct": 96.9,
       "fileCount": 465,
       "droppedCount": 273,
-      "timestamp": "2026-11-21T17:14:33.696Z",
+      "timestamp": "2026-12-01T11:48:01.448Z",
       "timings": {
         "rawColdSec": 373.61,
         "sigColdSec": 11.56,
@@ -216,7 +216,7 @@
       "reductionPct": 90.9,
       "fileCount": 18,
       "droppedCount": 0,
-      "timestamp": "2026-11-21T17:14:35.922Z",
+      "timestamp": "2026-12-01T11:48:01.842Z",
       "timings": {
         "rawColdSec": 15.64,
         "sigColdSec": 1.43,
@@ -232,19 +232,19 @@
       "language": "PHP",
       "description": "Laravel PHP framework",
       "rawTokens": 1690277,
-      "finalTokens": 22951,
+      "finalTokens": 23015,
       "reductionPct": 98.6,
       "fileCount": 1546,
-      "droppedCount": 1339,
-      "timestamp": "2026-11-21T17:14:42.821Z",
+      "droppedCount": 1361,
+      "timestamp": "2026-12-01T11:48:04.014Z",
       "timings": {
         "rawColdSec": 845.14,
-        "sigColdSec": 11.48,
-        "savedColdSec": 833.66,
+        "sigColdSec": 11.51,
+        "savedColdSec": 833.63,
         "rawCachedSec": 84.51,
         "sigCachedSec": 1.15,
-        "savedCachedSec": 83.37,
-        "savedPerDaySec": 8336.63
+        "savedCachedSec": 83.36,
+        "savedPerDaySec": 8336.31
       }
     },
     {
@@ -256,7 +256,7 @@
       "reductionPct": 97.7,
       "fileCount": 307,
       "droppedCount": 166,
-      "timestamp": "2026-11-21T17:14:48.350Z",
+      "timestamp": "2026-12-01T11:48:05.858Z",
       "timings": {
         "rawColdSec": 512.35,
         "sigColdSec": 11.83,
@@ -276,7 +276,7 @@
       "reductionPct": 96.9,
       "fileCount": 194,
       "droppedCount": 81,
-      "timestamp": "2026-11-21T17:14:50.133Z",
+      "timestamp": "2026-12-01T11:48:06.383Z",
       "timings": {
         "rawColdSec": 110.87,
         "sigColdSec": 3.44,
@@ -296,7 +296,7 @@
       "reductionPct": 97.1,
       "fileCount": 281,
       "droppedCount": 135,
-      "timestamp": "2026-11-21T17:14:54.523Z",
+      "timestamp": "2026-12-01T11:48:07.521Z",
       "timings": {
         "rawColdSec": 272.79,
         "sigColdSec": 7.93,
@@ -316,7 +316,7 @@
       "reductionPct": 94.5,
       "fileCount": 375,
       "droppedCount": 224,
-      "timestamp": "2026-11-21T17:14:57.600Z",
+      "timestamp": "2026-12-01T11:48:08.475Z",
       "timings": {
         "rawColdSec": 220.17,
         "sigColdSec": 12.15,
@@ -336,7 +336,7 @@
       "reductionPct": 93.8,
       "fileCount": 29,
       "droppedCount": 0,
-      "timestamp": "2026-11-21T17:14:58.968Z",
+      "timestamp": "2026-12-01T11:48:08.890Z",
       "timings": {
         "rawColdSec": 31.39,
         "sigColdSec": 1.95,
@@ -356,7 +356,7 @@
       "reductionPct": 89.4,
       "fileCount": 32,
       "droppedCount": 1,
-      "timestamp": "2026-11-21T17:15:01.410Z",
+      "timestamp": "2026-12-01T11:48:09.518Z",
       "timings": {
         "rawColdSec": 89.19,
         "sigColdSec": 9.42,
@@ -376,7 +376,7 @@
       "reductionPct": 94.7,
       "fileCount": 189,
       "droppedCount": 67,
-      "timestamp": "2026-11-21T17:15:04.013Z",
+      "timestamp": "2026-12-01T11:48:10.035Z",
       "timings": {
         "rawColdSec": 190.73,
         "sigColdSec": 10.06,
@@ -396,7 +396,7 @@
       "reductionPct": 93.7,
       "fileCount": 97,
       "droppedCount": 30,
-      "timestamp": "2026-11-21T17:15:06.366Z",
+      "timestamp": "2026-12-01T11:48:10.452Z",
       "timings": {
         "rawColdSec": 72.54,
         "sigColdSec": 4.54,
@@ -416,7 +416,7 @@
       "reductionPct": 96.4,
       "fileCount": 93,
       "droppedCount": 30,
-      "timestamp": "2026-11-21T17:15:08.168Z",
+      "timestamp": "2026-12-01T11:48:10.924Z",
       "timings": {
         "rawColdSec": 132.3,
         "sigColdSec": 4.71,
@@ -433,10 +433,10 @@
     "avgReductionPct": 95.2,
     "overallReductionPct": 97.9,
     "totalRawTokens": 13700011,
-    "totalFinalTokens": 283040,
-    "totalSavedColdSec": 6708.49,
-    "totalSavedCachedSec": 670.85,
-    "savedPerDaySec": 67084.86
+    "totalFinalTokens": 283117,
+    "totalSavedColdSec": 6708.45,
+    "totalSavedCachedSec": 670.84,
+    "savedPerDaySec": 67084.47
   },
-  "generated": "2026-11-21T17:15:08.295Z"
+  "generated": "2026-12-01T11:48:10.947Z"
 }

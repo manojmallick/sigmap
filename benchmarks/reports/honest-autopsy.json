@@ -4,12 +4,12 @@
   "tasks": 125,
   "sigmapHits": 116,
   "grepHits": {
-    "published": 49,
+    "published": 50,
     "withoutSigmapFiles": 57
   },
   "sigmapFilesInGrepTop5": {
     "places": 625,
-    "polluted": 133
+    "polluted": 131
   },
   "sigmapMisses": {
     "answer not indexed": 1,
@@ -40,6 +40,6 @@
       "grepRank": 5
     }
   ],
-  "version": "8.87.0",
-  "generated": "2026-11-14T23:44:28.252Z"
+  "version": "8.89.0",
+  "generated": "2026-12-01T12:12:23.167Z"
 }

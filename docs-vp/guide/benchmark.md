@@ -1,13 +1,13 @@
 ---
 title: Benchmark overview
-description: Official v8.88.0 benchmark snapshot. 95.2% average token reduction across 21 repos, 80.4% retrieval hit@5, 44.4% fewer prompts, and R language support verified.
+description: Official v8.89.0 benchmark snapshot. 95.2% average token reduction across 21 repos, 80.4% retrieval hit@5, 44.4% fewer prompts, and R language support verified.
 head:
   - - meta
     - property: og:title
-      content: "SigMap benchmark overview — v8.88.0 snapshot with R language"
+      content: "SigMap benchmark overview — v8.89.0 snapshot with R language"
   - - meta
     - property: og:description
-      content: "Token, retrieval, quality, and task metrics from latest v8.88.0 benchmark run (2026-11-21) with 21 repositories including R language support."
+      content: "Token, retrieval, quality, and task metrics from latest v8.89.0 benchmark run (2026-12-01) with 21 repositories including R language support."
   - - meta
     - property: og:url
       content: "https://sigmap.io/guide/benchmark"
@@ -15,15 +15,15 @@ head:
 
 # Benchmark overview
 
-::: info Official v8.88.0 benchmark snapshot (21 repos, including R language)
-**Benchmark ID:** sigmap-v8.88-main &nbsp;·&nbsp; **Date:** 2026-11-21
+::: info Official v8.89.0 benchmark snapshot (21 repos, including R language)
+**Benchmark ID:** sigmap-v8.89-main &nbsp;·&nbsp; **Date:** 2026-12-01
 
 | Metric | Value |
 |---|---:|
 | Hit@5 (retrieval corpus, 105 tasks / 18 repos) | **80.4%** |
-| Honest grep comparison (125 tasks / 19 repos) | **92.8%** vs 39.2% single-shot grep — **2.37× lift** |
+| Honest grep comparison (125 tasks / 19 repos) | **92.8%** vs 40.0% single-shot grep — **2.32× lift** |
 | Token reduction (21 repos) | **95.2%** |
-| Honest lift (vs grep agent) | **2.37×** |
+| Honest lift (vs grep agent) | **2.32×** |
 | Prompt reduction | **44.4%** (2.84 → 1.58) |
 | Task success proxy | **61.9%** |
 | Test discovery (impl→test) | **F1 98.0%** · hit@1 97.4% (28 repos) |
@@ -39,11 +39,15 @@ This is the landing page for the public benchmark story. It answers four differe
 | SigMap reduces retries and wrong-context answers | [Task benchmark](/guide/task-benchmark) |
 | SigMap keeps large repos inside model limits | [Quality benchmark](/guide/quality-benchmark) |
 
-## Official v8.88.0 snapshot (with R language support)
+## Official v8.89.0 snapshot (with R language support)
 
-Latest saved benchmark run: **2026-11-21 (v8.88.0)**
+Latest saved benchmark run: **2026-12-01 (v8.89.0)**
 
 Task selection, metric definitions, baselines, and the limits of what these tests cover are in [benchmark methodology](/guide/methodology).
+
+::: tip Why the honest lift reads 2.32× in v8.89.0 (it read 2.37×)
+SigMap's side did not move: 116 of 125 (92.8%). The single-shot grep scan finds one answer more, 50 of 125 (40.0%) where it found 49 (39.2%), in the task set that is scored against this repository's own working tree. A control at the v8.88.0 tag, in the same layout, reproduces 39.2%, and `develop` before any release text reads 40.0%, so the merged code moved it. Token reduction (95.2%) and hit@5 (80.4%) are unchanged; two of the 21 maps changed size (`laravel` and `abseil-cpp`, from the PHP and large-file changes), 283,040 → 283,117 final tokens in total.
+:::
 
 ::: tip Why token reduction moved 95.4% → 95.2% in v8.85.0
 It is the extractors listing more, not worse compression. The TypeScript and JavaScript extractors now read shapes they used to drop ([#996](https://github.com/manojmallick/sigmap/issues/996)) and detection reaches code a first run used to leave out ([#997](https://github.com/manojmallick/sigmap/issues/997)), so four of the 21 repositories hold more files and signatures in their maps: `express` 777 → 1,384 final tokens (its reduction 95% → 91%), `axios` 47 → 49 files, `vue-core` 273 → 281 files (14,480 → 15,860 tokens), `svelte` 24,285 → 24,306 tokens. Summed over the matrix the maps hold 2,081 more tokens (280,959 → 283,040), and the average reads 0.2 points lower. The cause was separated the same way as below: a control at the v8.84.0 tag reproduces its saved report leaf for leaf, and an untouched merged `develop` reproduces this release's. **hit@5 stays 80.4%**; the task-success proxy goes 60.0% → 61.9% and prompt reduction 43.7% → 44.4% because `express` gains two rank-1 tasks (MRR 0.781 → 0.938).
@@ -83,18 +87,18 @@ So this is a deliberate trade, not drift: more accurate Python grounding at slig
 | Average token reduction (all 21) | **95.2%** |
 | Retrieval hit@5 (18 core) | **80.4%** |
 | Graph-boosted hit@5 | **80.4%** |
-| Grep-agent baseline hit@5 (125 tasks, 19 repos) | 39.2% — **2.37× honest lift** |
+| Grep-agent baseline hit@5 (125 tasks, 19 repos) | 40.0% — **2.32× honest lift** |
 | Random baseline hit@5 (data only, no longer quoted) | 13.6% |
 | Prompt reduction | **44.4%** (2.84 → 1.58 prompts) |
 | GPT-4o overflow repos without SigMap | **14 / 21** |
-| GPT-4o monthly input savings at 10 calls/day | **$10,054.65** |
+| GPT-4o monthly input savings at 10 calls/day | **$10,062.67** |
 
 ## What each benchmark proves
 
 ### 1. Token reduction (21 repositories)
 
-- Raw source across benchmark set: **13,689,238** tokens (21 repos)
-- Final SigMap output: **283,040** tokens
+- Raw source across benchmark set: **13,700,011** tokens (21 repos)
+- Final SigMap output: **283,117** tokens
 - Pooled reduction across the whole corpus: **97.9%**
 - Average per-repo reduction — **the published figure**: **95.2%**
 - **New in v6.11.1:** R language support verified
@@ -108,8 +112,8 @@ So this is a deliberate trade, not drift: more accurate Python grounding at slig
 
 - SigMap hit@5 (honest corpus, 125 tasks): **92.8%**
 - SigMap hit@5 (retrieval corpus, 105 tasks): **80.4%** — graph-boosted **80.4%** (+0.0pp)
-- Grep-agent baseline: **39.2%** (single-shot, `npm run benchmark:honest`)
-- Honest lift: **2.37x** (+53.6pt vs grep; random baseline 13.6% kept as data only)
+- Grep-agent baseline: **40.0%** (single-shot, `npm run benchmark:honest`)
+- Honest lift: **2.32x** (+52.8pt vs grep; random baseline 13.6% kept as data only)
 
 This is the best benchmark when the question is: *"Does SigMap actually put the right file in context?"*
 
@@ -127,7 +131,7 @@ This is the best benchmark when the question is: *"Does the developer need fewer
 - **14/21** repos overflow GPT-4o's 128K context window without SigMap
 - R repos add to overflow risk: ggplot2 and shiny both overflow without SigMap
 - **5,200+** files would be hidden from the model in the raw-flow scenario
-- **17,979** symbols are surfaced in SigMap output across all benchmark repos
+- **17,981** symbols are surfaced in SigMap output across all benchmark repos
 - With SigMap: **0/21 repos overflow** — all repos fit within 128K context
 
 This is the best benchmark when the question is: *"Why does token reduction matter operationally?"*

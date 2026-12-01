@@ -896,7 +896,7 @@ Full behaviour, options, and installed-library grounding are documented under [`
 
 A grounding guard that cries wolf is worse than none, and `verify` was doing it in two ways.
 
-**Standard globals were reported as hallucinations.** The allowlist was a hand-maintained inline literal that stopped at `encodeURIComponent`, so `structuredClone(obj)` — a Node and browser global since Node 17 — was flagged as fabricated at **`high` confidence**. Globals now live in `src/verify/globals.js` as grouped data — 184 names across ECMAScript, Web/Node platform, Node module scope, test-runner and Python built-ins — so a missing one is a one-line addition to the right group rather than an edit to a 30-name blob.
+**Standard globals were reported as hallucinations.** The allowlist was a hand-maintained inline literal that stopped at `encodeURIComponent`, so `structuredClone(obj)` — a Node and browser global since Node 17 — was flagged as fabricated at **`high` confidence**. Globals now live in `src/verify/globals.js` as grouped data — 184 names at that release and 338 since v8.89.0, across ECMAScript, Web/Node platform, Node module scope, test-runner and Python built-ins — so a missing one is a one-line addition to the right group rather than an edit to a 30-name blob.
 
 **The suggestions were worse than the findings.** The closest-match pool was the entire signature index, so:
 
@@ -913,7 +913,7 @@ A symbol from a library the repo does **not** declare is reported as fake on pur
 
 ## verify-ai-output
 
-Hallucination Guard — the full command name for [`verify`](#verify). Scans an AI answer (markdown or plain text) and flags claims that do not match the repository: fake file paths, fake test files, unresolvable imports (including Python and Go imports of the repo's own packages), names imported from a module that has no such name, symbols not in the SigMap index, and `npm run` scripts that don't exist. Fully deterministic — runs offline, no LLM API. Where a flagged name is a near miss for something real, a heuristic closest-match suggestion is attached. **v8.1.0+:** symbol checks also ground against the libraries **actually installed** — JS/TS from `node_modules` (`.d.ts` exports) and, since **v8.3.0**, Python from the project's venv `site-packages` (`__init__.py`/`.pyi` exports) — each with its pinned version, so genuine library calls stop false-flagging — see [Installed-library grounding](/guide/verify-ai-output#installed-library-grounding-v8-1-0-v9-0-g5-d5-the-moat).
+Hallucination Guard — the full command name for [`verify`](#verify). Scans an AI answer (markdown or plain text) and flags claims that do not match the repository: fake file paths, fake test files, unresolvable imports (including Python and Go imports of the repo's own packages), names imported from a module or a fully read installed library that has no such name, symbols not in the SigMap index, and `npm run` scripts that don't exist. Fully deterministic — runs offline, no LLM API. Where a flagged name is a near miss for something real, a heuristic closest-match suggestion is attached. **v8.1.0+:** symbol checks also ground against the libraries **actually installed** — JS/TS from `node_modules` (`.d.ts` exports) and, since **v8.3.0**, Python from the project's venv `site-packages` (`__init__.py`/`.pyi` exports) — each with its pinned version, so genuine library calls stop false-flagging — see [Installed-library grounding](/guide/verify-ai-output#installed-library-grounding-v8-1-0-v9-0-g5-d5-the-moat).
 
 ```bash
 sigmap verify ai-answer.md                    # `verify` and `verify-ai-output` are interchangeable
@@ -938,7 +938,7 @@ Six deterministic detectors:
 | `fake-file` | A referenced path that is not present on disk | High |
 | `fake-test-file` | A referenced **test** path (`*.test`/`*.spec`/`__tests__`/`test_*.py`) absent on disk | High |
 | `fake-import` | A relative import that does not resolve, a bare package absent from `package.json` dependencies (Node/Python builtins and scoped packages are allow-listed), or a Python / Go import of the repo's own package that does not resolve | High |
-| `fake-import-name` | A name imported from a repo module that resolves to one file and occurs nowhere in it — see [Imports and the names they take](/guide/verify-ai-output#imports-and-the-names-they-take-909) | Medium |
+| `fake-import-name` | A name imported from a repo module that resolves to one file and occurs nowhere in it — see [Imports and the names they take](/guide/verify-ai-output#imports-and-the-names-they-take-909) — or, since v8.89.0, a named import from an installed JS/TS library that was read in full and does not declare it | Medium |
 | `fake-symbol` | A called function/class (`` `name()` ``) absent from the SigMap symbol index (`buildSigIndex`) **and** neither called nor defined in your source — see [Symbols are confirmed against your source](/guide/verify-ai-output#symbols-are-confirmed-against-your-source-914) | Medium |
 | `fake-npm-script` | An `npm run X` (or `pnpm`/`yarn run X`) where `X` is not a `package.json` script | High |
 
@@ -2296,7 +2296,7 @@ sigmap compare --json
 ────────────────────────────────────────────
  SigMap vs grep agent
 ────────────────────────────────────────────
- hit@5         92.8% vs 39.2%   (2.37× lift)
+ hit@5         92.8% vs 40.0%   (2.32× lift)
  Corpus        125 tasks · 19 repos (honest split)
  Token cut     95.2% average (saved benchmark, 21 repos)
 ────────────────────────────────────────────
@@ -2323,7 +2323,7 @@ sigmap share
 
 ```
 Generated with SigMap — the deterministic, verifiable grounding layer for AI code work
-95.2% fewer tokens · 78% retrieval accuracy (this repo) · 2.37× vs a grep agent (published)
+95.2% fewer tokens · 78% retrieval accuracy (this repo) · 2.32× vs a grep agent (published)
 https://sigmap.io
 [sigmap] Copied to clipboard.
 ```
@@ -2333,7 +2333,7 @@ On a repo that has never been benchmarked there are no local numbers to print, a
 
 ```
 Generated with SigMap — the deterministic, verifiable grounding layer for AI code work
-not benchmarked locally yet — run `sigmap compare` · 2.37× vs a grep agent (published)
+not benchmarked locally yet — run `sigmap compare` · 2.32× vs a grep agent (published)
 https://sigmap.io
 ```
 
@@ -2623,7 +2623,7 @@ SigMap treats the index as **live** when *a file save is reflected in query resu
 
 ```
 $ sigmap status
-  Last index:    4m ago (v8.88.0, 508 files) — from .context/sig-index.json
+  Last index:    4m ago (v8.89.0, 508 files) — from .context/sig-index.json
   Live index:    watcher running (pid 41234) · 3 files in the live overlay · last save → index 346 ms (patch) · written files refresh after 5000 ms quiet
 ```
 
@@ -3328,7 +3328,7 @@ A **counted** result is a lower bound too, so the qualifier appears there as wel
 
 ```bash
 sigmap --version
-# 8.88.0
+# 8.89.0
 ```
 
 ---
