@@ -19,12 +19,15 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { resolveProgram, notFoundResult } = require('../util/resolve-program');
 const { CODE } = require('./mine');
 
 const MARK = 'written by sigmap advise --emit-root';
 
 function _git(cwd, args) {
-  return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  const program = resolveProgram('git', cwd);
+  if (program === null) return notFoundResult('git');
+  return spawnSync(program, ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
 }
 
 /** A directory name the harness and a shell can both hold: letters, digits, dot, underscore, hyphen. */

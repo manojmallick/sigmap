@@ -82,37 +82,7 @@ let _cache = null;
 let _cachePath = null;
 const _labels = new Set();
 
-const NPM_BIN_DIR = /(^|[\\/])node_modules[\\/]\.bin[\\/]?$/;
-
-/**
- * Where a bare server name is run from: the first executable on an absolute PATH entry
- * outside the project. The name is never handed to the OS as it is, because Windows
- * looks in the current directory before PATH and a relative PATH entry means the
- * current directory too, and that directory is the repository being read. npm's
- * node_modules/.bin entries are skipped for the same reason.
- *
- * @param {string} name - command with no directory part
- * @param {string} [projectDir]
- * @returns {string|null} absolute path
- */
-function findOnPath(name, projectDir) {
-  const suffixes = process.platform === 'win32' && !/\.(exe|com)$/i.test(name) ? ['.exe', '.com'] : [''];
-  // compared as real paths: the project is often reached through a symlink
-  const real = (d) => { try { return fs.realpathSync(d); } catch (_) { return path.resolve(d); } };
-  const own = new Set([process.cwd(), projectDir || process.cwd()].map(real));
-  for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
-    if (!path.isAbsolute(dir) || NPM_BIN_DIR.test(dir) || own.has(real(dir))) continue;
-    for (const suffix of suffixes) {
-      const candidate = path.join(dir, name + suffix);
-      try {
-        if (!fs.statSync(candidate).isFile()) continue;
-        fs.accessSync(candidate, fs.constants.X_OK);
-        return candidate;
-      } catch (_) {}
-    }
-  }
-  return null;
-}
+const { findOnPath } = require('../util/resolve-program');
 
 /**
  * The program to spawn for a command name, with the size and mtime that key the cache.

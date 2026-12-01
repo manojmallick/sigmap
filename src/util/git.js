@@ -3,7 +3,7 @@
 /**
  * Shell-free git invocation.
  *
- * Uses `execFileSync('git', [...])`, which executes the git binary directly —
+ * Uses `execFileSync(<git>, [...])`, which executes the git binary directly —
  * it never spawns a system shell (`/bin/sh -c`). That means:
  *   - no shell-injection surface (arguments are passed as an array, never
  *     interpolated into a command string), and
@@ -13,9 +13,13 @@
  */
 
 const { execFileSync } = require('child_process');
+const { resolveProgram, notFoundError } = require('./resolve-program');
 
 function git(args, opts = {}) {
-  return execFileSync('git', args, {
+  // never the bare name: on Windows that starts a `git.exe` from the repository being read
+  const program = resolveProgram('git', opts.cwd);
+  if (program === null) throw notFoundError('git');
+  return execFileSync(program, args, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
     ...opts,

@@ -1216,12 +1216,15 @@ __factories["./src/advise/emit"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { spawnSync } = require('child_process');
+  const { resolveProgram, notFoundResult } = __require('./src/util/resolve-program');
   const { CODE } = __require('./src/advise/mine');
 
   const MARK = 'written by sigmap advise --emit-root';
 
   function _git(cwd, args) {
-    return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    const program = resolveProgram('git', cwd);
+    if (program === null) return notFoundResult('git');
+    return spawnSync(program, ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   }
 
   /** A directory name the harness and a shell can both hold: letters, digits, dot, underscore, hyphen. */
@@ -1465,6 +1468,7 @@ __factories["./src/advise/mine"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { spawnSync } = require('child_process');
+  const { resolveProgram, notFoundResult } = __require('./src/util/resolve-program');
 
   const CODE = { py: 'python', js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'typescript', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', scala: 'scala', rb: 'ruby', php: 'php', c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', hpp: 'cpp', cs: 'csharp', swift: 'swift' };
   const NOT_SOURCE = [/(^|\/)(tests?|spec|specs|__tests__|e2e|integration-tests?|fixtures?|testdata|test-data|examples?|samples?|docs?|documentation|benchmarks?|scripts?|demos?|website|playground|\.github|vendor|node_modules)\//i, /\.config\.\w+$/i, /[._-](test|spec|tests)\.\w+$/i, /(^|\/)(tests?|testing|spec|conftest)\.\w+$/i, /(^|\/)test_[^/]*$/i, /_tests?\.\w+$/, /(Test|Tests|IT|Spec)\.(java|kt|scala)$/, /\.d\.ts$/, /generated|\.pb\.go$|_pb2|\.min\.|\.gen\./i, /(^|\/)setup\.py$/];
@@ -1500,7 +1504,9 @@ __factories["./src/advise/mine"] = function(module, exports) {
   }
 
   function git(cwd, args) {
-    return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1', GIT_TERMINAL_PROMPT: '0' } });
+    const program = resolveProgram('git', cwd);
+    if (program === null) return notFoundResult('git');
+    return spawnSync(program, ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1', GIT_TERMINAL_PROMPT: '0' } });
   }
 
   /**
@@ -14020,37 +14026,7 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
   let _cachePath = null;
   const _labels = new Set();
 
-  const NPM_BIN_DIR = /(^|[\\/])node_modules[\\/]\.bin[\\/]?$/;
-
-  /**
-   * Where a bare server name is run from: the first executable on an absolute PATH entry
-   * outside the project. The name is never handed to the OS as it is, because Windows
-   * looks in the current directory before PATH and a relative PATH entry means the
-   * current directory too, and that directory is the repository being read. npm's
-   * node_modules/.bin entries are skipped for the same reason.
-   *
-   * @param {string} name - command with no directory part
-   * @param {string} [projectDir]
-   * @returns {string|null} absolute path
-   */
-  function findOnPath(name, projectDir) {
-    const suffixes = process.platform === 'win32' && !/\.(exe|com)$/i.test(name) ? ['.exe', '.com'] : [''];
-    // compared as real paths: the project is often reached through a symlink
-    const real = (d) => { try { return fs.realpathSync(d); } catch (_) { return path.resolve(d); } };
-    const own = new Set([process.cwd(), projectDir || process.cwd()].map(real));
-    for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
-      if (!path.isAbsolute(dir) || NPM_BIN_DIR.test(dir) || own.has(real(dir))) continue;
-      for (const suffix of suffixes) {
-        const candidate = path.join(dir, name + suffix);
-        try {
-          if (!fs.statSync(candidate).isFile()) continue;
-          fs.accessSync(candidate, fs.constants.X_OK);
-          return candidate;
-        } catch (_) {}
-      }
-    }
-    return null;
-  }
+  const { findOnPath } = __require('./src/util/resolve-program');
 
   /**
    * The program to spawn for a command name, with the size and mtime that key the cache.
@@ -16902,6 +16878,7 @@ __factories["./src/extractors/python"] = function(module, exports) {
   const path = require('path');
   const { lineAt } = __require('./src/extractors/line-anchor');
   const { capWithNotice } = __require('./src/util/truncate');
+  const { resolveProgram } = __require('./src/util/resolve-program');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
   // governs output rather than a literal buried here, and omissions are disclosed (#576).
@@ -17001,7 +16978,9 @@ __factories["./src/extractors/python"] = function(module, exports) {
   function runBatchChunk(scriptPath, files, timeoutMs) {
     const { spawnSync } = require('child_process');
     const out = { results: new Map(), version: null, error: null, missing: false };
-    const r = spawnSync('python3', [scriptPath, '--batch'], {
+    const python = resolveProgram('python3');
+    if (python === null) { out.missing = true; return out; }
+    const r = spawnSync(python, [scriptPath, '--batch'], {
       input: files.map((f) => JSON.stringify(f)).join('\n') + '\n',
       encoding: 'utf8',
       timeout: timeoutMs,
@@ -17106,7 +17085,9 @@ __factories["./src/extractors/python"] = function(module, exports) {
     if (!_astVersion) {
       try {
         const { execFileSync } = require('child_process');
-        const v = execFileSync('python3', ['-c', 'import sys; print("%d.%d" % sys.version_info[:2])'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
+        const python = resolveProgram('python3');
+        if (python === null) return null;
+        const v = execFileSync(python, ['-c', 'import sys; print("%d.%d" % sys.version_info[:2])'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
         if (/^\d+\.\d+$/.test(v.trim())) _astVersion = v.trim();
       } catch (_) {}
     }
@@ -17127,7 +17108,9 @@ __factories["./src/extractors/python"] = function(module, exports) {
       const { execFileSync } = require('child_process');
       const scriptPath = resolvePythonAstScript();
       if (!scriptPath) return null;
-      const result = execFileSync('python3', [scriptPath, filePath], {
+      const python = resolveProgram('python3');
+      if (python === null) return null;
+      const result = execFileSync(python, [scriptPath, filePath], {
         timeout: 5000,
         encoding: 'utf8',
       });
@@ -30336,6 +30319,7 @@ __factories["./src/mcp/install"] = function(module, exports) {
   const path = require('path');
   const os   = require('os');
   const { spawnSync } = require('child_process');
+  const { resolveProgram } = __require('./src/util/resolve-program');
 
   // Config shapes the supported clients use.
   //  - 'json'  → { mcpServers: { sigmap: { command, args } } }
@@ -30564,13 +30548,19 @@ __factories["./src/mcp/install"] = function(module, exports) {
   function verifyClient(client, opts = {}) {
     const reader = HOST_READERS[client];
     if (!reader) return { status: 'not-applicable' };
-    const result = spawnSync(reader.command, reader.args, {
+    // The host CLI is looked up on PATH here, never by the bare name: on Windows that would start a
+    // `claude.exe` from the project this runs in. An npm-installed CLI is a .cmd shim and needs a shell,
+    // which is given the absolute path.
+    const program = resolveProgram(reader.command, opts.cwd, { shims: true, env: opts.env });
+    if (program === null) return { status: 'unavailable', command: reader.command, hint: reader.hint };
+    const shim = process.platform === 'win32' && /\.(cmd|bat)$/i.test(program);
+    const result = spawnSync(shim ? `"${program}"` : program, reader.args, {
       cwd: opts.cwd || process.cwd(),
       env: opts.env || process.env,
       encoding: 'utf8',
       timeout: 15000,
       windowsHide: true,
-      shell: process.platform === 'win32',
+      shell: shim,
     });
     const output = `${result.stdout || ''}\n${result.stderr || ''}`;
     if ((result.error && result.error.code === 'ENOENT') || result.status === 127 || /is not recognized as (?:a name of a cmdlet|an internal or external command)|command not found/i.test(output)) {
@@ -40569,7 +40559,7 @@ __factories["./src/util/git"] = function(module, exports) {
   /**
    * Shell-free git invocation.
    *
-   * Uses `execFileSync('git', [...])`, which executes the git binary directly —
+   * Uses `execFileSync(<git>, [...])`, which executes the git binary directly —
    * it never spawns a system shell (`/bin/sh -c`). That means:
    *   - no shell-injection surface (arguments are passed as an array, never
    *     interpolated into a command string), and
@@ -40579,9 +40569,13 @@ __factories["./src/util/git"] = function(module, exports) {
    */
 
   const { execFileSync } = require('child_process');
+  const { resolveProgram, notFoundError } = __require('./src/util/resolve-program');
 
   function git(args, opts = {}) {
-    return execFileSync('git', args, {
+    // never the bare name: on Windows that starts a `git.exe` from the repository being read
+    const program = resolveProgram('git', opts.cwd);
+    if (program === null) throw notFoundError('git');
+    return execFileSync(program, args, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       ...opts,
@@ -41204,6 +41198,93 @@ __factories["./src/util/post-commit-hook"] = function(module, exports) {
   }
 
   module.exports = { HOOK_FLAG, hookLine, isOwnLine, scriptOf, installPostCommitHook, inspectPostCommitHook };
+  
+};
+
+// ── ./src/util/resolve-program ──
+__factories["./src/util/resolve-program"] = function(module, exports) {
+  
+  /**
+   * Which program a bare name starts.
+   *
+   * Node hands a name with no directory part (`git`) to the operating system, and on
+   * Windows libuv looks in the CURRENT DIRECTORY before PATH. SigMap runs inside the
+   * repository it reads, so a `git.exe` committed to a clone would be started by every
+   * `git` call, with no configuration at all. A relative PATH entry means the current
+   * directory too. `NoDefaultCurrentDirectoryInExePath` is not read by libuv, so the only
+   * reliable defence is not to hand the OS a bare name: turn it into the path of the first
+   * executable on an absolute PATH entry, and run that.
+   *
+   * Elsewhere the OS never looks in the current directory for a bare name, so
+   * `resolveProgram` returns the name as it is and nothing changes.
+   *
+   * Zero dependencies, deterministic.
+   */
+
+  const fs = require('fs');
+  const path = require('path');
+
+  // npm's node_modules/.bin entries are inside a project, and a project is what is being read.
+  const NPM_BIN_DIR = /(^|[\\/])node_modules[\\/]\.bin[\\/]?$/;
+
+  /**
+   * The first executable called `name` on an absolute PATH entry that is not the project or
+   * the current directory. The name is never handed to the OS as it is.
+   *
+   * @param {string} name - command with no directory part
+   * @param {string} [projectDir]
+   * @param {{ platform?: string, env?: object, shims?: boolean }} [opts]
+   *   `shims` also accepts `.cmd` and `.bat` (npm-installed command-line tools on Windows)
+   * @returns {string|null} absolute path
+   */
+  function findOnPath(name, projectDir, opts = {}) {
+    const platform = opts.platform || process.platform;
+    const env = opts.env || process.env;
+    const hasExt = /\.(exe|com)$/i.test(name) || (opts.shims && /\.(cmd|bat)$/i.test(name));
+    const suffixes = platform === 'win32' && !hasExt ? (opts.shims ? ['.exe', '.com', '.cmd', '.bat'] : ['.exe', '.com']) : [''];
+    // compared as real paths: the project is often reached through a symlink
+    const real = (d) => { try { return fs.realpathSync(d); } catch (_) { return path.resolve(d); } };
+    const own = new Set([process.cwd(), projectDir || process.cwd()].map(real));
+    for (const dir of String(env.PATH || env.Path || '').split(path.delimiter)) {
+      if (!path.isAbsolute(dir) || NPM_BIN_DIR.test(dir) || own.has(real(dir))) continue;
+      for (const suffix of suffixes) {
+        const candidate = path.join(dir, name + suffix);
+        try {
+          if (!fs.statSync(candidate).isFile()) continue;
+          fs.accessSync(candidate, fs.constants.X_OK);
+          return candidate;
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  /**
+   * What to pass to `spawn`/`execFile` for a bare program name. On Windows an absolute path
+   * (or null when there is no such program on PATH); elsewhere the name itself. A name with a
+   * directory part is the caller's own choice and is returned as it is.
+   *
+   * @returns {string|null} null means "not installed": treat it as the OS's ENOENT
+   */
+  function resolveProgram(name, projectDir, opts = {}) {
+    if (/[\\/]/.test(name)) return name;
+    if ((opts.platform || process.platform) !== 'win32') return name;
+    return findOnPath(name, projectDir, opts);
+  }
+
+  /** The error `spawn` gives for a program that is not there, for a caller that never got to spawn. */
+  function notFoundError(name) {
+    const err = new Error(`spawn ${name} ENOENT`);
+    err.code = 'ENOENT';
+    return err;
+  }
+
+  /** A `spawnSync` result for a program that is not there. */
+  function notFoundResult(name) {
+    return { pid: 0, output: null, stdout: '', stderr: '', status: null, signal: null, error: notFoundError(name) };
+  }
+
+  module.exports = { findOnPath, resolveProgram, notFoundError, notFoundResult };
   
 };
 
