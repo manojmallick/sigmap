@@ -222,7 +222,7 @@ SigMap doesn't compete with your agent's live search — it's what the live loop
 | "What breaks if I change this?" | `get_method_impact` | Every function that transitively calls the symbol (JS/TS, Python, Java, Go, Rust), as a **lower bound**: a call through a receiver (`x.m()`) is resolved only in Java, and only in part there; a function that does not call the symbol can also be listed |
 | "Is this suggestion real?" | `verify_suggestion` | The snippet checked against the repo **and the libraries actually installed** |
 
-The canonical sequence: your agent greps (or asks) its way to a candidate area → `query_context` confirms and ranks → `get_callee_signatures` + `get_lines` ground the exact surface → the model writes code → `verify_suggestion` checks the imports, file paths and npm scripts the suggestion names (calls in raw code, member calls and library APIs other than named imports from fully read libraries are not checked) → `get_method_impact` sizes an incomplete blast radius before committing. Grep finds; SigMap grounds.
+The canonical sequence: your agent greps (or asks) its way to a candidate area → `query_context` confirms and ranks → `get_callee_signatures` + `get_lines` ground the exact surface → the model writes code → `verify_suggestion` checks the imports, file paths, npm scripts and backticked calls the suggestion names, and lists the calls in its code that it finds nowhere without counting them (member calls and library APIs other than named imports from fully read libraries are not checked) → `get_method_impact` sizes an incomplete blast radius before committing. Grep finds; SigMap grounds.
 
 ## Token cost per tool call
 

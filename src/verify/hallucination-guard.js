@@ -161,7 +161,9 @@ const TREE_MAX_DEPTH = 16;
  * `config.yml` or `schema.sql` has to be looked for in the tree itself (#989).
  * `complete` is false when a limit stopped the walk: absence then proves nothing.
  */
-function treeFileNames(cwd) {
+function treeFileNames(cwd, limits = {}) {
+  const maxEntries = limits.maxEntries || TREE_MAX_ENTRIES;
+  const maxDepth = limits.maxDepth || TREE_MAX_DEPTH;
   const names = new Set();
   let entries = 0;
   let complete = true;
@@ -169,10 +171,10 @@ function treeFileNames(cwd) {
     let list;
     try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
     for (const e of list) {
-      if (++entries > TREE_MAX_ENTRIES) { complete = false; return; }
+      if (++entries > maxEntries) { complete = false; return; }
       if (!e.isDirectory()) names.add(e.name);
       else if (!TREE_SKIP.has(e.name)) {
-        if (depth < TREE_MAX_DEPTH) walk(path.join(dir, e.name), depth + 1);
+        if (depth < maxDepth) walk(path.join(dir, e.name), depth + 1);
         else complete = false;
       }
     }
@@ -322,12 +324,17 @@ function verify(answerText, cwd, opts = {}) {
   const fileRefs = parsers.extractFilePaths(answerText);
   claims.files = fileRefs.length;
   let tree = null; // walked once, and only for a bare name nothing else accounts for
+  // Bare names the search of the checkout could not decide: it stopped at a limit, so a name
+  // it did not meet is not known to be absent. They are not claims this run decided (#989).
+  const undecidedFiles = new Set();
+  let undecidedFileClaims = 0;
   for (const { path: p, line } of fileRefs) {
     if (fileExists(p)) continue;
     if (!p.includes('/') && indexedNames.has(p)) continue;
     if (!p.includes('/') && !opts.fileExists) {
       tree = tree || treeFileNames(cwd);
-      if (tree.names.has(p) || !tree.complete) continue;
+      if (tree.names.has(p)) continue;
+      if (!tree.complete) { undecidedFiles.add(p); undecidedFileClaims++; continue; }
     }
     const isTest = isTestPath(p);
     const match = closestMatch(path.basename(p), fileBasenameCandidates, { minLen: 4 });
@@ -340,6 +347,7 @@ function verify(answerText, cwd, opts = {}) {
       suggestion: match ? formatSuggestion(match, false) : null,
     });
   }
+  claims.files -= undecidedFileClaims;
 
   // 2. fake-import · fake-import-name
   //
@@ -596,6 +604,8 @@ function verify(answerText, cwd, opts = {}) {
     ...(callsNotFound.length ? { callsNotFound: callsNotFound.sort((a, b) => a.line - b.line) } : {}),
     ...(importedLibraries.size ? { importedLibraries: [...importedLibraries].sort() } : {}),
     ...(uncheckedImports.size ? { uncheckedImports: [...uncheckedImports].sort() } : {}),
+    // Bare file names the search of the checkout could not decide: neither found nor reported.
+    ...(undecidedFiles.size ? { uncheckedFiles: [...undecidedFiles].sort() } : {}),
     // Which claim classes actually ran (J1, #640): lets callers distinguish
     // "checked and clean" from "check skipped" — a symbol NOT flagged means
     // nothing when no symbol index exists.
@@ -613,4 +623,4 @@ function verify(answerText, cwd, opts = {}) {
   return { issues, summary };
 }
 
-module.exports = { verify, buildSymbolSet, loadDeps, loadScripts, isTestPath };
+module.exports = { verify, buildSymbolSet, loadDeps, loadScripts, isTestPath, treeFileNames };

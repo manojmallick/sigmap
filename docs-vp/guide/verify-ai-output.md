@@ -42,7 +42,8 @@ not been indexed has no symbol index, so the symbol check does not run, and
 Node/Python builtins (including `node:`-prefixed imports such as `node:fs`), scoped packages, and language globals are allow-listed to
 keep precision high. A bare file name (`util.js`, no directory) stands when the
 repo has a file of that name anywhere outside `node_modules` and `.git`, indexed or
-not. A **third-party** Python import is left alone — which
+not. That search stops at 100,000 entries or 16 directories deep; a bare name it did
+not meet by then is neither reported nor counted, and the footer lists it as not checked. A **third-party** Python import is left alone — which
 distribution provides `import yaml` is not decidable offline — while one the repo
 can decide is checked (below).
 
