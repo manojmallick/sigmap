@@ -401,7 +401,7 @@ const tree = (dir) => {
     const change = runs().filter((r) => r.set === 'change' && r.variant === 'index' && r.arm === 'with');
     const called = change.filter((r) => r.mcp > 0).length;
     assert.ok(change.length === 45 && called === 1 && coreRow.includes(`the agent made a SigMap call in ${called} of ${change.length} of its runs`), `the editing stage: a SigMap call in ${called} of ${change.length} runs of the seven-tool arm`);
-    assert.ok(NOT_CHECKED.some((c) => /raw code/.test(c)) && /`verify_suggestion` checks the files, imports and backticked calls a snippet names, not calls in raw code/.test(coreRow), 'verify_suggestion\'s own footer says calls in raw code are not checked');
+    assert.ok(NOT_CHECKED.some((c) => /member calls/.test(c)) && /`verify_suggestion` checks the files, imports and backticked calls a snippet names; calls in its code that are found nowhere are listed, not counted as issues, and member calls are not checked/.test(coreRow), 'the row says what verify_suggestion counts, lists and skips (#989)');
     assert.ok(!/\b(?:suitable|best|recommended)\b[^|]{0,40}\bediting\b|\bediting\b[^|]{0,40}\b(?:suitable|best|recommended)\b|\bhelps?\b[^|]{0,40}\bediting\b/i.test(section.replace('No evidence it helps editing', '')), 'no row calls a setup suitable, best, recommended or helpful for editing');
     assert.ok(coreRow.includes('`{ "strategy": "index", "mcp": { "tools": "core" } }` (from a `--init` config, change `locate` to `core`)'), 'the core row shows the measured pair, not `core` alone (on `full` it was never measured)');
   });

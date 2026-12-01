@@ -1039,7 +1039,9 @@ function verifySuggestion(args, cwd) {
   let result;
   try {
     const { verify } = require('../verify/hallucination-guard');
-    result = verify(code, cwd);
+    const { rawLanguage } = require('../verify/code-calls');
+    // a snippet with no fence is read as code, as a fenced one is (#989)
+    result = verify(code, cwd, { rawCode: rawLanguage(code) });
   } catch (err) {
     return `_verify_suggestion failed: ${err.message}_`;
   }
@@ -1063,12 +1065,16 @@ function verifySuggestion(args, cwd) {
     }
   } else if (index.state !== 'ok') {
     out.push(`⚠ No issues in the claims checked, but ${index.state === 'missing' ? (index.symbolsRan === false ? 'the symbol check did not run' : 'there is no repo index') : 'the index is out of date'}.`);
+  } else if (summary.callsNotFound) {
+    out.push(`⚠ No issues, but ${cov.notFoundCount(summary)}.`);
   } else if (coverage.vacuous) {
-    out.push('⚠ Nothing to check — the snippet names no file path, import, backticked call or npm script.');
+    out.push('⚠ Nothing to check — the snippet names no file path, import, call or npm script.');
   } else {
     out.push('✓ Grounded — no fake files, imports, symbols, or scripts found in the claims checked.');
   }
   if (index.warning) out.push(`  ${index.warning}`);
+  const notFound = cov.notFoundLines(summary);
+  if (notFound.length) out.push('', ...notFound);
 
   out.push('');
   for (const l of cov.detailLines(coverage)) out.push(l);

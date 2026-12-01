@@ -85,7 +85,7 @@ test('a clean verdict lists what was checked and what was not', () => {
   assert.strictEqual(res.status, 0, res.stdout + res.stderr);
   assert.ok(/✓ ok\.md — no hallucinations detected/.test(res.stdout), res.stdout);
   assert.ok(/checked 2 claims — 1 file path · 1 backticked call/.test(res.stdout), res.stdout);
-  assert.ok(/not checked: .*calls in fenced or raw code.*member calls.*library APIs/.test(res.stdout), res.stdout);
+  assert.ok(/not checked: .*calls in untagged or other-language code blocks.*member calls.*library APIs/.test(res.stdout), res.stdout);
 });
 
 test('a failing run also says what it did not check', () => {

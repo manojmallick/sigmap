@@ -46,6 +46,20 @@ const WEB_GLOBALS = [
   'localStorage', 'sessionStorage', 'alert', 'requestAnimationFrame',
   'cancelAnimationFrame', 'IntersectionObserver', 'ResizeObserver',
   'MutationObserver', 'DOMParser', 'XMLHttpRequest',
+  // Window methods and constructors an answer calls without a receiver (#989).
+  'getComputedStyle', 'matchMedia', 'prompt', 'confirm', 'scrollTo', 'scrollBy', 'scroll',
+  'open', 'close', 'focus', 'blur', 'print', 'postMessage', 'addEventListener',
+  'removeEventListener', 'dispatchEvent', 'requestIdleCallback', 'cancelIdleCallback',
+  'reportError', 'createImageBitmap', 'getSelection', 'importScripts', 'skipWaiting',
+  'Image', 'Audio', 'Option', 'Notification', 'DOMException', 'EventSource', 'Range',
+  'Node', 'Element', 'HTMLElement', 'SVGElement', 'Text', 'Comment', 'DocumentFragment',
+  'PerformanceObserver', 'Path2D', 'OffscreenCanvas', 'CompressionStream',
+  'DecompressionStream', 'KeyboardEvent', 'MouseEvent', 'ErrorEvent', 'MessageEvent',
+  'PointerEvent', 'TouchEvent', 'WheelEvent', 'FocusEvent', 'InputEvent', 'ProgressEvent',
+  'CloseEvent', 'StorageEvent', 'ClipboardEvent', 'DragEvent', 'CSSStyleSheet', 'URLPattern',
+  'AudioContext', 'MediaRecorder', 'MediaStream', 'RTCPeerConnection', 'ClipboardItem',
+  'XMLSerializer', 'DOMRect', 'DOMMatrix', 'DOMPoint', 'DOMRectReadOnly', 'DOMMatrixReadOnly',
+  'DOMPointReadOnly', 'FinalizationRegistry', 'escape', 'unescape',
 ];
 
 /** Node module-scope identifiers and globals. */
@@ -69,6 +83,23 @@ const PY_GLOBALS = [
   'getattr', 'setattr', 'hasattr', 'delattr', 'repr', 'hash', 'id', 'iter',
   'next', 'any', 'all', 'callable', 'format', 'vars', 'dir', 'input',
   'staticmethod', 'classmethod', 'property', 'slice', 'complex', 'ord', 'chr',
+  'aiter', 'anext', 'ascii', 'bin', 'breakpoint', 'compile', 'exec', 'eval', 'globals', 'help',
+  'hex', 'locals', 'memoryview', 'object', 'oct', '__import__', 'exit', 'quit',
+  // Built-in exceptions and warnings, raised by calling them (#989).
+  'BaseException', 'Exception', 'ArithmeticError', 'AssertionError', 'AttributeError',
+  'BlockingIOError', 'BrokenPipeError', 'BufferError', 'BytesWarning', 'ChildProcessError',
+  'ConnectionAbortedError', 'ConnectionError', 'ConnectionRefusedError', 'ConnectionResetError',
+  'DeprecationWarning', 'EOFError', 'EnvironmentError', 'FileExistsError', 'FileNotFoundError',
+  'FloatingPointError', 'FutureWarning', 'GeneratorExit', 'IOError', 'ImportError',
+  'ImportWarning', 'IndentationError', 'IndexError', 'InterruptedError', 'IsADirectoryError',
+  'KeyError', 'KeyboardInterrupt', 'LookupError', 'MemoryError', 'ModuleNotFoundError',
+  'NameError', 'NotADirectoryError', 'NotImplementedError', 'OSError', 'OverflowError',
+  'PendingDeprecationWarning', 'PermissionError', 'ProcessLookupError', 'RecursionError',
+  'ResourceWarning', 'RuntimeError', 'RuntimeWarning', 'StopAsyncIteration', 'StopIteration',
+  'SyntaxWarning', 'SystemError', 'SystemExit', 'TabError', 'TimeoutError',
+  'UnboundLocalError', 'UnicodeDecodeError', 'UnicodeEncodeError', 'UnicodeError',
+  'UnicodeTranslateError', 'UnicodeWarning', 'UserWarning', 'ValueError', 'Warning',
+  'ZeroDivisionError', 'ExceptionGroup', 'BaseExceptionGroup', 'EncodingWarning',
 ];
 
 /**

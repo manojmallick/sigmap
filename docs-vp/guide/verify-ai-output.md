@@ -1,7 +1,8 @@
 # Hallucination Guard (`verify-ai-output`)
 
 `verify-ai-output` flags claims in an AI answer that don't match your real
-repository — fabricated files, imports, imported names, backticked calls, test paths, and npm scripts.
+repository — fabricated files, imports, imported names, backticked calls, test paths, and npm scripts. It
+also [lists calls in the answer's code](#calls-in-code-989) that it cannot find.
 It is **deterministic and fully offline**: no network, no second LLM. It reuses
 SigMap's symbol index, file map, and import resolver, so each claim it checks is
 looked up in your actual code.
@@ -60,21 +61,48 @@ HTML report and in the `verify_suggestion` MCP tool:
 
 ```text
   checked 7 claims — 2 file paths · 3 imports · 1 backticked call · 1 npm script
-  not checked: calls in fenced or raw code · member calls (obj.method()) · library APIs (members of installed libraries, and named imports from any it could not read in full)
+  not checked: calls in untagged or other-language code blocks · member calls (obj.method()) · library APIs (members of installed libraries, and named imports from any it could not read in full)
 ```
 
 | Checked | Not checked |
 |---|---|
-| File and test-file paths the answer names | Calls in fenced or raw code (only backticked `name(...)` calls are read) |
+| File and test-file paths the answer names | Calls in untagged or other-language code blocks |
 | Relative imports, Python and Go imports of the repo's own packages, `node:` built-ins, bare packages against `package.json` | Member calls (`obj.method()`) and options |
 | Names imported from a repo module that resolves to one file | Members of an installed library |
 | Names imported from an installed JS/TS library whose types were read in full | A named import from a partial or untyped library, from a subpath, or from a Python package |
 | Backticked `name(...)` calls against the index, then your source | Anything the index does not hold (excluded files, files over budget) |
 | `npm run X` against `package.json` scripts | |
 | Argument counts of top-level calls to known functions | |
+| Bare calls in JavaScript, TypeScript and Python code: [listed when not found, not counted](#calls-in-code-989) | |
 
 An answer that names nothing checkable is reported as **nothing to check**, never
 as clean. A run with no symbol index says the symbol check was skipped and exits `3`.
+
+### Calls in code (#989)
+
+A call to a function that exists nowhere used to pass whenever it sat in a code block.
+`verify` now reads bare calls in blocks tagged JavaScript, TypeScript or Python (and, in
+`verify_suggestion`, a snippet with no fence), looks them up the same way as a backticked
+call, and lists what it does not find:
+
+```text
+  called in code but not found in the repo or installed libraries (not counted as issues):
+    L5  totallyFakeFunction123()
+```
+
+**These are not issues.** They do not change the issue count or the exit code, but a run
+that lists any does not print the all-clear line. Real answers and real documentation call
+helpers the reader is meant to write, and a call may belong to a library that is not
+installed, so the list is something to read, not a verdict. In `--json` it is
+`summary.callsNotFound`.
+
+A name is read only when **every** use of it in the answer's code is a plain call. If the
+answer also declares it, imports it, takes it as a parameter, assigns it or reads it as a
+property or method, it is left alone. Also left alone: member calls (`obj.method()`),
+language built-ins and common standard-library names, names of one or two letters,
+placeholders such as `doSomething` or `yourHandler`, calls inside strings (template
+literal `${…}` included), optional calls (`fn?.()`), and every Python name once the
+answer uses `from x import *`.
 
 ### Imports and the names they take (#909)
 
@@ -316,7 +344,7 @@ sigmap verify-ai-output answer.md --json
     "claims": { "files": 1, "imports": 3, "symbols": 2, "scripts": 0, "total": 6 },
     "repoSymbolsIndexed": 1790,
     "checks": { "symbols": true, "files": true, "relativeImports": true, "bareImports": true, "scripts": true },
-    "coverage": { "index": "ok", "vacuous": false, "checked": ["file paths", "imports", "backticked calls", "npm scripts"], "notChecked": ["calls in fenced or raw code", "member calls (obj.method())", "library APIs (members of installed libraries, and named imports from any it could not read in full)"] },
+    "coverage": { "index": "ok", "vacuous": false, "checked": ["file paths", "imports", "backticked calls", "calls in JavaScript, TypeScript and Python code", "npm scripts"], "notChecked": ["calls in untagged or other-language code blocks", "member calls (obj.method())", "library APIs (members of installed libraries, and named imports from any it could not read in full)"] },
     "verifiedImports": ["./src/util", "fs", "app.config"]
   }
 }
@@ -344,7 +372,7 @@ publish or paste as a screenshot into a PR. `--report` can be combined with
     npx sigmap verify-ai-output answer.md --report verify-report.html
 ```
 
-A non-zero exit fails the job: `1` when the answer contains fabricated references, `3` when the index is missing or stale (run `npx sigmap` before the verify step), `2` for a bad path.
+A non-zero exit fails the job: `1` when the answer contains fabricated references, `3` when the index is missing or stale (run `npx sigmap` before the verify step), `2` for a bad path. [Calls in code that are not found](#calls-in-code-989) do not fail it.
 
 ## Precision
 

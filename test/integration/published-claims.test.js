@@ -640,7 +640,7 @@ test('14. what verify is said to check matches a run of it and the list of what 
     return NOT_CHECKED_STEM.test(stop ? after.slice(0, stop.index) : after);
   });
   const claimsUncheckedClass = (raw) => { const line = raw.replace(/\*+/g, ''); return line.split(/(?<=[.!?])\s+/).some((s) => listsUncheckedAsChecked(s, line)); };
-  for (const bad of ['`sigmap verify` checks the files, imports, member calls and npm scripts an AI answer names.', 'verify_suggestion checks library APIs against the installed packages.', '`sigmap verify` confirms calls in fenced or raw code exist.', 'Run `sigmap verify`. It deterministically checks the suggestion and its member calls.', 'verify: a snippet is grounded; checks member calls too.']) assert.ok(claimsUncheckedClass(bad), `control: the rule must flag: ${bad}`);
+  for (const bad of ['`sigmap verify` checks the files, imports, member calls and npm scripts an AI answer names.', 'verify_suggestion checks library APIs against the installed packages.', '`sigmap verify` confirms calls in untagged or other-language code blocks exist.', 'Run `sigmap verify`. It deterministically checks the suggestion and its member calls.', 'verify: a snippet is grounded; checks member calls too.']) assert.ok(claimsUncheckedClass(bad), `control: the rule must flag: ${bad}`);
   for (const ok of ['`sigmap verify` checks the files and imports, and its footer says what it did not check, among them member calls and library APIs.', 'verify does **not** check member calls.', 'It is a name-level linter: it does not check member calls, calls in raw code, or whether a library API exists.']) assert.ok(!claimsUncheckedClass(ok), `control: the rule must pass: ${ok}`);
   const unchecked = [];
   for (const d of docs().filter((x) => !/llms-full\.txt$/.test(x.rel))) d.text.split('\n').forEach((l, i) => { if (claimsUncheckedClass(l)) unchecked.push(`${d.rel}:${i + 1}: ${l.trim().slice(0, 120)}`); });
@@ -649,7 +649,8 @@ test('14. what verify is said to check matches a run of it and the list of what 
   assert.ok(json('package.json').description.length <= 255, 'npm cuts a description at 255 characters');
   const line = linesMatching(/`sigmap verify` checks/).find((h) => h.where.startsWith('README.md'));
   assert.ok(line, 'the README states what `sigmap verify` checks');
-  assert.ok(line.line.includes('member calls') && line.line.includes('library APIs') && /raw code/.test(line.line) && /fenced/.test(line.line), 'the README line must name what the footer says verify skips: member calls, library APIs, and whether a call in raw code or a fenced block exists');
+  assert.ok(line.line.includes('member calls') && line.line.includes('library APIs') && line.line.includes('untagged or other-language code blocks'), 'the README line must name what the footer says verify skips: member calls, library APIs, and calls in untagged or other-language code blocks');
+  assert.ok(/without counting them as issues/.test(line.line), 'and say that calls in code which are not found are listed, not counted (#989)');
   assert.ok(/members of installed libraries, and named imports from any it could not read in full/.test(line.line), 'and say which library claims it skips, as the footer does');
   // arity checks run for the languages the arity module reads
   const { EXACT_PARAM_EXTS } = require(path.join(ROOT, 'src', 'verify', 'arity.js'));
