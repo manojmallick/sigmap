@@ -10,6 +10,18 @@ Format: [Semantic Versioning](https://semver.org/)
 
 ---
 
+## [8.88.2] — 2026-12-01
+
+Patch. **Security: a configuration file can no longer choose which program SigMap runs** ([GHSA-vw8m-grgv-2mjc](https://github.com/manojmallick/sigmap/security/advisories/GHSA-vw8m-grgv-2mjc)). Affected: 8.37.0 to 8.88.0.
+
+### Security
+- **A remote `extends` base can no longer set `exactness.lspServers` or `output`**, in the fetched or the cached copy. `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`. One request per refresh. A non-200 answer, a redirect, a body over 1 MiB and a body that is not a JSON object are refused and not cached.
+- **A configuration file may name only `clangd`, `gopls` or `rust-analyzer`**, by bare name, with `--stdio`, `-stdio`, `stdio` or `serve`. Anything else in `exactness.lspServers` is ignored with a warning unless `SIGMAP_TRUST_PROJECT_COMMANDS=1` is set. **Behaviour change:** a config that points at another server (`zls`, a versioned `clangd-18`) or passes other arguments now needs that variable.
+- **A bare server name is resolved on absolute `PATH` entries outside the project**, so a repository cannot supply the server a config names.
+- The limitations that remain are listed in the advisory.
+
+---
+
 ## [8.88.0] — 2026-11-21
 
 Minor. **A new `sigmap --init` project starts on `strategy: "index"` and `mcp.tools: "locate"`, because that setup held up in three pre-registered runs in Claude Code** ([#1084](https://github.com/manojmallick/sigmap/pull/1084)). Existing installs do not change: a project that has a config keeps it byte for byte, and a project with no config keeps strategy `full` and all 22 tools. Also in this release: the call graph says when it cannot resolve a receiver call ([#1076](https://github.com/manojmallick/sigmap/pull/1076)), and the tools, data and tests behind the evidence ([#1077](https://github.com/manojmallick/sigmap/pull/1077) to [#1083](https://github.com/manojmallick/sigmap/pull/1083)). Nothing in extraction, ranking or the index changed.

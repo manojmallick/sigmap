@@ -78,7 +78,7 @@ features:
 
 <div style="max-width:840px;margin:0 auto;padding:18px 24px 0;text-align:center">
 <div style="display:inline-flex;flex-wrap:wrap;gap:.5rem;justify-content:center;background:var(--vp-c-brand-soft,#ede9fe);border:1px solid rgba(124,106,247,.25);border-radius:999px;padding:.55rem .9rem;font-size:.9rem;color:var(--vp-c-text-1)">
-  <span><strong>Release:</strong> v8.88.0</span>
+  <span><strong>Release:</strong> v8.88.2</span>
   <span>·</span>
   <span><strong>New — a new install starts on the setup the agent study measured:</strong> <code>sigmap --init</code> now writes <code>strategy: "index"</code> and the two-tool <code>locate</code> MCP profile, on three pre-registered runs in Claude Code (cost −16.6% and −8.8% against no SigMap on twenty repositories, −18.5% on sixteen large ones, where the file was found 4.2 points less often). Existing installs do not change. <a href="/guide/choosing-a-setup#what-a-new-install-starts-on">What it was measured to do →</a></span>
 </div>
