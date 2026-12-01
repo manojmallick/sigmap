@@ -132,6 +132,26 @@ test('a partial, untyped, uninstalled or subpath import is not checked, and the 
   assert.ok(/named imports from absent, assigned, bare, gone, lost and 3 more/.test(notChecked), notChecked);
 });
 
+// `export const { a, b }: T` binds names the reader does not list: the library cannot be called read in full.
+const BINDING = project({
+  pattern: pkg('pattern', { 'index.d.ts': 'export declare function z(): void;\nexport const { alpha, beta }: { alpha: 1; beta: 2 };\n' }),
+  tuple: pkg('tuple', { 'index.d.ts': 'export declare function y(): void;\nexport declare let [first, second]: [1, 2];\n' }),
+  plain: pkg('plain', { 'index.d.ts': 'export declare function x(): void;\nexport declare const one: 1, two: 2;\n' }),
+});
+
+test('a library that exports a destructuring pattern is partial, and its imports are not checked', () => {
+  const r = verify(fence("import { alpha, z, nope } from 'pattern';", "import { second, y } from 'tuple';"), BINDING);
+  assert.deepStrictEqual(nameIssues(r), [], 'a correct import must not be reported');
+  assert.deepStrictEqual(r.summary.uncheckedImports, ['pattern', 'tuple']);
+  assert.strictEqual(lib(BINDING, 'pattern').partial, true);
+  assert.strictEqual(lib(BINDING, 'tuple').partial, true);
+});
+
+test('a plain list of declarators is still read in full, and an invented name from it is reported', () => {
+  assert.strictEqual(lib(BINDING, 'plain').partial, undefined);
+  assert.deepStrictEqual(nameIssues(verify(fence("import { one, two, x, three } from 'plain';"), BINDING)), ['three']);
+});
+
 test('each of those libraries is marked partial or untyped, and a whole one is not', () => {
   for (const name of ['assigned', 'odd', 'tssource', 'gone', 'lost']) assert.strictEqual(lib(UNDECIDED, name).partial, true, name);
   assert.strictEqual(lib(UNDECIDED, 'whole').partial, undefined);

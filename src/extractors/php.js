@@ -95,7 +95,9 @@ function maskPhp(src) {
   const hidden = []; // comments and inline HTML: blanked in both
   const quoted = []; // string contents: blanked in `masked` only
   const both = (a, b) => { if (b > a) { hidden.push([a, b]); quoted.push([a, b]); } };
-  const openTag = /<\?(?:php(?!\w)|=)/gi;
+  // `<?php`, `<?=`, and the short tag `<?` (not `<?xml`, which a template prints as text). A file
+  // opened with the short tag and then using `<?=` read as HTML up to the first tag it knew.
+  const openTag = /<\?(?:php(?!\w)|=|(?!xml\b))/gi;
   const heredoc = /<<<[ \t]*(["']?)([A-Za-z_]\w*)\1\r?\n/y;
   // a file with an opening tag starts as HTML; a fragment without one is read as PHP
   let inPhp = !openTag.test(src);

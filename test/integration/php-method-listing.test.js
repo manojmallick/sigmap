@@ -103,5 +103,23 @@ test('attributes are code, and an unmatched quote does not swallow the rest', ()
   assert.deepStrictEqual(names(out), ['attributed', 'stillSeen']);
 });
 
+test('a file opened with the short tag `<?` is code, also when a later `<?=` or `<?php` follows', () => {
+  const body = ['class Old {', '    public function a() {}', '}', '?>'];
+  for (const later of ['<div><?= $x ?></div>', '<?php echo 1; ?>']) {
+    const out = extract(['<?', ...body, later].join('\n'));
+    assert.ok(sig(out, 'class Old'), `${later}: ${out.join('\n')}`);
+    assert.deepStrictEqual(names(out), ['a'], later);
+  }
+  // HTML between the tags is still not code
+  const mixed = extract(['<?', 'class A { public function one() {} }', '?>', '<p>function inHtml() {}</p>', '<?php', 'class B { public function two() {} }'].join('\n'));
+  assert.deepStrictEqual(names(mixed), ['one', 'two']);
+});
+
+test('an XML declaration is not an opening tag', () => {
+  const out = extract(['<?xml version="1.0" encoding="UTF-8"?>', '<root>function inXml() {}</root>', '<?php', 'class Real { public function go() {} }'].join('\n'));
+  assert.deepStrictEqual(names(out), ['go']);
+  assert.ok(sig(out, 'class Real'), out.join('\n'));
+});
+
 console.log(`\nphp-method-listing: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

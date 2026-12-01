@@ -107,6 +107,11 @@ function analyzeDts(src) {
   EXPORTED_DECL_RE.lastIndex = 0;
   while ((m = EXPORTED_DECL_RE.exec(code)) !== null) names.add(m[1]);
 
+  // `export declare const { a, b }: T` and `export let [a, b]: U` bind names this reader does not
+  // enumerate: the library's list is then a floor, not the whole, so a name it lacks proves nothing.
+  const bindingRe = /\bexport\s+(?:declare\s+)?(?:const|let|var)\s*[{[]/g;
+  while (bindingRe.exec(masked) !== null) gaps++;
+
   // export { a, b as c, type d, default as e }
   const listRe = /\bexport\s*(?:type\s*)?\{([^{}]*)\}/g;
   while ((m = listRe.exec(code)) !== null) {

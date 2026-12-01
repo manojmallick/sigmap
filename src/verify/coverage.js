@@ -98,6 +98,13 @@ function coverageOf(summary, index) {
     const shown = unread.slice(0, 5).join(', ');
     notChecked.push(`named imports from ${shown}${unread.length > 5 ? ` and ${unread.length - 5} more` : ''}`);
   }
+  // A bare file name the index lacks is looked for in the checkout; when that search stops at its
+  // limit, a name it did not meet is not known to be absent.
+  const undecided = (summary && summary.uncheckedFiles) || [];
+  if (undecided.length) {
+    const shown = undecided.slice(0, 5).join(', ');
+    notChecked.push(`bare file names (${shown}${undecided.length > 5 ? ` and ${undecided.length - 5} more` : ''}): the checkout is too large to search in full`);
+  }
   return {
     claims,
     checked,
