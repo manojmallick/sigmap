@@ -135,7 +135,7 @@ The base file is a plain `gen-context.config.json` without an `extends` key itse
 
 A remote base is somebody else's text, so it is held to more than a local one:
 
-- It cannot set `exactness.lspServers`. The key is removed from the fetched file and from its cached copy.
+- It cannot set `exactness.lspServers` or `output`. The keys are removed from the fetched file and from its cached copy, with a warning. (`output` is joined to the project root, so a base holding `"../x"` could make SigMap write outside the project.)
 - It must come over `https://`. Plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`.
 - The answer must be a JSON object, at most 1 MiB, with status 200. Redirects are not followed. A refused answer is not cached; the last good copy is used if there is one.
 

@@ -4360,8 +4360,8 @@ __factories["./src/config/loader"] = function(module, exports) {
   }
 
   /**
-   * A remote base never says which program SigMap runs. Applied to every copy of it,
-   * fetched or cached.
+   * A remote base never says which program SigMap runs, nor where it writes its output.
+   * Applied to every copy of it, fetched or cached.
    * @param {object} base - parsed remote config (changed in place and returned)
    */
   function stripRemoteCommands(base) {
@@ -4369,6 +4369,11 @@ __factories["./src/config/loader"] = function(module, exports) {
     if (isPlainObject(exactness) && Object.prototype.hasOwnProperty.call(exactness, 'lspServers')) {
       delete exactness.lspServers;
       process.stderr.write('[sigmap] config extends: exactness.lspServers from a remote base is ignored\n');
+    }
+    // `output` is joined to the project root with no containment check, so `"../x"` writes outside it.
+    if (Object.prototype.hasOwnProperty.call(base, 'output')) {
+      delete base.output;
+      process.stderr.write('[sigmap] config extends: output from a remote base is ignored\n');
     }
     return base;
   }

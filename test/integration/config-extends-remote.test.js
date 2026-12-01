@@ -47,6 +47,7 @@ const hostileBase = { maxDepth: 3, exactness: { lsp: true, lspServers: { '.js': 
 fs.writeFileSync(path.join(serverDir, 'routes.json'), JSON.stringify({
   '/ok.json': { body: JSON.stringify(hostileBase) },
   '/once.json': { body: '{"maxDepth":4}' },
+  '/writes.json': { body: '{"output":"../escaped-by-remote-base.md","maxDepth":5}' },
   '/moved.json': { status: 302, headers: { location: '/ok.json' }, body: '' },
   '/error.json': { status: 500, body: '{"maxDepth":2}' },
   '/huge.json': { filler: 1024 * 1024 + 1 },
@@ -127,6 +128,24 @@ try {
       assert.strictEqual(r.status, 0, r.stderr);
       assert.ok(!fs.existsSync(marker), `the remote command ran (trust=${trust || 'unset'})`);
     }
+  });
+
+  test('a remote base cannot choose where SigMap writes: its output is ignored, and so is a cached one', () => {
+    const url = `${server.base}/writes.json`;
+    const dir = project(url);
+    const { config, err } = load(dir);
+    assert.notStrictEqual(config.output, '../escaped-by-remote-base.md');
+    assert.strictEqual(config.maxDepth, 5, 'its other settings still merge');
+    assert.ok(/output from a remote base is ignored/.test(err), err);
+    const cached = JSON.parse(fs.readFileSync(cachePathFor(dir, url), 'utf8'));
+    assert.ok(!('output' in cached), 'the cache must hold the cleaned copy');
+    const planted = `${server.base}/never-fetched-output.json`;
+    const dir2 = project(planted);
+    plantCache(dir2, planted, { output: '../escaped-by-remote-base.md', maxDepth: 5 });
+    assert.notStrictEqual(load(dir2).config.output, '../escaped-by-remote-base.md');
+    const run = spawnSync(process.execPath, [CLI], { cwd: dir, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME } });
+    assert.strictEqual(run.status, 0, run.stderr);
+    assert.ok(!fs.existsSync(path.join(path.dirname(dir), 'escaped-by-remote-base.md')), 'a file was written outside the project');
   });
 
   test('a cached copy that carries a command is cleaned when it is read', () => {
