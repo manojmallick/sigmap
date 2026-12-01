@@ -1,6 +1,6 @@
 {
-  "version": "8.88.0",
-  "timestamp": "2026-11-21T17:15:55.392Z",
+  "version": "8.89.0",
+  "timestamp": "2026-12-01T11:49:07.410Z",
   "assumptions": {
     "callsPerDay": 10,
     "models": [
@@ -398,7 +398,7 @@
       "repo": "abseil-cpp",
       "language": "C++",
       "rawTokens": 2362086,
-      "finalTokens": 23493,
+      "finalTokens": 23506,
       "groundedSymbols": 1501,
       "estimatedRawSymbols": 11810,
       "darkSymbols": 10309,
@@ -418,32 +418,32 @@
         {
           "model": "GPT-4o",
           "rawDayRegular": 59.05215,
-          "sigDayRegular": 0.587325,
-          "savedDayRegular": 58.464825,
+          "sigDayRegular": 0.58765,
+          "savedDayRegular": 58.4645,
           "rawDayCached": 29.526075,
-          "sigDayCached": 0.2936625,
-          "savedDayCached": 29.2324125,
-          "savedMonthRegular": 1753.9447499999999
+          "sigDayCached": 0.293825,
+          "savedDayCached": 29.23225,
+          "savedMonthRegular": 1753.935
         },
         {
           "model": "Claude Sonnet",
           "rawDayRegular": 70.86258000000001,
-          "sigDayRegular": 0.70479,
-          "savedDayRegular": 70.15779,
+          "sigDayRegular": 0.7051799999999999,
+          "savedDayRegular": 70.15740000000001,
           "rawDayCached": 7.086258,
-          "sigDayCached": 0.07047899999999999,
-          "savedDayCached": 7.015779,
-          "savedMonthRegular": 2104.7337
+          "sigDayCached": 0.070518,
+          "savedDayCached": 7.01574,
+          "savedMonthRegular": 2104.722
         },
         {
           "model": "Claude Haiku",
           "rawDayRegular": 23.62086,
-          "sigDayRegular": 0.23493,
-          "savedDayRegular": 23.385930000000002,
+          "sigDayRegular": 0.23506,
+          "savedDayRegular": 23.3858,
           "rawDayCached": 2.362086,
-          "sigDayCached": 0.023493000000000003,
-          "savedDayCached": 2.338593,
-          "savedMonthRegular": 701.5779
+          "sigDayCached": 0.023506,
+          "savedDayCached": 2.3385800000000003,
+          "savedMonthRegular": 701.574
         }
       ]
     },
@@ -601,10 +601,10 @@
       "repo": "laravel",
       "language": "PHP",
       "rawTokens": 1690277,
-      "finalTokens": 22951,
-      "groundedSymbols": 1638,
+      "finalTokens": 23015,
+      "groundedSymbols": 1640,
       "estimatedRawSymbols": 8451,
-      "darkSymbols": 6813,
+      "darkSymbols": 6811,
       "groundingPct": 19,
       "estimateReliable": true,
       "overflowModels": [
@@ -615,38 +615,38 @@
       "filesVisible": 1546,
       "filesVisibleRaw": 117,
       "filesHiddenRaw": 1429,
-      "filesHiddenSigMap": 1339,
+      "filesHiddenSigMap": 1361,
       "clarifyingQRisk": "HIGH — raw overflows GPT-4o",
       "costRows": [
         {
           "model": "GPT-4o",
           "rawDayRegular": 42.256925,
-          "sigDayRegular": 0.5737749999999999,
-          "savedDayRegular": 41.683150000000005,
+          "sigDayRegular": 0.5753750000000001,
+          "savedDayRegular": 41.68155,
           "rawDayCached": 21.1284625,
-          "sigDayCached": 0.28688749999999996,
-          "savedDayCached": 20.841575000000002,
-          "savedMonthRegular": 1250.4945000000002
+          "sigDayCached": 0.28768750000000004,
+          "savedDayCached": 20.840775,
+          "savedMonthRegular": 1250.4465
         },
         {
           "model": "Claude Sonnet",
           "rawDayRegular": 50.70831,
-          "sigDayRegular": 0.68853,
-          "savedDayRegular": 50.01978,
+          "sigDayRegular": 0.69045,
+          "savedDayRegular": 50.01786,
           "rawDayCached": 5.070831,
-          "sigDayCached": 0.068853,
-          "savedDayCached": 5.001978,
-          "savedMonthRegular": 1500.5934
+          "sigDayCached": 0.069045,
+          "savedDayCached": 5.001786,
+          "savedMonthRegular": 1500.5357999999999
         },
         {
           "model": "Claude Haiku",
           "rawDayRegular": 16.90277,
-          "sigDayRegular": 0.22951,
-          "savedDayRegular": 16.67326,
+          "sigDayRegular": 0.23015000000000002,
+          "savedDayRegular": 16.672620000000002,
           "rawDayCached": 1.690277,
-          "sigDayCached": 0.022951,
-          "savedDayCached": 1.667326,
-          "savedMonthRegular": 500.1978
+          "sigDayCached": 0.023015,
+          "savedDayCached": 1.667262,
+          "savedMonthRegular": 500.1786000000001
         }
       ]
     },
@@ -1118,11 +1118,11 @@
   "summary": {
     "repoCount": 21,
     "overflowGPT4oCount": 14,
-    "totalGroundedSymbols": 17979,
-    "totalDarkSymbols": 50642,
+    "totalGroundedSymbols": 17981,
+    "totalDarkSymbols": 50640,
     "totalHiddenFiles": 5355,
-    "totalHiddenFilesSigMap": 4567,
-    "gpt4oSavedPerMonth": 10062.73
+    "totalHiddenFilesSigMap": 4589,
+    "gpt4oSavedPerMonth": 10062.67
   },
-  "generated": "2026-11-21T17:15:55.395Z"
+  "generated": "2026-12-01T11:49:07.414Z"
 }

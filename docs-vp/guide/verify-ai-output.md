@@ -47,8 +47,8 @@ distribution provides `import yaml` is not decidable offline — while one the r
 can decide is checked (below).
 
 Since **v8.54.1** the globals allowlist lives in `src/verify/globals.js` as
-grouped data — 184 names across ECMAScript, Web/Node platform, Node module
-scope, test-runner and Python built-ins. It replaced a hand-maintained inline
+grouped data — 338 names (184 when it was introduced) across ECMAScript,
+Web/Node platform, Node module scope, test-runner and Python built-ins. It replaced a hand-maintained inline
 literal that stopped at `encodeURIComponent`, so `structuredClone(obj)` — a Node
 and browser global since Node 17 — was reported as fabricated at `high`
 confidence (#777). A missing global is now a one-line addition to the right
