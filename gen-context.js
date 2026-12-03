@@ -44604,7 +44604,11 @@ const os = require('os');
 // capability for supply-chain scanners. stderr is discarded by default.
 function __git(args, opts = {}) {
   const { execFileSync } = require('child_process');
-  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], ...opts });
+  // never the bare name: on Windows that starts a `git.exe` from the repository being read
+  const { resolveProgram, notFoundError } = requireSourceOrBundled('./src/util/resolve-program');
+  const program = resolveProgram('git', opts.cwd);
+  if (program === null) throw notFoundError('git');
+  return execFileSync(program, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], ...opts });
 }
 function __tryGit(args, opts = {}) {
   try { return __git(args, opts).toString().trim(); }
@@ -45584,7 +45588,9 @@ function buildDiffSectionFromBase(cwd, baseRef, currentEntries, config) {
     let baseSrc = '';
     try {
       const { execFileSync } = require('child_process');
-      baseSrc = execFileSync('git', ['show', `${baseRef}:${rel}`], {
+      const gitProgram = requireSourceOrBundled('./src/util/resolve-program').resolveProgram('git', cwd);
+      if (gitProgram === null) throw new Error('git not found');
+      baseSrc = execFileSync(gitProgram, ['show', `${baseRef}:${rel}`], {
         cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
       });
     } catch (_) {
@@ -49581,7 +49587,10 @@ function main() {
       const [clipBin, clipArgs] = process.platform === 'darwin'
         ? ['pbcopy', []]
         : ['xclip', ['-selection', 'clipboard']];
-      execFileSync(clipBin, clipArgs, { input: shareText, timeout: 2000 });
+      // looked up on PATH, never by the bare name (on Windows that searches the current directory first)
+      const clipProgram = requireSourceOrBundled('./src/util/resolve-program').resolveProgram(clipBin);
+      if (clipProgram === null) throw new Error('no clipboard program');
+      execFileSync(clipProgram, clipArgs, { input: shareText, timeout: 2000 });
       console.log('\n[sigmap] Copied to clipboard.');
     } catch (_) {}
 

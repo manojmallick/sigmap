@@ -106,7 +106,8 @@ test('a program that is not there gives the error spawn gives, for callers that 
 const START_BY_LITERAL = /\b(?:spawnSync|execFileSync|execFile|spawn)\(\s*['"`][A-Za-z]/;
 
 function shippedFiles() {
-  const out = [path.join(ROOT, 'gen-project-map.js')];
+  // gen-context.js too: its hand-written CLI core starts programs of its own
+  const out = [path.join(ROOT, 'gen-context.js'), path.join(ROOT, 'gen-project-map.js')];
   const walk = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
