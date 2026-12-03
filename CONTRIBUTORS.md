@@ -43,10 +43,12 @@ We welcome contributions! See [Contributing](./docs/CONTRIBUTING.md) for guideli
 - **@manojmallick** — feat(verify): a named import that a fully read JavaScript or TypeScript library does not export is reported (#1116, refs #990); calls in code blocks that are found nowhere are listed and not counted (#1124, refs #989).
 - **@manojmallick** — fix(verify): Node core modules named without `node:` and bare names of real unindexed files are no longer reported as fake (#1118, refs #989).
 - **@manojmallick** — fix(index): PHP methods listed in any modifier order with code inside strings ignored (#1120); declarations kept ahead of members when a file is over its cap (#1122).
+- **@manojmallick** — fix(verify,php): four defects found reviewing the release: a PHP `<?` short tag, a library exporting a destructuring pattern counted as partial, a bare file name past the search limit reported as not checked, and a sentence in the MCP guide (#1126).
+- **@manojmallick** — security: the 8.88.2 fixes (GHSA-vw8m-grgv-2mjc, GHSA-rphq-q45f-6wj3) merged into develop (#1129).
 - **@manojmallick** — fix(daemon): `daemon stop` keeps the PID file and exits 1 when it is not permitted to stop the watcher (#1098).
 - **@manojmallick** — docs: published claims the code or data contradicted corrected (#1091); the strategies page measured on 28 repositories (#1097); a setup-by-use-case table on the home page (#1096).
 - **@manojmallick** — ci/test: a frozen snapshot for the retrieval gate (#1119); a clean-checkout and zero-dependency guard (#1121); SigMap itself on the `index` strategy (#1088); a CodeQL fix in a test (#1066).
-- **Dependabot** — GitHub Actions version bumps (#1057, #1059-#1062, #1092-#1095).
+- **Dependabot** — GitHub Actions version bumps (#1057, #1059-#1062, #1092-#1095, #1123).
 
 ### Recent Contributors (v8.88.0)
 - **@manojmallick** — feat(init): a new `sigmap --init` project starts on `strategy: "index"` and `mcp.tools: "locate"` on both paths (the example config and the lone-bundle fallback), on the evidence of three pre-registered runs in Claude Code; `DEFAULTS` and every existing config are unchanged, pinned by an upgrade-invariance test against v8.87.0 and by tests on the wording in `--help`, the README and five guides (#1084, refs #1071).
