@@ -289,6 +289,8 @@ const DEFAULTS = {
     // (clangd/gopls/rust-analyzer), cached per content hash + server binary,
     // silent regex fallback. lspServers lays { ".ext": ["cmd", ...] } entries
     // over the built-in registry — commands are spawned directly, never a shell.
+    // A config file may name only the built-in servers; other commands need
+    // SIGMAP_TRUST_PROJECT_COMMANDS=1 in the environment (lsp_symbols.js).
     lsp: false,
     lspServers: {},
     // T4 spike (#618): read a CI-produced index.scip at the repo root as a

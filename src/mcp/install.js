@@ -15,6 +15,7 @@ const fs   = require('fs');
 const path = require('path');
 const os   = require('os');
 const { spawnSync } = require('child_process');
+const { resolveProgram } = require('../util/resolve-program');
 
 // Config shapes the supported clients use.
 //  - 'json'  → { mcpServers: { sigmap: { command, args } } }
@@ -243,13 +244,19 @@ const HOST_READERS = {
 function verifyClient(client, opts = {}) {
   const reader = HOST_READERS[client];
   if (!reader) return { status: 'not-applicable' };
-  const result = spawnSync(reader.command, reader.args, {
+  // The host CLI is looked up on PATH here, never by the bare name: on Windows that would start a
+  // `claude.exe` from the project this runs in. An npm-installed CLI is a .cmd shim and needs a shell,
+  // which is given the absolute path.
+  const program = resolveProgram(reader.command, opts.cwd, { shims: true, env: opts.env });
+  if (program === null) return { status: 'unavailable', command: reader.command, hint: reader.hint };
+  const shim = process.platform === 'win32' && /\.(cmd|bat)$/i.test(program);
+  const result = spawnSync(shim ? `"${program}"` : program, reader.args, {
     cwd: opts.cwd || process.cwd(),
     env: opts.env || process.env,
     encoding: 'utf8',
     timeout: 15000,
     windowsHide: true,
-    shell: process.platform === 'win32',
+    shell: shim,
   });
   const output = `${result.stdout || ''}\n${result.stderr || ''}`;
   if ((result.error && result.error.code === 'ENOENT') || result.status === 127 || /is not recognized as (?:a name of a cmdlet|an internal or external command)|command not found/i.test(output)) {
