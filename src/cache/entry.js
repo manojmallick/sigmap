@@ -20,6 +20,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { keepDeclarations } = require('../util/truncate');
 
 /**
  * Redact secrets from a file's signatures. Fails CLOSED: a scanner that cannot
@@ -153,7 +154,7 @@ function capForIndex(sigs, limit) {
   let dropped = 0;
   const last = list.length ? TRUNCATION_NOTICE.exec(list[list.length - 1]) : null;
   if (last) { dropped += Number(last[1]); list = list.slice(0, -1); }
-  if (list.length > limit) { dropped += list.length - limit; list = list.slice(0, limit); }
+  if (list.length > limit) { dropped += list.length - limit; list = keepDeclarations(list, limit); }
   return { sigs: list, dropped };
 }
 

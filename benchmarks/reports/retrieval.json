@@ -1,5 +1,5 @@
 {
-  "generated": "2026-11-21T17:15:46.094Z",
+  "generated": "2026-12-01T11:48:56.567Z",
   "repos": [
     {
       "repo": "express",
@@ -907,7 +907,7 @@
     {
       "repo": "laravel",
       "fileCount": 1533,
-      "sigCount": 207,
+      "sigCount": 185,
       "tasks": 5,
       "hitAt5": 1,
       "mrr": 0.9,
@@ -937,7 +937,7 @@
             "src/Illuminate/Validation/Concerns/ValidatesAttributes.php",
             "src/Illuminate/Validation/Concerns/FormatsMessages.php"
           ],
-          "top1": "src/Illuminate/Validation/Concerns/FormatsMessages.php",
+          "top1": "src/Illuminate/Validation/Concerns/ValidatesAttributes.php",
           "firstHitRank": 1,
           "tier": "correct"
         },

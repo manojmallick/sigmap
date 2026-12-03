@@ -30,7 +30,7 @@
 ```bash
 npx sigmap
 npx sigmap ask "Where is auth handled?"
-npx sigmap verify answer.md      # flags files, imports and symbols an AI answer made up
+npx sigmap verify answer.md      # checks the files, imports, backticked calls and npm scripts an AI answer names; lists calls in its code it cannot find
 ```
 
 Zero config. Zero dependencies. Under 10 seconds.
@@ -41,7 +41,7 @@ Zero config. Zero dependencies. Under 10 seconds.
 
 SigMap builds a **deterministic, auditable signature-and-evidence map** of your codebase — no LLM calls, no embeddings, byte-stable output (apart from one trailing timestamp line, and independent of where the repo is checked out) — so AI agents, CI, and reviewers can *trust and verify* which files and symbols are real before acting. Same repo in, same map out, every time.
 
-That map is exactly what agentic grep is worst at: reproducible, auditable context an agent can consume without a copy-paste, and a grounding check that proves an AI answer is anchored to real signatures and line numbers. Token reduction comes for free — but trust is the point.
+That map is exactly what agentic grep is worst at: reproducible, auditable context an agent can consume without a copy-paste, and a grounding check that tests whether the files, the imports it can resolve and the backticked calls an AI answer names exist in your repo. Token reduction comes for free — but trust is the point.
 
 **Model-agnostic.** Works with:
 - **Cloud LLMs:** Claude, GPT-4, Copilot, Gemini
@@ -56,13 +56,13 @@ That map is exactly what agentic grep is worst at: reproducible, auditable conte
 
 **Deterministic and verifiable — the two things an agentic-grep loop can't give you:**
 - **Deterministic** — no LLM calls, no agent loop; the same repo always produces a byte-identical map you can diff, cache, and gate in CI.
-- **Auditable & grounded** — every symbol in the AST and anchored-regex tiers carries a real `:start-end` line anchor; Tier-3 formats (R, Lua, Elixir, config formats) are listed without anchors, as [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) states. `sigmap verify` flags any AI claim that isn't grounded.
+- **Auditable & grounded** — every symbol in the AST and anchored-regex tiers carries a real `:start-end` line anchor; Tier-3 formats (R, Lua, Elixir, config formats) are listed without anchors, as [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) states. `sigmap verify` checks the files, imports, backticked calls and npm scripts an AI answer names against your repo, and the names it imports from an installed JS/TS library whose types it can read in full; it also lists the calls in an answer's JavaScript, TypeScript or Python code blocks that it cannot find, without counting them as issues; its footer says what it did not check, among them member calls, library APIs (members of installed libraries, and named imports from any it could not read in full) and calls in untagged or other-language code blocks.
 - **Zero dependencies** — `npx sigmap` on any machine; no embeddings, no vector DB, no hosted service, fully offline.
 
 **Proof it pays off** (full benchmark below):
 <!--SM:whyMetrics-->
 - **80.4% hit@5** — right file in top 5 results (retrieval corpus, 18 repos)
-- **92.8% vs 39.2% single-shot grep baseline** — 2.37× measured lift on the honest corpus (125 tasks / 19 repos)
+- **92.8% vs 40.0% single-shot grep baseline** — 2.32× measured lift on the honest corpus (125 tasks / 19 repos)
 - **56.7% hit@5 on repositories we do not control** — the third-party corpus: 118 of 208 questions over 35 repos, 95% interval 49.9–63.3%, labelled by two language-model annotators before SigMap ran on them. The stricter number to read beside the honest corpus above, which includes this repository
 - **95.2% smaller than the full repository** — the generated map vs every source file, averaged across 21 real repos. A map-size measurement, not a per-call cost saving: an agent's context footprint is not the whole repo
 - **61.9% task-success proxy** — modeled from retrieval tiers, not measured LLM sessions
@@ -77,7 +77,7 @@ That map is exactly what agentic grep is worst at: reproducible, auditable conte
 
 ## 🔒 `sigmap verify` — the grounding flagship
 
-A zero-config, offline linter for the claims an AI answer makes about *your* repo: the files and test files it names, its `npm run` scripts, its relative and Python imports and the names it takes from repo modules, the functions it calls in backticks, and the argument counts of top-level calls — each looked up in a fresh SigMap index. Deterministic, no LLM. It **cannot** tell you that a method, an option or a library API exists, so it complements `tsc` / `pyright` rather than replacing them, and every run prints what it checked and what it did not.
+A zero-config, offline linter for the claims an AI answer makes about *your* repo: the files and test files it names, its `npm run` scripts, its relative and Python imports and the names it takes from repo modules, the functions it calls in backticks, and the argument counts of top-level calls — each looked up in a fresh SigMap index (calls in its code blocks that are found nowhere are listed, not counted as issues) — plus the names it imports from installed JS/TS libraries whose types SigMap can read in full. Deterministic, no LLM. It **cannot** tell you that a method or an option exists, or decide an import from a library it could not read in full, so it complements `tsc` / `pyright` rather than replacing them, and every run prints what it checked and what it did not.
 
 ```bash
 sigmap verify answer.md                 # a line-by-line list of what the repo does not have, and what was not checked
@@ -95,7 +95,7 @@ sigmap verify answer.md --report        # standalone red/amber/green HTML report
          ↳ Did you mean `summarize()` in scripts/lib/agent-ab.mjs?
 
   checked 2 claims — 1 file path · 1 backticked call
-  not checked: calls in fenced or raw code · member calls (obj.method()) · library APIs (named imports from, and members of, installed libraries)
+  not checked: calls in untagged or other-language code blocks · member calls (obj.method()) · library APIs (members of installed libraries, and named imports from any it could not read in full)
 ```
 
 <sub>Real output of `sigmap verify` on a two-line `answer.md` that names a file and a function this repository does not have; the "Did you mean" targets depend on the repository.</sub>
@@ -133,11 +133,11 @@ Ask → Rank → Context → Validate → Judge → Learn
 
 <!--SM:benchmarkBlock-->
 ```
-Benchmark : sigmap-v8.88-main (21 repositories, including R language)
-Date      : 2026-11-21
+Benchmark : sigmap-v8.89-main (21 repositories, including R language)
+Date      : 2026-12-01
 
 Hit@5          : 80.4%   (retrieval corpus, 18 repos)
-Honest vs grep : 92.8% vs 39.2% grep baseline — 2.37× lift (125 tasks / 19 repos)
+Honest vs grep : 92.8% vs 40.0% grep baseline — 2.32× lift (125 tasks / 19 repos)
 Third-party    : 56.7% hit@5 (118 of 208 questions / 35 repos, 95% interval 49.9–63.3%)
 Map vs repo    : 95.2% smaller   (generated map vs all source files, 21 repos — not a per-call cost saving)
 Prompt reduction : 44.4% (2.84 → 1.58 prompts per task, modeled)
@@ -241,11 +241,11 @@ Use SigMap with open-source tools and fully self-hosted setups:
 sigmap --mcp
 ```
 
-Tools: `read_context`, `search_signatures`, `get_map`, `create_checkpoint`, `get_routing`, `explain_file`, `list_modules`, `query_context`, `get_method_impact` (per-symbol blast radius), `get_impact`, `get_lines`, `read_memory`, `get_callee_signatures`, `get_diff_context` (changed files + signatures + blast radius), `get_architecture_overview` (modules, hub files, cycles), `verify_suggestion` (ground AI code against repo + installed libraries), `squeeze_output` (compress noisy tool/log/JSON output mid-session), `get_budget` (what SigMap has emitted this session), `query_knowledge_map` (typed nodes and edges: a library's upgrade impact, a file's neighbors, who reads an env var), plus the live-index notifications `sigmap_notify_file_created`, `sigmap_notify_symbol_added`, and `sigmap_notify_file_deleted`. All 22 are advertised unless `mcp.tools` says otherwise: `"core"` is seven of them (`query_context`, `read_context`, `get_callee_signatures`, `get_lines`, `get_impact`, `get_method_impact`, `verify_suggestion`) for about 0.9k tokens of definitions where all 22 cost about 2.5k, and `sigmap --init` writes it into a new config. Full reference: [llms-full.txt](llms-full.txt).
+Tools: `read_context`, `search_signatures`, `get_map`, `create_checkpoint`, `get_routing`, `explain_file`, `list_modules`, `query_context`, `get_method_impact` (per-symbol blast radius, incomplete), `get_impact`, `get_lines`, `read_memory`, `get_callee_signatures`, `get_diff_context` (changed files + signatures + blast radius), `get_architecture_overview` (modules, hub files, cycles), `verify_suggestion` (ground AI code against repo + installed libraries), `squeeze_output` (compress noisy tool/log/JSON output mid-session), `get_budget` (what SigMap has emitted this session), `query_knowledge_map` (typed nodes and edges: a library's upgrade impact, a file's neighbors, who reads an env var), plus the live-index notifications `sigmap_notify_file_created`, `sigmap_notify_symbol_added`, and `sigmap_notify_file_deleted`. All 22 are advertised unless `mcp.tools` says otherwise: `"core"` is seven of them (`query_context`, `read_context`, `get_callee_signatures`, `get_lines`, `get_impact`, `get_method_impact`, `verify_suggestion`) and `"locate"` is two (`query_context`, `get_lines`). By the chars/4 estimate `sigmap advise` prints, the definitions of `core` weigh about 1.0k tokens and those of `locate` about 0.3k (all 22: about 2.6k); on the API's own counter (the study's figures) `core` reads 1,505 tokens and `locate` 426. Full reference: [llms-full.txt](llms-full.txt).
 
-A project set up with `sigmap --init` starts on the `index` strategy and advertises only two of these tools, `query_context` and `get_lines` (the setup the [agent study](https://sigmap.io/guide/choosing-a-setup#what-a-new-install-starts-on) measured; it drops the impact, callee and verification tools). Set `"mcp": { "tools": "core" }` or `"all"` in `gen-context.config.json` for more; a project with no config advertises all of them.
+A project set up with `sigmap --init` starts on the `index` strategy and advertises only two of these tools, `query_context` and `get_lines` (the setup the [agent study](https://sigmap.io/guide/choosing-a-setup#what-a-new-install-starts-on) measured; it drops the impact, callee and verification tools). Set `"mcp": { "tools": "core" }` or `"all"` in `gen-context.config.json` for more; a project with no config advertises all of them, and a config that already exists is never rewritten.
 
-SigMap doesn't compete with your agent's live search — it's what the live loop **calls for grounding**: grep finds the file; `query_context` → `get_callee_signatures` → `get_lines` → `verify_suggestion` → `get_method_impact` prove the symbols, lines, calls, and blast radius — deterministically. See [the agent live-loop guide](https://sigmap.io/guide/mcp#your-agents-live-loop).
+SigMap doesn't compete with your agent's live search — it's what the live loop **calls for grounding**: grep finds the file; `query_context` → `get_callee_signatures` → `get_lines` → `verify_suggestion` → `get_method_impact` ground the symbols, lines and calls they can resolve and size an incomplete blast radius (a call through a receiver is resolved only in Java, and only in part there) — deterministically. See [the agent live-loop guide](https://sigmap.io/guide/mcp#your-agent-s-live-loop).
 
 ---
 
@@ -257,7 +257,7 @@ Verify AI work against the live index instead of trusting it blind:
 sigmap conventions                  # extract the repo's file-naming / export / test conventions
 sigmap scaffold "<name>"            # propose a convention-matched file/dir (refuses if conventions conflict)
 sigmap verify-plan <plan.md>        # check a plan: do the files/symbols exist? blast radius? scope?
-sigmap verify-ai-output <answer.md> # flag fabricated files/imports/symbols/tests in an AI answer
+sigmap verify-ai-output <answer.md> # check the files, test files, imports, backticked calls and npm scripts an AI answer names
 sigmap review-pr                    # audit a diff: scope drift, god-node edits, missing tests, security files
 sigmap create "<task>"             # run the whole pipeline: scaffold → verify-plan → verify-ai-output → review-pr
 ```
@@ -284,7 +284,7 @@ SigMap treats coding agents as **consumers, not competitors**: it hands them a d
 
 | Agent | One-time setup | How it consumes SigMap |
 |---|---|---|
-| **Claude Code** | `sigmap mcp install claude` | 22 MCP tools by default (`search_signatures`, `get_lines`, `get_diff_context`, `squeeze_output`…), or the seven of the `core` profile |
+| **Claude Code** | `sigmap mcp install claude` | 22 MCP tools by default (`search_signatures`, `get_lines`, `get_diff_context`, `squeeze_output`…), the seven of `core` or the two of `locate` |
 | **OpenCode** | `sigmap mcp install opencode` | Uses OpenCode's local MCP config |
 | **Cursor** | `sigmap mcp install cursor` | MCP tools, plus the `cursor` adapter writes `.cursorrules` |
 | **Cline** | `sigmap mcp install cursor` | Reads `.cursorrules`; same MCP server |

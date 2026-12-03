@@ -1,6 +1,6 @@
 {
   "name": "sigmap-cli",
-  "version": "8.88.2",
+  "version": "8.89.0",
   "description": "SigMap CLI wrapper — thin adapter for programmatic CLI invocation",
   "main": "index.js",
   "keywords": [

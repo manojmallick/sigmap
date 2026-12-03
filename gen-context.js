@@ -2713,6 +2713,7 @@ __factories["./src/cache/entry"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { keepDeclarations } = __require('./src/util/truncate');
 
   /**
    * Redact secrets from a file's signatures. Fails CLOSED: a scanner that cannot
@@ -2846,7 +2847,7 @@ __factories["./src/cache/entry"] = function(module, exports) {
     let dropped = 0;
     const last = list.length ? TRUNCATION_NOTICE.exec(list[list.length - 1]) : null;
     if (last) { dropped += Number(last[1]); list = list.slice(0, -1); }
-    if (list.length > limit) { dropped += list.length - limit; list = list.slice(0, limit); }
+    if (list.length > limit) { dropped += list.length - limit; list = keepDeclarations(list, limit); }
     return { sigs: list, dropped };
   }
 
@@ -3730,7 +3731,7 @@ __factories["./src/cli/command-table"] = function(module, exports) {
     { argv: '--watch', desc: 'Generate + watch for file changes' },
     { argv: '--setup', desc: 'Generate + install git hook + watch' },
     { argv: '--generate', desc: 'Same as a bare run — the flag the installed post-commit hook passes' },
-    { argv: 'daemon start|stop|status', desc: 'Run --watch as a detached background daemon (status exits 1 when not running)' },
+    { argv: 'daemon start|stop|status', desc: 'Run --watch as a detached background daemon (status exits 1 when not running; stop exits 1 if not permitted)' },
     { argv: '--mcp', desc: 'Start MCP server on stdio' },
     { argv: '--report', desc: 'Token reduction stats to stdout (exits 1 if over budget)' },
     { argv: '--report --json', desc: 'Token report as JSON (for CI; exits 1 if over budget)' },
@@ -6189,7 +6190,7 @@ __factories["./src/daemon/daemon"] = function(module, exports) {
   /**
    * Stop the running watcher (SIGTERM) and clear its PID file.
    *
-   * @returns {{ status: 'stopped'|'not-running'|'stale', pid?: number }}
+   * @returns {{ status: 'stopped'|'not-running'|'stale'|'not-permitted', pid?: number }}
    */
   function stop(cwd) {
     const pid = readPid(cwd);
@@ -6200,7 +6201,16 @@ __factories["./src/daemon/daemon"] = function(module, exports) {
     }
     try {
       process.kill(pid, 'SIGTERM');
-    } catch (_) {}
+    } catch (err) {
+      if (err && err.code === 'ESRCH') {
+        removePidFile(cwd);
+        return { status: 'stale', pid };
+      }
+      if (err && err.code === 'EPERM') {
+        return { status: 'not-permitted', pid };
+      }
+      throw err;
+    }
     removePidFile(cwd);
     return { status: 'stopped', pid };
   }
@@ -15059,7 +15069,7 @@ __factories["./src/extractors/php"] = function(module, exports) {
   
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
-  const { stripComments, maskCode, readBalanced } = __require('./src/extractors/scan');
+  const { readBalanced } = __require('./src/extractors/scan');
 
   // Ceilings sit above the default `maxSigsPerFile` so the configured budget
   // governs output rather than a literal buried here, and omissions are disclosed
@@ -15086,20 +15096,18 @@ __factories["./src/extractors/php"] = function(module, exports) {
     if (!src || typeof src !== 'string') return [];
     const sigs = [];
 
-    // stripComments is length- AND newline-preserving; the previous regex strip
-    // DELETED comment text, so offsets no longer aligned with the masked surface
-    // the balanced reader walks (#695). The `#` line-comment form PHP also
-    // accepts is blanked separately, preserving length.
-    const stripped = blankHashComments(stripComments(src));
-    const masked = blankHashComments(maskCode(src));
+    // Both are length- and newline-preserving, so an offset found in one reads the same
+    // place in the other: declarations and braces are found in `masked` (no strings, no
+    // comments), signature text is read from `stripped` (strings kept).
+    const { code: stripped, masked } = maskPhp(src);
 
     // Anchor range: scan past same-line trivia to a body `{` (range) else single line.
     const rangeFor = (declIdx, afterIdx) => {
       let k = afterIdx;
-      while (k < stripped.length && /[ \tA-Za-z0-9_:?\\]/.test(stripped[k])) k++;
-      if (stripped[k] === '{' || (stripped[k] === '\n' && stripped[k + 1] === '{')) {
-        const open = stripped[k] === '{' ? k : k + 1;
-        const end = open + 1 + extractBlock(stripped, open + 1).length;
+      while (k < masked.length && /[ \tA-Za-z0-9_:?\\]/.test(masked[k])) k++;
+      if (masked[k] === '{' || (masked[k] === '\n' && masked[k + 1] === '{')) {
+        const open = masked[k] === '{' ? k : k + 1;
+        const end = open + 1 + extractBlock(masked, open + 1).length;
         return [lineAt(stripped, declIdx), lineAt(stripped, end)];
       }
       const line = lineAt(stripped, declIdx);
@@ -15112,12 +15120,12 @@ __factories["./src/extractors/php"] = function(module, exports) {
     // The previous pattern took `abstract` alone and `\w+` for a parent, so `final class X extends \Foo\Y` and every
     // `readonly` class or `enum` listed nothing, and a file made of them was not in the index at all.
     const typeRe = /^(?:(?:abstract|final|readonly)\s+)*(class|interface|trait|enum)\s+(\w+)(?:\s*:\s*\w+)?(?:\s+extends\s+[\w\\]+(?:\s*,\s*[\w\\]+)*)?(?:\s+implements\s+[\w\\,\s]+?)?\s*\{/gm;
-    for (const m of stripped.matchAll(typeRe)) {
+    for (const m of masked.matchAll(typeRe)) {
       const kind = m[1];
       const bodyStart = m.index + m[0].length;
-      const block = extractBlock(stripped, bodyStart);
-      sigs.push(withAnchor(`${kind} ${m[2]}`, lineAt(stripped, m.index), lineAt(stripped, bodyStart + block.length)));
-      for (const meth of extractMembers(block, masked.slice(bodyStart, bodyStart + block.length))) {
+      const length = extractBlock(masked, bodyStart).length;
+      sigs.push(withAnchor(`${kind} ${m[2]}`, lineAt(stripped, m.index), lineAt(stripped, bodyStart + length)));
+      for (const meth of extractMembers(stripped.slice(bodyStart, bodyStart + length), masked.slice(bodyStart, bodyStart + length))) {
         // The disclosure marker carries no offsets; anchor it at the class body.
         sigs.push(withAnchor(`  ${meth.text}`, lineAt(stripped, bodyStart + (meth.declIdx || 0)), lineAt(stripped, bodyStart + (meth.endIdx || 0))));
       }
@@ -15126,7 +15134,7 @@ __factories["./src/extractors/php"] = function(module, exports) {
     // Top-level functions
     // `(?:<\?php\s+)?` lets a declaration share its line with the opening tag —
     // `<?php function f($a) {…}` previously yielded NOTHING at all (#696).
-    for (const m of stripped.matchAll(/^(?:<\?php\s+|<\?=\s+)?function\s+(\w+)\s*\(/gm)) {
+    for (const m of masked.matchAll(/^(?:<\?php\s+|<\?=\s+)?function\s+&?\s*(\w+)\s*\(/gm)) {
       const pr = readParams(stripped, masked, m.index + m[0].length - 1);
       if (!pr) continue;
       const rm = /^\s*:\s*([^\n{]+)/.exec(pr.after);
@@ -15140,9 +15148,86 @@ __factories["./src/extractors/php"] = function(module, exports) {
     return capWithNotice(sigs, PER_FILE_LIMIT, 'signatures');
   }
 
-  /** Blank `#` line comments, preserving length and newlines. */
-  function blankHashComments(src) {
-    return src.replace(/#[^\n]*/g, (m) => ' '.repeat(m.length));
+  /**
+   * PHP quoted strings span lines, it has heredocs, and a template mixes HTML with code,
+   * so the shared C-style masker (which ends a string at the newline) cannot be used.
+   * Without this, `function` written inside a string was listed as a method, and a brace
+   * inside one moved a class's end line (#1100).
+   *
+   * @param {string} src
+   * @returns {{ code: string, masked: string }} same length and newlines. `code` has
+   *   comments and inline HTML blanked; `masked` has string contents blanked as well.
+   */
+  function maskPhp(src) {
+    const hidden = []; // comments and inline HTML: blanked in both
+    const quoted = []; // string contents: blanked in `masked` only
+    const both = (a, b) => { if (b > a) { hidden.push([a, b]); quoted.push([a, b]); } };
+    // `<?php`, `<?=`, and the short tag `<?` (not `<?xml`, which a template prints as text). A file
+    // opened with the short tag and then using `<?=` read as HTML up to the first tag it knew.
+    const openTag = /<\?(?:php(?!\w)|=|(?!xml\b))/gi;
+    const heredoc = /<<<[ \t]*(["']?)([A-Za-z_]\w*)\1\r?\n/y;
+    // a file with an opening tag starts as HTML; a fragment without one is read as PHP
+    let inPhp = !openTag.test(src);
+    let i = 0;
+    while (i < src.length) {
+      const c = src[i];
+      if (!inPhp) {
+        openTag.lastIndex = i;
+        const tag = openTag.exec(src);
+        both(i, tag ? tag.index : src.length);
+        if (!tag) break;
+        i = tag.index + tag[0].length;
+        inPhp = true;
+        continue;
+      }
+      if (c === '?' && src[i + 1] === '>') { inPhp = false; i += 2; continue; }
+      if ((c === '/' && src[i + 1] === '/') || (c === '#' && src[i + 1] !== '[')) {
+        let j = i;
+        while (j < src.length && src[j] !== '\n' && !(src[j] === '?' && src[j + 1] === '>')) j++;
+        both(i, j);
+        i = j;
+        continue;
+      }
+      if (c === '/' && src[i + 1] === '*') {
+        const close = src.indexOf('*/', i + 2);
+        const j = close < 0 ? src.length : close + 2;
+        both(i, j);
+        i = j;
+        continue;
+      }
+      if (c === '"' || c === "'" || c === '`') {
+        let j = i + 1;
+        while (j < src.length && src[j] !== c) j += src[j] === '\\' ? 2 : 1;
+        // an unmatched quote is left alone: blanking to the end would drop real code
+        if (j >= src.length) { i++; continue; }
+        quoted.push([i, j + 1]);
+        i = j + 1;
+        continue;
+      }
+      if (c === '<') {
+        heredoc.lastIndex = i;
+        const start = heredoc.exec(src);
+        if (start) {
+          const close = new RegExp(`^[ \\t]*${start[2]}(?!\\w)`, 'gm');
+          close.lastIndex = heredoc.lastIndex;
+          const end = close.exec(src);
+          if (end) { quoted.push([heredoc.lastIndex, end.index]); i = end.index + end[0].length; continue; }
+        }
+      }
+      i++;
+    }
+    return { code: blankRanges(src, hidden), masked: blankRanges(src, quoted) };
+  }
+
+  /** `src` with every `[start, end)` range turned to spaces, newlines kept. Ranges are in order. */
+  function blankRanges(src, ranges) {
+    let out = '';
+    let at = 0;
+    for (const [a, b] of ranges) {
+      out += src.slice(at, a) + src.slice(a, b).replace(/[^\n]/g, ' ');
+      at = b;
+    }
+    return out + src.slice(at);
   }
 
   /**
@@ -15178,17 +15263,29 @@ __factories["./src/extractors/php"] = function(module, exports) {
 
   function extractMembers(block, maskedBlock) {
     const members = [];
-    const methodRe = /^[ \t]+(?:public|protected)\s+(?:static\s+)?function\s+(\w+)\s*\(/gm;
-    for (const m of block.matchAll(methodRe)) {
-      if (m[1].startsWith('_')) continue;
+    // Modifiers come in any order, and a method with none is public (#1100).
+    const methodRe = /^[ \t]*((?:(?:public|protected|private|static|final|abstract)\s+)*)function\s+&?\s*(\w+)\s*\(/gm;
+    let depth = 0;
+    let seen = 0;
+    for (const m of maskedBlock.matchAll(methodRe)) {
+      for (; seen < m.index; seen++) {
+        if (maskedBlock[seen] === '{') depth++;
+        else if (maskedBlock[seen] === '}') depth--;
+      }
+      const modifiers = m[1].split(/\s+/).filter(Boolean);
+      const name = m[2];
+      if (modifiers.includes('private') || name.startsWith('_')) continue;
+      // Deeper than the class body, only a method that says its visibility counts: that is
+      // an anonymous class's method, while a bare `function` there is a nested function.
+      if (depth !== 0 && !modifiers.some((w) => w === 'public' || w === 'protected')) continue;
       const pr = readParams(block, maskedBlock, m.index + m[0].length - 1);
       if (!pr) continue;
-      const isStatic = m[0].includes('static ') ? 'static ' : '';
+      const isStatic = modifiers.includes('static') ? 'static ' : '';
       const rm = /^\s*:\s*([^\n{]+)/.exec(pr.after);
       const ret = normalizeType(rm ? rm[1] : '');
       const retStr = ret ? ` → ${ret}` : '';
       members.push({
-        text: `${isStatic}function ${m[1]}(${normalizeParams(pr.params)})${retStr}`,
+        text: `${isStatic}function ${name}(${normalizeParams(pr.params)})${retStr}`,
         declIdx: m.index + (m[0].length - m[0].trimStart().length),
         endIdx: pr.close + 1,
       });
@@ -22627,6 +22724,8 @@ __factories["./src/format/verify-report"] = function(module, exports) {
    * Markdown renderer for CI / PR comments that shares the same structure.
    */
 
+  const { NOT_FOUND_HEADING, notFoundCount } = __require('./src/verify/coverage');
+
   const TYPE_META = {
     'fake-file': { label: 'Fake file', tone: 'red', icon: '✕' },
     'fake-test-file': { label: 'Fake test file', tone: 'red', icon: '✕' },
@@ -22677,11 +22776,15 @@ __factories["./src/format/verify-report"] = function(module, exports) {
     // A clean verdict is only green when every claim class ran against a current
     // index and at least one claim was checked (#989); otherwise it is amber.
     const cov = summary.coverage || null;
-    const qualified = !!cov && (cov.index !== 'ok' || cov.vacuous);
+    const notFound = summary.callsNotFound || [];
+    const qualified = (!!cov && (cov.index !== 'ok' || cov.vacuous)) || notFound.length > 0;
+    const qualification = cov && cov.vacuous ? 'Nothing to check — the answer names no file path, import, call or npm script'
+      : cov && cov.index !== 'ok' ? `No issues in the claims checked, but ${cov.index === 'missing' ? 'there is no usable symbol index' : 'the index is out of date'}`
+        : `No issues, but ${notFoundCount(summary)}`;
     const banner = !clean
       ? `<div class="banner banner-red"><span class="dot"></span> ${issues.length} issue${issues.length === 1 ? '' : 's'} found in <code>${escapeHtml(file)}</code></div>`
       : qualified
-        ? `<div class="banner banner-amber"><span class="dot"></span> ${cov.vacuous ? 'Nothing to check — the answer names no file path, import, backticked call or npm script' : `No issues in the claims checked, but ${cov.index === 'missing' ? 'there is no usable symbol index' : 'the index is out of date'}`}</div>`
+        ? `<div class="banner banner-amber"><span class="dot"></span> ${qualification}</div>`
         : `<div class="banner banner-green"><span class="dot"></span> No hallucinations detected — ${escapeHtml(String(summary.symbolsIndexed || 0))} symbols indexed</div>`;
     const scope = cov
       ? `<p class="sub">${escapeHtml(`checked ${cov.claims.total} claim${cov.claims.total === 1 ? '' : 's'} · not checked: ${cov.notChecked.join(' · ')}`)}</p>`
@@ -22705,9 +22808,13 @@ __factories["./src/format/verify-report"] = function(module, exports) {
       ].join('\n');
     }).join('\n');
 
-    const list = clean
-      ? '<p class="empty">Nothing to report — every file, import, symbol, and script in the answer resolves against the repository.</p>'
-      : `<ul class="issues">${rows}</ul>`;
+    const list = !clean
+      ? `<ul class="issues">${rows}</ul>`
+      : notFound.length ? ''
+        : '<p class="empty">Nothing to report — every file, import, symbol, and script in the answer resolves against the repository.</p>';
+    const unfound = notFound.length
+      ? `<p class="sub">${escapeHtml(NOT_FOUND_HEADING)}</p>\n  <ul class="issues">${notFound.map((c) => `<li class="issue"><div class="msg">L${c.line} · ${escapeHtml(c.name)}()</div>${c.suggestion ? `<div class="suggestion">↳ ${escapeHtml(c.suggestion)} <span class="conf">heuristic</span></div>` : ''}</li>`).join('')}</ul>`
+      : '';
 
     return `<!DOCTYPE html>
   <html lang="en">
@@ -22760,6 +22867,7 @@ __factories["./src/format/verify-report"] = function(module, exports) {
     ${scope}
     ${chips ? `<div class="chips">${chips}</div>` : ''}
     ${list}
+    ${unfound}
     <footer>Generated by <a href="https://github.com/manojmallick/sigmap">SigMap</a> · offline, no LLM · suggestions are heuristic (closest-match)</footer>
   </div>
   </body>
@@ -22772,11 +22880,15 @@ __factories["./src/format/verify-report"] = function(module, exports) {
     const issues = Array.isArray(result.issues) ? result.issues : [];
     const summary = result.summary || {};
     const file = result.file || 'AI answer';
+    const unfound = (summary.callsNotFound || []).length
+      ? ['', NOT_FOUND_HEADING, '', ...summary.callsNotFound.map((c) => `- L${c.line}: \`${c.name}()\`${c.suggestion ? ` (${c.suggestion.replace(/\`/g, '')})` : ''}`)].join('\n')
+      : '';
     if (summary.clean || issues.length === 0) {
       const cov = summary.coverage;
       if (cov && (cov.vacuous || cov.index !== 'ok')) {
-        return `### ⚠️ Hallucination Guard — not an all-clear\n\nNo issues in the claims checked in \`${file}\`, but ${cov.vacuous ? 'the answer names nothing checkable' : (cov.index === 'missing' ? 'there is no usable symbol index' : 'the index is out of date')}.`;
+        return `### ⚠️ Hallucination Guard — not an all-clear\n\nNo issues in the claims checked in \`${file}\`, but ${cov.vacuous ? 'the answer names nothing checkable' : (cov.index === 'missing' ? 'there is no usable symbol index' : 'the index is out of date')}.${unfound ? `\n${unfound}` : ''}`;
       }
+      if (unfound) return `### ⚠️ Hallucination Guard — no issues, but ${notFoundCount(summary)}\n\nChecked \`${file}\`.\n${unfound}`;
       return `### ✅ Hallucination Guard — clean\n\nNo fabricated files, imports, symbols, or scripts found in the claims checked in \`${file}\`.`;
     }
     const lines = [
@@ -22789,7 +22901,7 @@ __factories["./src/format/verify-report"] = function(module, exports) {
       const sugg = i.suggestion ? i.suggestion.replace(/\|/g, '\\|') : '—';
       lines.push(`| ${labelFor(i)} | ${i.location || ('L' + i.line)} | \`${String(i.value).replace(/\|/g, '\\|')}\` | ${sugg} |`);
     }
-    return lines.join('\n');
+    return lines.join('\n') + (unfound ? `\n${unfound}` : '');
   }
 
   module.exports = { renderReportHtml, renderReportMarkdown, escapeHtml };
@@ -30184,7 +30296,9 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
     let result;
     try {
       const { verify } = __require('./src/verify/hallucination-guard');
-      result = verify(code, cwd);
+      const { rawLanguage } = __require('./src/verify/code-calls');
+      // a snippet with no fence is read as code, as a fenced one is (#989)
+      result = verify(code, cwd, { rawCode: rawLanguage(code) });
     } catch (err) {
       return `_verify_suggestion failed: ${err.message}_`;
     }
@@ -30208,12 +30322,16 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
       }
     } else if (index.state !== 'ok') {
       out.push(`⚠ No issues in the claims checked, but ${index.state === 'missing' ? (index.symbolsRan === false ? 'the symbol check did not run' : 'there is no repo index') : 'the index is out of date'}.`);
+    } else if (summary.callsNotFound) {
+      out.push(`⚠ No issues, but ${cov.notFoundCount(summary)}.`);
     } else if (coverage.vacuous) {
-      out.push('⚠ Nothing to check — the snippet names no file path, import, backticked call or npm script.');
+      out.push('⚠ Nothing to check — the snippet names no file path, import, call or npm script.');
     } else {
       out.push('✓ Grounded — no fake files, imports, symbols, or scripts found in the claims checked.');
     }
     if (index.warning) out.push(`  ${index.warning}`);
+    const notFound = cov.notFoundLines(summary);
+    if (notFound.length) out.push('', ...notFound);
 
     out.push('');
     for (const l of cov.detailLines(coverage)) out.push(l);
@@ -30859,7 +30977,7 @@ __factories["./src/mcp/server"] = function(module, exports) {
 
   const SERVER_INFO = {
     name: 'sigmap',
-    version: '8.88.2',
+    version: '8.89.0',
     description: 'SigMap MCP server — code signatures on demand',
   };
 
@@ -31423,10 +31541,11 @@ __factories["./src/mcp/tools"] = function(module, exports) {
       name: 'verify_suggestion',
       description:
         'Ground an AI code suggestion before writing it: check a snippet or answer against the ' +
-        'repository AND the libraries actually installed in node_modules. Flags fake file paths, ' +
-        'unresolvable imports, backticked calls in neither the repo nor the installed libraries, and ' +
-        'non-existent npm scripts. Does not check member calls, calls in raw code, or whether a ' +
-        'library API exists, and reports what it checked and what it did not. Deterministic, offline, no LLM.',
+        'repository AND the libraries actually installed in node_modules. Flags fake paths, ' +
+        'unresolvable imports, names a fully read library does not export, backticked calls in ' +
+        'neither, and nonexistent npm scripts. Lists, without counting them, calls in code ' +
+        'it finds nowhere. Does not check member calls; reports what it did and didn\'t check. ' +
+        'Deterministic, offline, no LLM.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -41347,7 +41466,35 @@ __factories["./src/util/truncate"] = function(module, exports) {
    */
 
   /**
-   * Cap a string array, appending a `… +N more <label>` marker when items drop.
+   * The `limit` signature lines a file keeps when it has more: every declaration first,
+   * then member lines in file order with the room left. A member line is one indented
+   * under another; keeping the first N instead let the fields of early interfaces push
+   * every later class and function out of the index (#1101). A truncation notice
+   * (`  … +N more`) counts as a declaration, so the disclosure stays with its class.
+   * The kept lines stay in file order, and a member is never kept without the room
+   * having first gone to the declaration above it.
+   *
+   * @param {string[]} lines
+   * @param {number} limit
+   * @returns {string[]}
+   */
+  function keepDeclarations(lines, limit) {
+    if (!Array.isArray(lines) || lines.length <= limit) return lines;
+    const member = lines.map((line) => /^\s/.test(line) && !/^\s*…/.test(line));
+    const keep = new Array(lines.length).fill(false);
+    let room = Math.max(0, limit);
+    for (const wanted of [false, true]) {
+      for (let i = 0; i < lines.length && room > 0; i++) {
+        if (member[i] === wanted) { keep[i] = true; room--; }
+      }
+    }
+    return lines.filter((_, i) => keep[i]);
+  }
+
+  /**
+   * Cap a string array, appending a `… +N more <label>` marker when items drop. A list of
+   * `signatures` keeps declarations ahead of members (`keepDeclarations`); other lists
+   * keep their first `limit` items.
    * @param {string[]} items
    * @param {number} limit
    * @param {string} label e.g. 'signatures'
@@ -41356,7 +41503,8 @@ __factories["./src/util/truncate"] = function(module, exports) {
   function capWithNotice(items, limit, label) {
     if (!Array.isArray(items) || items.length <= limit) return items;
     const dropped = items.length - limit;
-    return items.slice(0, limit).concat(`… +${dropped} more ${label}`);
+    const kept = label === 'signatures' ? keepDeclarations(items, limit) : items.slice(0, limit);
+    return kept.concat(`… +${dropped} more ${label}`);
   }
 
   /**
@@ -41373,7 +41521,7 @@ __factories["./src/util/truncate"] = function(module, exports) {
     return members.slice(0, limit).concat({ text: `… +${dropped} more ${label}`, start: 0, end: 0 });
   }
 
-  module.exports = { capWithNotice, capMembersWithNotice };
+  module.exports = { capWithNotice, capMembersWithNotice, keepDeclarations };
   
 };
 
@@ -41840,6 +41988,233 @@ __factories["./src/verify/closest-match"] = function(module, exports) {
   
 };
 
+// ── ./src/verify/code-calls ──
+__factories["./src/verify/code-calls"] = function(module, exports) {
+  
+  /**
+   * Bare calls in the code of an answer (#989).
+   *
+   * `fake-symbol` read backticked calls in prose only, so a call to a function that
+   * exists nowhere passed whenever it sat in a code block, where answers put code.
+   *
+   * A name is a claim only when EVERY use of it in the answer's code is a plain call,
+   * `name(`. Anything else the answer does with it (declares it, imports it, takes it
+   * as a parameter, assigns it, reads it as a property or method) suggests the answer
+   * brings the name along, and it is left alone. No scopes are resolved, so the rule
+   * errs towards silence.
+   *
+   * Read: fences tagged JavaScript, TypeScript or Python, and raw code handed to
+   * `verify_suggestion`. Comments and strings are blanked first.
+   *
+   * Zero dependencies, deterministic.
+   */
+
+  const { maskCode } = __require('./src/extractors/scan');
+  const { maskPy } = __require('./src/graph/call-graph');
+  const { fenceLanguages } = __require('./src/verify/parsers');
+
+  const JS_LANGS = new Set(['js', 'jsx', 'mjs', 'cjs', 'javascript', 'ts', 'tsx', 'mts', 'cts', 'typescript']);
+  const PY_LANGS = new Set(['py', 'python', 'python3', 'py3']);
+
+  const familyOf = (lang) => (JS_LANGS.has(lang) ? 'js' : PY_LANGS.has(lang) ? 'py' : null);
+
+  // Words that precede a parenthesis without naming a function.
+  const KEYWORDS = {
+    js: new Set(('if for while switch catch function return typeof await yield throw new delete void in of instanceof '
+      + 'else do with case super import require constructor async static public private protected readonly export '
+      + 'default extends this var let const class interface type enum namespace declare abstract override as '
+      + 'satisfies keyof infer is asserts').split(' ')),
+    py: new Set(('and or not in is if elif else for while return assert yield await lambda except with from class def '
+      + 'raise del import pass global nonlocal try finally as break continue match case None True False').split(' ')),
+  };
+
+  // Names an illustrative snippet uses for "your code here" — the same policy the
+  // file and import checks follow for placeholder paths and packages.
+  const PLACEHOLDER_CALL_RE = /^(?:your|my|some|example|sample|placeholder|dummy)(?=[A-Z_\d]|$)/;
+  const PLACEHOLDER_CALLS = new Set(['doSomething', 'doSomethingElse', 'do_something', 'doStuff', 'do_stuff', 'foo', 'bar', 'baz', 'qux']);
+
+  const NAME_RE = /[\p{ID_Start}$_][\p{ID_Continue}$‌‍]*/gu;
+  const PART_RE = /[\p{ID_Continue}$]/u;
+  const DECLARED_BY_RE = /(?:^|[^\p{ID_Continue}$])(?:function\s*\*?|def|class)\s*$/u;
+  // What can only be followed by an expression, so `name(` there declares nothing.
+  const IN_EXPRESSION_RE = /(?:[?=(:&|+\-*\/!%^~]|=>|(?:^|[^\p{ID_Continue}$.])(?:return|await|yield|throw|new|typeof))\s*$/u;
+
+  /** A declaration's parameter list is short; scanning further would be quadratic in unclosed text. */
+  const MAX_ARGS = 2000;
+
+  /** The index of the `)` closing the `(` at `open`, or -1 when it is not within `MAX_ARGS`. */
+  function closingParen(code, open) {
+    let depth = 0;
+    const end = Math.min(code.length, open + MAX_ARGS);
+    for (let i = open; i < end; i++) {
+      const c = code[i];
+      if (c === '(' || c === '[' || c === '{') depth++;
+      else if (c === ')' || c === ']' || c === '}') {
+        depth--;
+        if (depth === 0) return c === ')' ? i : -1;
+      }
+    }
+    return -1;
+  }
+
+  /** Where type arguments opening at `open` end (the index after `>`), or -1: `create<Map<K, V>>`. */
+  function afterTypeArguments(code, open) {
+    let depth = 0;
+    const end = Math.min(code.length, open + 400);
+    for (let i = open; i < end; i++) {
+      if (code[i] === '<') depth++;
+      else if (code[i] === '>' && code[i - 1] !== '=') {
+        depth--;
+        if (depth === 0) return i + 1;
+      }
+    }
+    return -1;
+  }
+
+  /** Whether the text between a call's parentheses has a `name: Type` at its top level. */
+  function hasTypedParameter(args) {
+    let depth = 0;
+    // Angle brackets are not counted: the `>` of `=>` would unbalance every callback.
+    for (const c of args) {
+      if (c === '(' || c === '[' || c === '{') depth++;
+      else if (c === ')' || c === ']' || c === '}') depth--;
+      else if (c === '?' && depth === 0) return false; // a ternary's colon
+      else if (c === ':' && depth === 0) return true;
+    }
+    return false;
+  }
+
+  /**
+   * What one occurrence of a name is: a plain `call`, or a `mention` (anything else).
+   * @param {string} code masked code
+   * @param {number} at    offset of the name
+   * @param {string} name
+   * @param {'js'|'py'} family
+   * @returns {'call'|'mention'}
+   */
+  function useOf(code, at, name, family) {
+    let before = at - 1;
+    while (before >= 0 && (code[before] === ' ' || code[before] === '\t' || code[before] === '\n')) before--;
+    if (before >= 0) {
+      // `obj.name`, `obj?.name`, `this.#name` — but `...name()` is a spread of a bare call.
+      if (code[before] === '.' && code.slice(before - 2, before + 1) !== '...') return 'mention';
+      if (code[before] === '#') return 'mention';
+      if (DECLARED_BY_RE.test(code.slice(Math.max(0, at - 24), at))) return 'mention';
+    }
+
+    let open = at + name.length;
+    if (family === 'js' && code[open] === '<') {
+      const past = afterTypeArguments(code, open);
+      if (past !== -1 && code[past] === '(') open = past;
+    }
+    if (code[open] !== '(') return 'mention'; // `if (x)`, prose in JSX: `Total (USD)`
+    if (family === 'py') return 'call';
+
+    const close = closingParen(code, open);
+    if (close === -1) return 'call';
+    const args = code.slice(open + 1, close);
+    let after = close + 1;
+    while (after < code.length && /\s/.test(code[after])) after++;
+    const next = code[after] || '';
+    // `render() {`, `save(x: string): void` — a method or signature being declared.
+    const expression = IN_EXPRESSION_RE.test(code.slice(Math.max(0, at - 24), at));
+    if (!expression && (next === '{' || next === ':' || hasTypedParameter(args))) return 'mention';
+    // JSX text: `Delete item(s) now`.
+    if ((args === 's' || args === 'es') && /[A-Za-z<]/.test(next)) return 'mention';
+    return 'call';
+  }
+
+  /** The code of an answer, one entry per fenced block: `{ lang, content, line }`. */
+  function fencedBlocks(text) {
+    const lines = text.split('\n');
+    const fences = fenceLanguages(lines);
+    const blocks = [];
+    let current = null;
+    for (let i = 0; i < lines.length; i++) {
+      if (!fences[i]) { current = null; continue; }
+      if (!current) { current = { lang: fences[i], lines: [], line: i + 1 }; blocks.push(current); }
+      current.lines.push(lines[i]);
+    }
+    return blocks.map((b) => ({ lang: b.lang, content: b.lines.join('\n'), line: b.line }));
+  }
+
+  /**
+   * The language of a snippet that arrives with no fence, or null when it does not
+   * read as code. Most of its lines have to look like statements.
+   *
+   * @param {string} text
+   * @returns {'js'|'py'|null}
+   */
+  function rawLanguage(text) {
+    if (/^\s*```/m.test(text)) return null;
+    const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return null;
+    const statement = /[;{}()\[\],:]$|^(?:const|let|var|import|export|from|def|class|function|return|if|for|while|await|async|try|else|elif|except|with|@)\b|^[\w$.]+\s*(?:=|\()|^(?:\/\/|#|\/\*|\*)/;
+    const looksCode = lines.filter((l) => statement.test(l) && !/[.!?]$/.test(l)).length;
+    if (looksCode < Math.ceil(lines.length * 0.7)) return null;
+    const python = lines.some((l) => /^(?:def |elif |except\b|from [\w.]+ import |(?:if|for|while|class|with)\b.*:$)/.test(l));
+    const braces = lines.some((l) => /[;{}]$/.test(l));
+    return python && !braces ? 'py' : 'js';
+  }
+
+  /**
+   * The bare calls an answer's code makes to names it does not otherwise use.
+   *
+   * @param {string} text the answer
+   * @param {object} [opts]
+   * @param {'js'|'py'|null} [opts.rawCode] read the whole text as code of this language
+   * @returns {{ calls: { name: string, line: number, family: 'js'|'py' }[], wildcard: boolean }}
+   *   `wildcard` is true when a Python `from x import *` made Python names unknowable
+   */
+  function extractCodeCalls(text, opts = {}) {
+    const blocks = opts.rawCode ? [{ lang: opts.rawCode === 'py' ? 'python' : 'js', content: text, line: 1 }] : fencedBlocks(text);
+    const uses = new Map(); // name → { line, family, mentioned }
+    let wildcard = false;
+
+    for (const block of blocks) {
+      const family = familyOf(block.lang);
+      const code = family === 'js' ? maskCode(block.content, { js: true }) : family === 'py' ? maskPy(block.content) : block.content;
+      if (family === 'py' && /^[ \t]*from[ \t]+[.\w]+[ \t]+import[ \t]+\*/m.test(code)) wildcard = true;
+      let line = block.line;
+      let counted = 0;
+      NAME_RE.lastIndex = 0;
+      let m;
+      while ((m = NAME_RE.exec(code)) !== null) {
+        const name = m[0];
+        const at = m.index;
+        if (at > 0 && PART_RE.test(code[at - 1])) continue; // the tail of `0x1F`
+        for (; counted < at; counted++) if (code.charCodeAt(counted) === 10) line++;
+        let use;
+        // A block in a language not read here can still declare a name; its calls prove nothing.
+        if (!family) {
+          if (code[at + name.length] === '(' && !DECLARED_BY_RE.test(code.slice(Math.max(0, at - 24), at))) continue;
+          use = 'mention';
+        } else {
+          use = useOf(code, at, name, family);
+        }
+        let entry = uses.get(name);
+        if (!entry) { entry = { line: 0, family: null, mentioned: false }; uses.set(name, entry); }
+        if (use === 'mention') entry.mentioned = true;
+        else if (!entry.family) { entry.line = line; entry.family = family; }
+      }
+    }
+
+    const calls = [];
+    for (const [name, e] of uses) {
+      if (e.mentioned || !e.family) continue;
+      if (e.family === 'py' && wildcard) continue;
+      if (name.length < 3 || KEYWORDS[e.family].has(name)) continue;
+      if (PLACEHOLDER_CALL_RE.test(name) || PLACEHOLDER_CALLS.has(name)) continue;
+      calls.push({ name, line: e.line, family: e.family });
+    }
+    calls.sort((a, b) => a.line - b.line);
+    return { calls, wildcard };
+  }
+
+  module.exports = { extractCodeCalls, rawLanguage, fencedBlocks };
+  
+};
+
 // ── ./src/verify/coverage ──
 __factories["./src/verify/coverage"] = function(module, exports) {
   
@@ -41848,7 +42223,7 @@ __factories["./src/verify/coverage"] = function(module, exports) {
    * can be trusted (#989, #1007).
    *
    * `verify` is a name-level linter: it looks up the files, imports, backticked
-   * calls and npm scripts an answer mentions in the repo and its index. A clean
+   * calls, bare calls in code and npm scripts an answer mentions in the repo and its index. A clean
    * verdict from it is a statement about THOSE claims, and only when the index it
    * read is there and current. Three states used to read the same as "all clear":
    *
@@ -41870,9 +42245,9 @@ __factories["./src/verify/coverage"] = function(module, exports) {
   // Claim classes verify never reads, whatever the repo looks like. Kept as data
   // so the README, the docs and the output can be tested against the same list.
   const NOT_CHECKED = [
-    'calls in fenced or raw code',
+    'calls in untagged or other-language code blocks',
     'member calls (obj.method())',
-    'library APIs (named imports from, and members of, installed libraries)',
+    'library APIs (members of installed libraries, and named imports from any it could not read in full)',
   ];
 
   const CLASS_LABELS = {
@@ -41880,7 +42255,12 @@ __factories["./src/verify/coverage"] = function(module, exports) {
     imports: ['import', 'imports'],
     symbols: ['backticked call', 'backticked calls'],
     scripts: ['npm script', 'npm scripts'],
+    libraryNames: ['library import name', 'library import names'],
+    codeCalls: ['call in code', 'calls in code'],
   };
+
+  /** The heading of the calls in code that were found nowhere. They are not issues (#989). */
+  const NOT_FOUND_HEADING = 'called in code but not found in the repo or installed libraries (not counted as issues):';
 
   /**
    * Whether the index verify reads is there and current.
@@ -41925,10 +42305,24 @@ __factories["./src/verify/coverage"] = function(module, exports) {
     const claims = (summary && summary.claims) || { files: 0, imports: 0, symbols: 0, scripts: 0, total: 0 };
     const checked = ['file paths', 'imports'];
     const notChecked = [];
-    if (checks.symbols) checked.push('backticked calls');
-    else notChecked.push('backticked calls (no symbol index)');
+    if (checks.symbols) checked.push('backticked calls', 'calls in JavaScript, TypeScript and Python code');
+    else notChecked.push('backticked calls (no symbol index)', 'calls in code (no symbol index)');
+    if (summary && summary.wildcardImport) notChecked.push('Python calls in code (a wildcard import could supply any name)');
     if (checks.scripts) checked.push('npm scripts');
+    if (claims.libraryNames) checked.push('named library imports');
     notChecked.push(...NOT_CHECKED);
+    const unread = (summary && summary.uncheckedImports) || [];
+    if (unread.length) {
+      const shown = unread.slice(0, 5).join(', ');
+      notChecked.push(`named imports from ${shown}${unread.length > 5 ? ` and ${unread.length - 5} more` : ''}`);
+    }
+    // A bare file name the index lacks is looked for in the checkout; when that search stops at its
+    // limit, a name it did not meet is not known to be absent.
+    const undecided = (summary && summary.uncheckedFiles) || [];
+    if (undecided.length) {
+      const shown = undecided.slice(0, 5).join(', ');
+      notChecked.push(`bare file names (${shown}${undecided.length > 5 ? ` and ${undecided.length - 5} more` : ''}): the checkout is too large to search in full`);
+    }
     return {
       claims,
       checked,
@@ -41963,6 +42357,27 @@ __factories["./src/verify/coverage"] = function(module, exports) {
   }
 
   /**
+   * The listing of calls in code that were found nowhere, or no lines when there are none.
+   * @param {object} summary a `verify()` summary
+   */
+  function notFoundLines(summary) {
+    const calls = (summary && summary.callsNotFound) || [];
+    if (!calls.length) return [];
+    const out = [NOT_FOUND_HEADING];
+    for (const c of calls) {
+      out.push(`  L${c.line}  ${c.name}()`);
+      if (c.suggestion) out.push(`         ↳ ${c.suggestion}`);
+    }
+    return out;
+  }
+
+  /** "2 calls in code were not found" */
+  function notFoundCount(summary) {
+    const n = ((summary && summary.callsNotFound) || []).length;
+    return n ? `${n} call${n === 1 ? '' : 's'} in code ${n === 1 ? 'was' : 'were'} not found` : '';
+  }
+
+  /**
    * Per-library footer lines for the installed libraries a run read (#990).
    * A library with no readable names is said to be unread, never "grounded against".
    */
@@ -41975,7 +42390,7 @@ __factories["./src/verify/coverage"] = function(module, exports) {
     });
   }
 
-  module.exports = { NOT_CHECKED, indexState, coverageOf, exitCodeFor, claimsLine, detailLines, libraryLines };
+  module.exports = { NOT_CHECKED, NOT_FOUND_HEADING, indexState, coverageOf, exitCodeFor, claimsLine, detailLines, libraryLines, notFoundLines, notFoundCount };
   
 };
 
@@ -42028,6 +42443,20 @@ __factories["./src/verify/globals"] = function(module, exports) {
     'localStorage', 'sessionStorage', 'alert', 'requestAnimationFrame',
     'cancelAnimationFrame', 'IntersectionObserver', 'ResizeObserver',
     'MutationObserver', 'DOMParser', 'XMLHttpRequest',
+    // Window methods and constructors an answer calls without a receiver (#989).
+    'getComputedStyle', 'matchMedia', 'prompt', 'confirm', 'scrollTo', 'scrollBy', 'scroll',
+    'open', 'close', 'focus', 'blur', 'print', 'postMessage', 'addEventListener',
+    'removeEventListener', 'dispatchEvent', 'requestIdleCallback', 'cancelIdleCallback',
+    'reportError', 'createImageBitmap', 'getSelection', 'importScripts', 'skipWaiting',
+    'Image', 'Audio', 'Option', 'Notification', 'DOMException', 'EventSource', 'Range',
+    'Node', 'Element', 'HTMLElement', 'SVGElement', 'Text', 'Comment', 'DocumentFragment',
+    'PerformanceObserver', 'Path2D', 'OffscreenCanvas', 'CompressionStream',
+    'DecompressionStream', 'KeyboardEvent', 'MouseEvent', 'ErrorEvent', 'MessageEvent',
+    'PointerEvent', 'TouchEvent', 'WheelEvent', 'FocusEvent', 'InputEvent', 'ProgressEvent',
+    'CloseEvent', 'StorageEvent', 'ClipboardEvent', 'DragEvent', 'CSSStyleSheet', 'URLPattern',
+    'AudioContext', 'MediaRecorder', 'MediaStream', 'RTCPeerConnection', 'ClipboardItem',
+    'XMLSerializer', 'DOMRect', 'DOMMatrix', 'DOMPoint', 'DOMRectReadOnly', 'DOMMatrixReadOnly',
+    'DOMPointReadOnly', 'FinalizationRegistry', 'escape', 'unescape',
   ];
 
   /** Node module-scope identifiers and globals. */
@@ -42051,6 +42480,23 @@ __factories["./src/verify/globals"] = function(module, exports) {
     'getattr', 'setattr', 'hasattr', 'delattr', 'repr', 'hash', 'id', 'iter',
     'next', 'any', 'all', 'callable', 'format', 'vars', 'dir', 'input',
     'staticmethod', 'classmethod', 'property', 'slice', 'complex', 'ord', 'chr',
+    'aiter', 'anext', 'ascii', 'bin', 'breakpoint', 'compile', 'exec', 'eval', 'globals', 'help',
+    'hex', 'locals', 'memoryview', 'object', 'oct', '__import__', 'exit', 'quit',
+    // Built-in exceptions and warnings, raised by calling them (#989).
+    'BaseException', 'Exception', 'ArithmeticError', 'AssertionError', 'AttributeError',
+    'BlockingIOError', 'BrokenPipeError', 'BufferError', 'BytesWarning', 'ChildProcessError',
+    'ConnectionAbortedError', 'ConnectionError', 'ConnectionRefusedError', 'ConnectionResetError',
+    'DeprecationWarning', 'EOFError', 'EnvironmentError', 'FileExistsError', 'FileNotFoundError',
+    'FloatingPointError', 'FutureWarning', 'GeneratorExit', 'IOError', 'ImportError',
+    'ImportWarning', 'IndentationError', 'IndexError', 'InterruptedError', 'IsADirectoryError',
+    'KeyError', 'KeyboardInterrupt', 'LookupError', 'MemoryError', 'ModuleNotFoundError',
+    'NameError', 'NotADirectoryError', 'NotImplementedError', 'OSError', 'OverflowError',
+    'PendingDeprecationWarning', 'PermissionError', 'ProcessLookupError', 'RecursionError',
+    'ResourceWarning', 'RuntimeError', 'RuntimeWarning', 'StopAsyncIteration', 'StopIteration',
+    'SyntaxWarning', 'SystemError', 'SystemExit', 'TabError', 'TimeoutError',
+    'UnboundLocalError', 'UnicodeDecodeError', 'UnicodeEncodeError', 'UnicodeError',
+    'UnicodeTranslateError', 'UnicodeWarning', 'UserWarning', 'ValueError', 'Warning',
+    'ZeroDivisionError', 'ExceptionGroup', 'BaseExceptionGroup', 'EncodingWarning',
   ];
 
   /**
@@ -42144,11 +42590,18 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
    *                      Python or Go import of the repo's own package does not
    *                      resolve (src/verify/imports.js, #909)
    *   - fake-import-name: a name imported from a repo module that resolves to one
-   *                      file, and never occurs in it (#909)
+   *                      file, and never occurs in it (#909); or a named import
+   *                      from an installed JS/TS library whose declarations were
+   *                      read in full and hold no such name (#990)
    *   - fake-symbol    : a called function/class is absent from the symbol index
    *                      and is neither called nor defined anywhere in the source
-   *                      (src/verify/source-confirm.js, #914)
+   *                      (src/verify/source-confirm.js, #914). The calls read are
+   *                      backticked ones
    *   - fake-npm-script: `npm run X` where X is not a package.json script
+   *
+   * Listed apart, and NOT an issue (#989): a bare call in the answer's code that is
+   * found nowhere (`summary.callsNotFound`). Real answers and docs call helpers the
+   * reader is meant to write, so this is information, not a verdict.
    *
    * Each issue carries a `confidence` (detection certainty) and, where a near
    * match exists, a heuristic `suggestion` ("Did you mean …?"). No network, no
@@ -42164,6 +42617,8 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
   const { buildArityIndex, extractCallArgCounts, checkArity } = __require('./src/verify/arity');
   const { buildImportContext, classifyImport, missingNames } = __require('./src/verify/imports');
   const { confirmSymbols } = __require('./src/verify/source-confirm');
+  const { extractCodeCalls } = __require('./src/verify/code-calls');
+  const { NODE_NAMES, PY_NAMES } = __require('./src/verify/stdlib-names');
 
   // A path that looks like a test file (JS/TS spec/test, Python test_/_test, or
   // a tests/__tests__ directory). Used to flag fake-test-file separately.
@@ -42178,6 +42633,10 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
     'tty', 'repl', 'async_hooks', 'inspector', 'fs/promises', 'path/posix',
     'http2', 'diagnostics_channel',
   ]);
+
+  // Core modules the list above leaves out. They count for imports only: a bare call such
+  // as `domain()` or `sys()` is still looked up like any other (#989).
+  const NODE_IMPORT_ONLY = new Set(['constants', 'domain', 'punycode', 'sys', 'trace_events', 'wasi']);
 
   // Core modules that exist only behind the `node:` scheme: `import test from 'node:test'`.
   const NODE_PREFIX_ONLY = new Set(['test', 'sqlite', 'sea']);
@@ -42272,6 +42731,37 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
     return false;
   }
 
+  const TREE_SKIP = new Set(['node_modules', '.git']);
+  const TREE_MAX_ENTRIES = 100000;
+  const TREE_MAX_DEPTH = 16;
+
+  /**
+   * The name of every file in the checkout. The index holds source files only, so a bare
+   * `config.yml` or `schema.sql` has to be looked for in the tree itself (#989).
+   * `complete` is false when a limit stopped the walk: absence then proves nothing.
+   */
+  function treeFileNames(cwd, limits = {}) {
+    const maxEntries = limits.maxEntries || TREE_MAX_ENTRIES;
+    const maxDepth = limits.maxDepth || TREE_MAX_DEPTH;
+    const names = new Set();
+    let entries = 0;
+    let complete = true;
+    const walk = (dir, depth) => {
+      let list;
+      try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+      for (const e of list) {
+        if (++entries > maxEntries) { complete = false; return; }
+        if (!e.isDirectory()) names.add(e.name);
+        else if (!TREE_SKIP.has(e.name)) {
+          if (depth < maxDepth) walk(path.join(dir, e.name), depth + 1);
+          else complete = false;
+        }
+      }
+    };
+    walk(cwd, 0);
+    return { names, complete };
+  }
+
   /** Default relative-import resolver: fs candidates + basename match in index. */
   function defaultRelativeResolvable(cwd, mod, fileBasenames) {
     const base = path.resolve(cwd, mod);
@@ -42308,6 +42798,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
    * @param {Array}       [opts.symbolCandidates] override { name, file, line } list
    * @param {Array<string>} [opts.fileCandidates]  override repo file paths (suggestions)
    * @param {Set<string>} [opts.deps]           override package deps
+   * @param {Map}         [opts.libraryNames]   override fully-read library name sets (lib-index `known`)
    * @param {Set<string>} [opts.scripts]        override package.json script names
    * @param {boolean}     [opts.hasPkg]         whether a package.json exists
    * @param {(ref: string) => boolean} [opts.fileExists]          override file check
@@ -42316,6 +42807,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
    * @param {(names: string[]) => { has: (name: string) => boolean }} [opts.confirmSymbols]
    *        override the source confirmation of a symbol the index lacks (#914)
    * @param {boolean}     [opts.sourceConfirm]  false skips it; by default it runs only when verify built the symbol set itself
+   * @param {'js'|'py'|null} [opts.rawCode]     the text is unfenced code of this language (#989)
    * @returns {{ issues: object[], summary: object }}
    */
   function verify(answerText, cwd, opts = {}) {
@@ -42348,6 +42840,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
     // answer was verified against. Auto-runs only when the caller did not override
     // the symbol set (keeps hermetic callers unchanged); disable with libIndex:false.
     let libraries = opts.libraries || [];
+    let libraryNames = opts.libraryNames || new Map(); // name → { exported, declared }, fully read libraries only
     {
       let libSyms = opts.libSymbols;
       if (!libSyms && opts.libIndex !== false && !opts.symbolSet) {
@@ -42355,6 +42848,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
           const li = buildLibraryIndex(cwd, { version: opts.version });
           libSyms = li.symbols;
           if (!opts.libraries) libraries = li.libraries;
+          if (!opts.libraryNames) libraryNames = li.known || new Map();
         } catch (_) { libSyms = null; }
       }
       if (libSyms && libSyms.size) {
@@ -42396,6 +42890,9 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
     // flagged" only means something next to "N were checked": an answer with no
     // checkable claim is not a clean answer, it is an empty check.
     const claims = { files: 0, imports: 0, symbols: 0, scripts: 0 };
+    let libraryNameClaims = 0;
+    const importedLibraries = new Set(); // installed libraries the answer imports from
+    const uncheckedImports = new Set(); // modules whose named imports could not be decided
 
     // 1. fake-file / fake-test-file
     //
@@ -42405,9 +42902,19 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
     const indexedNames = new Set(fileCandidates.map((f) => path.basename(f)));
     const fileRefs = parsers.extractFilePaths(answerText);
     claims.files = fileRefs.length;
+    let tree = null; // walked once, and only for a bare name nothing else accounts for
+    // Bare names the search of the checkout could not decide: it stopped at a limit, so a name
+    // it did not meet is not known to be absent. They are not claims this run decided (#989).
+    const undecidedFiles = new Set();
+    let undecidedFileClaims = 0;
     for (const { path: p, line } of fileRefs) {
       if (fileExists(p)) continue;
       if (!p.includes('/') && indexedNames.has(p)) continue;
+      if (!p.includes('/') && !opts.fileExists) {
+        tree = tree || treeFileNames(cwd);
+        if (tree.names.has(p)) continue;
+        if (!tree.complete) { undecidedFiles.add(p); undecidedFileClaims++; continue; }
+      }
       const isTest = isTestPath(p);
       const match = closestMatch(path.basename(p), fileBasenameCandidates, { minLen: 4 });
       add({
@@ -42419,6 +42926,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
         suggestion: match ? formatSuggestion(match, false) : null,
       });
     }
+    claims.files -= undecidedFileClaims;
 
     // 2. fake-import · fake-import-name
     //
@@ -42440,6 +42948,30 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
           message: `Not exported by ${imp.module} (${miss.file}): ${name}`,
           confidence: 'medium',
           suggestion: match ? formatSuggestion(match, false) : null,
+        });
+      }
+    };
+    // A named import from an installed library (#990). Decided only for the package root
+    // of a library whose declarations were read in full; a subpath, a partial or untyped
+    // library, or one that is not installed is reported as not checked, never as clean.
+    const libraryByName = new Map(libraries.map((l) => [l.name, l]));
+    const checkLibraryNames = (imp, pkgName) => {
+      if (libraryByName.has(pkgName)) importedLibraries.add(pkgName);
+      if (!imp.names || !imp.names.length) return;
+      const lib = libraryByName.get(imp.module);
+      const known = libraryNames.get(imp.module);
+      if (!lib || !known) { uncheckedImports.add(imp.module); return; }
+      for (const name of imp.names) {
+        libraryNameClaims++;
+        if (known.declared.has(name)) continue;
+        const match = closestMatch(name, known.exported, { minLen: 3, maxRatio: 0.34 });
+        add({
+          type: 'fake-import-name',
+          value: name,
+          line: imp.line,
+          message: `Not exported by ${imp.module}${lib.version ? `@${lib.version}` : ''}: ${name}`,
+          confidence: 'medium',
+          suggestion: match ? formatSuggestion({ name: match.name }, false) : null,
         });
       }
     };
@@ -42485,7 +43017,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
         // rather than guessed at: Node adds core modules.
         if (imp.module.startsWith('node:')) {
           const core = imp.module.slice(5).split('/')[0];
-          if (NODE_BUILTINS.has(core) || NODE_PREFIX_ONLY.has(core)) {
+          if (NODE_BUILTINS.has(core) || NODE_IMPORT_ONLY.has(core) || NODE_PREFIX_ONLY.has(core)) {
             claims.imports++;
             verifiedImports.add(imp.module);
           }
@@ -42493,12 +43025,11 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
         }
         if (!hasPkg) continue;
         claims.imports++;
-        if (NODE_BUILTINS.has(imp.module) || NODE_BUILTINS.has(top)) { verifiedImports.add(imp.module); continue; }
-        if (top.startsWith('@')) {
-          const scoped = imp.module.split('/').slice(0, 2).join('/');
-          if (deps.has(scoped) || deps.has(imp.module)) { verifiedImports.add(imp.module); continue; }
-        } else if (deps.has(top) || deps.has(imp.module)) {
+        if (NODE_BUILTINS.has(imp.module) || NODE_BUILTINS.has(top) || NODE_IMPORT_ONLY.has(top)) { verifiedImports.add(imp.module); continue; }
+        const pkgName = top.startsWith('@') ? imp.module.split('/').slice(0, 2).join('/') : top;
+        if (deps.has(pkgName) || deps.has(imp.module)) {
           verifiedImports.add(imp.module);
+          checkLibraryNames(imp, pkgName);
           continue;
         }
         const match = closestMatch(top, [...deps], { minLen: 3 });
@@ -42521,22 +43052,36 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
     // names that would be flagged are looked up in the source, in one pass, and a
     // name that is called or defined there is dropped. Skipped when the caller
     // supplied its own symbol set: that set is then the whole truth.
+    //
+    // Bare calls in the answer's code are looked up the same way (#989), read under
+    // a stricter rule (src/verify/code-calls.js), and what is not found is listed in
+    // `callsNotFound` rather than counted as an issue.
     const sourceConfirmed = new Set();
     const confirmSource = opts.confirmSymbols
       || (ownSymbols && opts.sourceConfirm !== false
         ? (names) => confirmSymbols(cwd, names, { priority: fileCandidates }).confirmed
         : null);
+    let codeCallClaims = 0;
+    let wildcardImport = false;
+    const callsNotFound = [];
     if (symbolSet.size > 0) {
       const pending = [];
+      const known = (name) => symbolSet.has(name)
+        || LANG_GLOBALS.has(name) || NODE_BUILTINS.has(name) || PY_BUILTINS.has(name);
       const calls = parsers.extractSymbols(answerText);
       claims.symbols = calls.length;
       for (const { name, line } of calls) {
-        if (symbolSet.has(name)) continue;
-        if (LANG_GLOBALS.has(name) || NODE_BUILTINS.has(name) || PY_BUILTINS.has(name)) continue;
-        pending.push({ name, line });
+        if (!known(name)) pending.push({ name, line });
+      }
+      const inCode = extractCodeCalls(answerText, { rawCode: opts.rawCode });
+      codeCallClaims = inCode.calls.length;
+      wildcardImport = inCode.wildcard;
+      for (const { name, line, family } of inCode.calls) {
+        // a snippet may leave a standard-library import out: that is not an invention
+        if (!known(name) && !(family === 'py' ? PY_NAMES : NODE_NAMES).has(name)) pending.push({ name, line, inCode: true });
       }
       const confirmed = pending.length && confirmSource ? confirmSource([...new Set(pending.map((p) => p.name))]) : null;
-      for (const { name, line } of pending) {
+      for (const { name, line, inCode: fromCode } of pending) {
         if (confirmed && confirmed.has(name)) { sourceConfirmed.add(name); continue; }
         // Similarity floor (#777): the default 0.5 ratio let `low`-confidence
         // matches through, so `debounce()` was answered with `drone()` — a
@@ -42544,13 +43089,19 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
         // high/medium band (`buildEvidencPack` → `buildEvidencePack`, `scanx` →
         // `scan`) and drops the rest, since no suggestion beats a wrong one.
         const match = closestMatch(name, symbolCandidates, { minLen: 4, maxRatio: 0.34 });
+        const suggestion = match ? formatSuggestion(match, true) : null;
+        if (fromCode) {
+          // a name already reported from prose is not listed a second time
+          if (!dedupe.has(`fake-symbol::${name}`)) callsNotFound.push({ name, line, suggestion });
+          continue;
+        }
         add({
           type: 'fake-symbol',
           value: name,
           line,
           message: `Symbol not found in repo index: ${name}()`,
           confidence: 'medium',
-          suggestion: match ? formatSuggestion(match, true) : null,
+          suggestion,
         });
       }
     }
@@ -42621,7 +43172,19 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
       librariesIndexed: libraries.length,
       libraries: libraries.map((l) => ({ name: l.name, version: l.version, symbols: l.symbols, typed: l.typed, ...(l.partial ? { partial: true } : {}) })),
       // Claims each class decided (#989): the number a clean verdict is a verdict ON.
-      claims: { ...claims, total: claims.files + claims.imports + claims.symbols + claims.scripts },
+      claims: {
+        ...claims,
+        ...(libraryNameClaims ? { libraryNames: libraryNameClaims } : {}),
+        ...(codeCallClaims ? { codeCalls: codeCallClaims } : {}),
+        total: claims.files + claims.imports + claims.symbols + claims.scripts + libraryNameClaims + codeCallClaims,
+      },
+      ...(wildcardImport ? { wildcardImport: true } : {}),
+      // Calls in code found nowhere (#989): listed, never part of `total` or `clean`.
+      ...(callsNotFound.length ? { callsNotFound: callsNotFound.sort((a, b) => a.line - b.line) } : {}),
+      ...(importedLibraries.size ? { importedLibraries: [...importedLibraries].sort() } : {}),
+      ...(uncheckedImports.size ? { uncheckedImports: [...uncheckedImports].sort() } : {}),
+      // Bare file names the search of the checkout could not decide: neither found nor reported.
+      ...(undecidedFiles.size ? { uncheckedFiles: [...undecidedFiles].sort() } : {}),
       // Which claim classes actually ran (J1, #640): lets callers distinguish
       // "checked and clean" from "check skipped" — a symbol NOT flagged means
       // nothing when no symbol index exists.
@@ -42639,7 +43202,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
     return { issues, summary };
   }
 
-  module.exports = { verify, buildSymbolSet, loadDeps, loadScripts, isTestPath };
+  module.exports = { verify, buildSymbolSet, loadDeps, loadScripts, isTestPath, treeFileNames };
   
 };
 
@@ -43068,38 +43631,123 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
   const DEP_KEYS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
   const VENV_DIRS = ['.venv', 'venv', 'env', '.env'];
 
-  /**
-   * Extract exported symbol names from a `.d.ts` declaration file. Deterministic,
-   * regex-based (declaration files are already normalized, so this is robust
-   * without a full TS parser and stays zero-dependency).
-   * @param {string} src
-   * @returns {string[]} sorted unique exported names
-   */
-  function extractDtsExports(src) {
-    const names = new Set();
-    if (!src) return [];
+  // An identifier as TypeScript allows it: any letter, not only ASCII.
+  const ID = '[\\p{ID_Start}$_][\\p{ID_Continue}$\\u200c\\u200d]*';
+  const IS_ID_RE = new RegExp(`^${ID}$`, 'u');
+  const KINDS = '(?:const\\s+enum|function|const|let|var|class|interface|type|enum|namespace|module|import(?:\\s+type)?)';
+  const EXPORTED_DECL_RE = new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:default\\s+)?(?:abstract\\s+)?(?:async\\s+)?${KINDS}\\s+(${ID})`, 'gu');
+  const ANY_DECL_RE = new RegExp(`\\b${KINDS}\\s+(${ID})`, 'gu');
+  const NEXT_DECLARATOR_RE = new RegExp(`^\\s*(${ID})`, 'u');
+  // The `export` forms read below. Any other one means the file holds names this reader may miss.
+  const KNOWN_EXPORT_RE = /^export\s*(?:[={*]|type\s*[{*]|as\s+namespace\b|default\b|(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(?:const\s+enum|function|const|let|var|class|interface|type|enum|namespace|module|global|import)\b)/;
 
-    // export [declare] [default] function|const|let|var|class|interface|type|enum|namespace Name
-    const declRe = /\bexport\s+(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(?:function|const|let|var|class|interface|type|enum|namespace|module)\s+([A-Za-z_$][\w$]*)/g;
+  // Declarations hold no expressions, so no regular-expression literals: one pattern finds
+  // every comment and string, several times faster than a tokenizer over megabytes of types.
+  // (A file that is not a declaration file is marked partial in `readDtsClosure`.)
+  const COMMENT_OR_STRING_RE = /(\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*)|("(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)/g;
+  const blankOut = (text) => text.replace(/[^\n]/g, ' ');
+
+  /** `code` has comments blanked; `masked` has comments and strings blanked. */
+  function splitDts(src) {
+    return {
+      code: src.replace(COMMENT_OR_STRING_RE, (all, comment) => (comment ? blankOut(all) : all)),
+      masked: src.replace(COMMENT_OR_STRING_RE, blankOut),
+    };
+  }
+
+  /** `declare const a: A, b: B` — the names after the first, found at bracket depth 0. */
+  function addLaterDeclarators(masked, declared) {
+    const starts = /\b(?:const|let|var)\s+(?!enum\b)/g;
     let m;
-    while ((m = declRe.exec(src)) !== null) names.add(m[1]);
+    while ((m = starts.exec(masked)) !== null) {
+      let depth = 0;
+      for (let i = m.index + m[0].length; i < masked.length; i++) {
+        const c = masked[i];
+        if (c === '=' && masked[i + 1] === '>') { i++; continue; }
+        if (c === '(' || c === '[' || c === '{' || c === '<') depth++;
+        else if (c === ')' || c === ']' || c === '}' || c === '>') { if (--depth < 0) break; }
+        else if (depth === 0 && c === ';') break;
+        else if (depth === 0 && c === '\n' && /^\s*(?:export|declare|import)\b/.test(masked.slice(i + 1, i + 200))) break;
+        else if (depth === 0 && c === ',') {
+          const next = NEXT_DECLARATOR_RE.exec(masked.slice(i + 1, i + 200));
+          if (next) declared.add(next[1]);
+        }
+      }
+    }
+  }
 
-    // export { a, b as c, default as d }
-    const listRe = /\bexport\s*(?:type\s*)?\{([^}]*)\}/g;
-    while ((m = listRe.exec(src)) !== null) {
+  /**
+   * Read one declaration file. Deterministic and regex-based (declaration files are
+   * already normalized, so this works without a TypeScript parser and stays
+   * zero-dependency).
+   *
+   * Two name sets come back. `names` is what the file exports, and is what gets
+   * counted. `declared` is every name it declares anywhere, exported or not: a
+   * superset, so that a name is only ever called absent when it is in neither.
+   * `gaps` counts the constructs that leave both sets possibly short.
+   *
+   * @param {string} src
+   * @returns {{ names: Set<string>, declared: Set<string>, gaps: number, code: string }}
+   */
+  function analyzeDts(src) {
+    const names = new Set();
+    const declared = new Set();
+    let gaps = 0;
+    const { code, masked } = splitDts(src);
+    let m;
+
+    // export [declare] [default] function|const|let|var|class|interface|type|enum|namespace|import Name
+    EXPORTED_DECL_RE.lastIndex = 0;
+    while ((m = EXPORTED_DECL_RE.exec(code)) !== null) names.add(m[1]);
+
+    // `export declare const { a, b }: T` and `export let [a, b]: U` bind names this reader does not
+    // enumerate: the library's list is then a floor, not the whole, so a name it lacks proves nothing.
+    const bindingRe = /\bexport\s+(?:declare\s+)?(?:const|let|var)\s*[{[]/g;
+    while (bindingRe.exec(masked) !== null) gaps++;
+
+    // export { a, b as c, type d, default as e }
+    const listRe = /\bexport\s*(?:type\s*)?\{([^{}]*)\}/g;
+    while ((m = listRe.exec(code)) !== null) {
       for (const part of m[1].split(',')) {
-        const name = part.trim().split(/\s+as\s+/).pop().trim();
-        if (/^[A-Za-z_$][\w$]*$/.test(name) && name !== 'default') names.add(name);
+        const spec = part.trim().replace(/^type\s+(?!as\s)/, '');
+        if (!spec) continue;
+        const name = spec.split(/\s+as\s+/).pop().trim();
+        if (IS_ID_RE.test(name)) { if (name !== 'default') names.add(name); }
+        else if (!/^['"]/.test(name)) gaps++;
       }
     }
 
     // export as namespace Name  /  export = Name
     const nsRe = /\bexport\s+as\s+namespace\s+([A-Za-z_$][\w$]*)/g;
-    while ((m = nsRe.exec(src)) !== null) names.add(m[1]);
+    while ((m = nsRe.exec(code)) !== null) names.add(m[1]);
     const assignRe = /\bexport\s*=\s*([A-Za-z_$][\w$]*)/g;
-    while ((m = assignRe.exec(src)) !== null) names.add(m[1]);
+    while ((m = assignRe.exec(code)) !== null) {
+      names.add(m[1]);
+      // `export = X` makes X's members the module's names, and X is a namespace or interface
+      // whose members this reader does not enumerate: the list is a floor, not the whole.
+      gaps++;
+    }
 
-    return [...names].sort();
+    ANY_DECL_RE.lastIndex = 0;
+    while ((m = ANY_DECL_RE.exec(code)) !== null) declared.add(m[1]);
+    addLaterDeclarators(masked, declared);
+
+    const exportWord = /\bexport\b/g;
+    while ((m = exportWord.exec(masked)) !== null) {
+      const rest = masked.slice(m.index, m.index + 80);
+      if (/^export\s*[:?(,;.)\]}|&<]/.test(rest)) continue; // a property or method called `export`
+      if (!KNOWN_EXPORT_RE.test(rest)) gaps++;
+    }
+    return { names, declared, gaps, code };
+  }
+
+  /**
+   * The exported symbol names of a `.d.ts` declaration file.
+   * @param {string} src
+   * @returns {string[]} sorted unique exported names
+   */
+  function extractDtsExports(src) {
+    return src ? [...analyzeDts(src).names].sort() : [];
   }
 
   /** Read direct dependency names declared in the project's package.json. */
@@ -43172,6 +43820,8 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
     return [rel];
   }
 
+  const EXPORT_CONDITIONS = new Set(['import', 'require', 'node', 'default']);
+
   /** The declaration (or, failing that, JS) paths a package.json `exports` map names for `subpath` ('.' is the root). */
   function exportsEntries(pkg, subpath = '.') {
     const ex = pkg && pkg.exports;
@@ -43185,6 +43835,9 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
       if ('types' in node) visit(node.types, depth + 1); // the `types` condition leads
       for (const k of Object.keys(node)) {
         if (k === 'types' || (k.startsWith('.') && k !== '.')) continue; // a subpath, not the root
+        // only conditions a resolver matches by default: a custom one (stripe's `extensibility`,
+        // `browser`, `worker`) names a different entry that the answer's import does not get
+        if (k !== '.' && !EXPORT_CONDITIONS.has(k)) continue;
         visit(node[k], depth + 1);
       }
     };
@@ -43298,21 +43951,27 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
     return null;
   }
 
-  const EXPORT_STAR_RE = /\bexport\s*\*\s*(?:as\s+([A-Za-z_$][\w$]*)\s*)?from\s*(['"])([^'"\r\n]+)\2/g;
+  const EXPORT_STAR_RE = /\bexport\s*(?:type\s+)?\*\s*(?:as\s+([A-Za-z_$][\w$]*)\s*)?from\s*(['"])([^'"\r\n]+)\2/g;
+  // `/// <reference path="./aggregate.d.ts" />`: how some libraries (mongoose) pull their declarations in.
+  const REFERENCE_PATH_RE = /^\/\/\/\s*<reference\s+path\s*=\s*(['"])([^'"\r\n]+)\1/gm;
 
   /**
    * Every exported name of a library: its entry declaration file and the relative
    * `export * from` files behind it. A barrel (`export * from './external'`) holds no
    * names of its own, which is how zod and rxjs read as empty before (#990).
    *
-   * `unread` counts what could not be enumerated — a re-export whose file is not there,
-   * the read caps, and an `export =` whose members are not listed — so a caller can say
-   * the list is partial instead of treating it as the whole.
+   * `unread` counts what could not be enumerated — a re-export or reference whose file is
+   * not there, the read caps, an `export =` whose members are not listed, an `export` form
+   * this reader does not know, a TypeScript source standing in for declarations — so a
+   * caller can say the list is partial instead of treating it as the whole.
    *
-   * @returns {{ names: string[], parts: Array<[string, number]>, unread: number }}
+   * `declared` holds names declared in those files but not read as exports (see `analyzeDts`).
+   *
+   * @returns {{ names: string[], declared: string[], parts: Array<[string, number]>, unread: number }}
    */
   function readDtsClosure(entryPath, root) {
     const names = new Set();
+    const declared = new Set();
     const parts = [];
     const seen = new Set();
     const queue = [{ file: entryPath, root }];
@@ -43333,15 +43992,21 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
       } catch (_) { unread++; continue; }
       bytes += src.length;
       parts.push([file, mtime]);
-      for (const n of extractDtsExports(src)) names.add(n);
-      // `export = X` makes X's members the module's names, and X is a namespace or interface
-      // whose members this extractor does not enumerate: the list is a floor, not the whole.
-      if (/\bexport\s*=\s*[A-Za-z_$]/.test(src)) unread++;
+      const read = analyzeDts(src);
+      for (const n of read.names) names.add(n);
+      for (const n of read.declared) declared.add(n);
+      unread += read.gaps;
+      // a package shipping TypeScript source can declare names in ways a declaration cannot
+      if (!/\.d(?:\.[\w-]+)?\.[cm]?ts$/.test(file)) unread++;
       let m;
+      REFERENCE_PATH_RE.lastIndex = 0;
+      while ((m = REFERENCE_PATH_RE.exec(src)) !== null) {
+        const target = path.resolve(path.dirname(file), m[2]);
+        if (target.startsWith(pkgRoot + path.sep) && isFile(target)) queue.push({ file: target, root: pkgRoot }); else unread++;
+      }
       EXPORT_STAR_RE.lastIndex = 0;
-      while ((m = EXPORT_STAR_RE.exec(src)) !== null) {
-        if (m[1]) names.add(m[1]); // export * as ns from '…'
-        if (m[1]) continue; // its members are reached as ns.x, which is not a named import
+      while ((m = EXPORT_STAR_RE.exec(read.code)) !== null) {
+        if (m[1]) { names.add(m[1]); continue; } // export * as ns: its members are reached as ns.x
         const spec = m[3];
         if (spec.startsWith('.')) {
           const target = resolveReexport(file, spec, pkgRoot);
@@ -43352,7 +44017,7 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
         }
       }
     }
-    return { names: [...names].sort(), parts, unread };
+    return { names: [...names].sort(), declared: [...declared].filter((n) => !names.has(n)).sort(), parts, unread };
   }
 
   // ── Python ──────────────────────────────────────────────────────────────────
@@ -43486,8 +44151,10 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
    * @param {object} [opts]
    * @param {string} [opts.version='0']  sigmap version, for cache busting
    * @param {boolean} [opts.cache=true]  use the on-disk sig-cache
-   * @returns {{ symbols: Set<string>, libraries: Array<{name,version,symbols,typed,partial}>, count: number }}
-   *   `partial` is present (true) only when a re-export behind the entry could not be read, so `symbols` is a floor
+   * @returns {{ symbols: Set<string>, libraries: Array<{name,version,symbols,typed,partial}>, count: number,
+   *             known: Map<string, { exported: string[], declared: Set<string> }> }}
+   *   `partial` is present (true) only when a re-export behind the entry could not be read, so `symbols` is a floor.
+   *   `known` holds, for each JS library read in full, every name it could export: a name outside it is not there.
    */
   function buildLibraryIndex(cwd, opts = {}) {
     const version = opts.version || '0';
@@ -43514,29 +44181,34 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
     const mtimeOf = (p) => { try { return fs.statSync(p).mtimeMs; } catch (_) { return null; } };
     // A declaration entry is valid while every file it was read from is unchanged: a
     // barrel's names live in its children, so the entry file's own mtime says nothing (#990).
-    const partsCurrent = (c, p) => !!c && Array.isArray(c.parts) && c.mtime === mtimeOf(p)
+    // An entry written without `declared` came from an earlier reader and is read again.
+    const partsCurrent = (c, p) => !!c && Array.isArray(c.parts) && Array.isArray(c.declared) && c.mtime === mtimeOf(p)
       && c.parts.every(([f, m]) => mtimeOf(f) === m);
 
     const symbols = new Set();
     const libraries = [];
+    const known = new Map();
     const fresh = [];
 
     let dirty = false;
     for (const e of entries) {
       let names;
       let unread = 0;
+      let declared = [];
       if (!e.sourcePath) {
         names = [];
       } else if (e.kind === 'dts') {
         const hit = cache.get(e.sourcePath);
         if (useCache && partsCurrent(hit, e.sourcePath)) {
           names = hit.sigs || [];
+          declared = hit.declared;
           unread = hit.unread || 0;
         } else {
           const closure = readDtsClosure(e.sourcePath, e.pkgDir);
           names = closure.names;
+          declared = closure.declared;
           unread = closure.unread;
-          cache.set(e.sourcePath, { mtime: mtimeOf(e.sourcePath), sigs: names, parts: closure.parts, unread });
+          cache.set(e.sourcePath, { mtime: mtimeOf(e.sourcePath), sigs: names, declared, parts: closure.parts, unread });
           dirty = true;
         }
       } else if (unchangedSet.has(e.sourcePath) && cache.get(e.sourcePath)) {
@@ -43551,6 +44223,9 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
       }
       for (const n of names) symbols.add(n);
       libraries.push({ name: e.name, version: e.version, symbols: names.length, typed: !!e.sourcePath, ...(unread > 0 ? { partial: true } : {}) });
+      if (e.kind === 'dts' && e.sourcePath && unread === 0 && names.length) {
+        known.set(e.name, { exported: names, declared: new Set([...names, ...declared]) });
+      }
     }
 
     if (useCache && (fresh.length || dirty)) {
@@ -43559,7 +44234,7 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
     }
 
     libraries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    return { symbols, libraries, count: symbols.size };
+    return { symbols, libraries, count: symbols.size, known };
   }
 
   /** D8: render `name@version` pins for the typed/installed libraries. */
@@ -43997,6 +44672,7 @@ __factories["./src/verify/parsers"] = function(module, exports) {
   }
 
   module.exports = {
+    fenceLanguages,
     extractCodeBlocks,
     extractFilePaths,
     extractImports,
@@ -44227,6 +44903,292 @@ __factories["./src/verify/source-confirm"] = function(module, exports) {
   }
 
   module.exports = { confirmSymbols, symbolForms, listSourceFiles, excludedNames, MAX_FILE_BYTES, MAX_SCAN_BYTES, MAX_SCAN_FILES };
+  
+};
+
+// ── ./src/verify/stdlib-names ──
+__factories["./src/verify/stdlib-names"] = function(module, exports) {
+  
+  /**
+   * Standard-library names a snippet may call without showing the import (#989).
+   *
+   * A bare call in an answer's code that is not in the repo or an installed library is
+   * reported, but `b64encode(` or `readFileSync(` without their import line are not
+   * inventions. These are the public functions and classes of the common standard-library
+   * modules, listed by the runtime itself (Node 25, CPython 3.9 plus later additions),
+   * kept as static data so a verdict does not depend on what is installed here.
+   *
+   * One name is left out: child_process's synchronous shell call, whose name alone reads
+   * as shell access to package scanners. A snippet that calls it without its require is
+   * listed, which is not counted.
+   *
+   * Used for calls in code only. Zero dependencies.
+   */
+
+  const words = (text) => new Set(text.split(/\s+/).filter(Boolean));
+
+  const NODE_NAMES = words(
+    'Agent Assert AssertionError Blob BlockList BroadcastChannel BrotliCompress BrotliDecompress Buffer Certificate '
+    +   'ChildProcess Cipheriv ClientRequest CloseEvent Decipheriv DefaultDeserializer DefaultSerializer Deflate '
+    +   'DeflateRaw Deserializer DiffieHellman DiffieHellmanGroup Dir Dirent Duplex ECDH EventEmitter '
+    +   'EventEmitterAsyncResource File FileReadStream FileWriteStream GCProfiler Gunzip Gzip Hash Hmac '
+    +   'Http2ServerRequest Http2ServerResponse IncomingMessage Inflate InflateRaw Interface KeyObject MIMEParams '
+    +   'MIMEType MessageChannel MessageEvent MessagePort Module OutgoingMessage PassThrough Performance '
+    +   'PerformanceEntry PerformanceMark PerformanceMeasure PerformanceObserver PerformanceObserverEntryList '
+    +   'PerformanceResourceTiming ReadStream Readable Resolver Script SecureContext Serializer Server ServerResponse '
+    +   'Sign Socket SocketAddress SourceMap Stats Stream StringDecoder TLSSocket TextDecoder TextEncoder Transform URL '
+    +   'URLPattern URLSearchParams Unzip Url Utf8Stream Verify WebSocket Worker Writable WriteStream X509Certificate '
+    +   'ZstdCompress ZstdDecompress aborted access accessSync addAbortListener addAbortSignal appendFile '
+    +   'appendFileSync arch argon2 argon2Sync atob availableParallelism basename brotliCompress brotliCompressSync '
+    +   'brotliDecompress brotliDecompressSync btoa cachedDataVersionTag callbackify checkPrime checkPrimeSync '
+    +   'checkServerIdentity chmod chmodSync chown chownSync clearLine clearScreenDown close closeSync compileFunction '
+    +   'compose connect convertALPNProtocols convertProcessSignalToExitCode copyFile copyFileSync cpSync cpus crc32 '
+    +   'createBrotliCompress createBrotliDecompress createCipheriv createConnection createContext createDecipheriv '
+    +   'createDeflate createDeflateRaw createDiffieHellman createDiffieHellmanGroup createECDH createGunzip createGzip '
+    +   'createHash createHistogram createHmac createInflate createInflateRaw createInterface createPrivateKey '
+    +   'createPublicKey createReadStream createRequire createScript createSecretKey createSecureContext '
+    +   'createSecureServer createServer createSign createUnzip createVerify createWriteStream createZstdCompress '
+    +   'createZstdDecompress cursorTo debug debuglog decapsulate decode deepEqual deepStrictEqual deflate deflateRaw '
+    +   'deflateRawSync deflateSync deprecate deserialize destroy diff diffieHellman dirname doesNotMatch doesNotReject '
+    +   'doesNotThrow domainToASCII domainToUnicode duplexPair emitKeypressEvents enableCompileCache encapsulate encode '
+    +   'endianness equal escape eventLoopUtilization exec execFile execFileSync exists existsSync extname '
+    +   'fail fchmod fchmodSync fchown fchownSync fdatasync fdatasyncSync fileURLToPath fileURLToPathBuffer '
+    +   'findPackageJSON findSourceMap finished flushCompileCache fork format formatWithOptions freemem fstat fstatSync '
+    +   'fsync fsyncSync ftruncate ftruncateSync futimes futimesSync generateKey generateKeyPair generateKeyPairSync '
+    +   'generateKeySync generatePrime generatePrimeSync get getCACertificates getCallSites getCipherInfo getCiphers '
+    +   'getCompileCacheDir getCppHeapStatistics getCurves getDefaultAutoSelectFamily '
+    +   'getDefaultAutoSelectFamilyAttemptTimeout getDefaultHighWaterMark getDefaultResultOrder getDefaultSettings '
+    +   'getDiffieHellman getEnvironmentData getEventListeners getFips getHashes getHeapCodeStatistics getHeapSnapshot '
+    +   'getHeapSpaceStatistics getHeapStatistics getMaxListeners getPackedSettings getPriority getRandomValues '
+    +   'getServers getSourceMapsSupport getSystemErrorMap getSystemErrorMessage getSystemErrorName getUnpackedSettings '
+    +   'glob globSync gunzip gunzipSync gzip gzipSync hash hkdf hkdfSync homedir hostname ifError inflate inflateRaw '
+    +   'inflateRawSync inflateSync inherits init inspect isAbsolute isArray isAscii isBuiltin isContext '
+    +   'isDeepStrictEqual isDestroyed isDisturbed isErrored isIP isIPv4 isIPv6 isMarkedAsUntransferable isReadable '
+    +   'isStringOneByteRepresentation isUtf8 isWritable isatty join lchmod lchmodSync lchown lchownSync link linkSync '
+    +   'listenerCount loadavg lookup lookupService lstat lstatSync lutimes lutimesSync machine markAsUncloneable '
+    +   'markAsUntransferable match matchesGlob measureMemory mkdir mkdirSync mkdtemp mkdtempDisposable '
+    +   'mkdtempDisposableSync mkdtempSync monitorEventLoopDelay moveCursor moveMessagePortToContext networkInterfaces '
+    +   'normalize notDeepEqual notDeepStrictEqual notEqual notStrictEqual once open openAsBlob openSync opendir '
+    +   'opendirSync parse parseArgs parseEnv partialDeepStrictEqual pathToFileURL pbkdf2 pbkdf2Sync '
+    +   'performServerHandshake pipeline platform postMessageToThread privateDecrypt privateEncrypt promisify '
+    +   'publicDecrypt publicEncrypt queryObjects randomBytes randomFill randomFillSync randomInt randomUUID read '
+    +   'readFile readFileSync readSync readdir readdirSync readlink readlinkSync readv readvSync realpath realpathSync '
+    +   'receiveMessageOnPort register registerHooks rejects relative release rename renameSync request resolve '
+    +   'resolve4 resolve6 resolveAny resolveCaa resolveCname resolveMx resolveNaptr resolveNs resolveObject '
+    +   'resolveObjectURL resolvePtr resolveSoa resolveSrv resolveTlsa resolveTxt reverse rmSync rmdir rmdirSync '
+    +   'runInContext runInNewContext runInThisContext runMain scrypt scryptSync secureHeapUsed serialize '
+    +   'setDefaultAutoSelectFamily setDefaultAutoSelectFamilyAttemptTimeout setDefaultCACertificates '
+    +   'setDefaultHighWaterMark setDefaultResultOrder setEngine setEnvironmentData setFips setFlagsFromString '
+    +   'setGlobalProxyFromEnv setHeapSnapshotNearHeapLimit setImmediate setInterval setMaxIdleHTTPParsers '
+    +   'setMaxListeners setPriority setServers setSourceMapsSupport setTimeout setTraceSigInt sign spawn spawnSync '
+    +   'startCpuProfile stat statSync statfs statfsSync stopCoverage strict strictEqual stringify stripTypeScriptTypes '
+    +   'stripVTControlCharacters styleText symlink symlinkSync syncBuiltinESMExports takeCoverage throws timerify '
+    +   'timingSafeEqual tmpdir toNamespacedPath toUSVString totalmem transcode transferableAbortController '
+    +   'transferableAbortSignal truncate truncateSync type unescape unescapeBuffer unlink unlinkSync unwatchFile unzip '
+    +   'unzipSync uptime urlToHttpOptions userInfo utimes utimesSync validateHeaderName validateHeaderValue verify '
+    +   'version watch watchFile write writeFile writeFileSync writeHeapSnapshot writeSync writev writevSync '
+    +   'zstdCompress zstdCompressSync zstdDecompress zstdDecompressSync '
+  );
+
+  const PY_NAMES = words(
+    'ABC ABCMeta ARRAY AST ATOM AbstractAsyncContextManager AbstractBasicAuthHandler AbstractChildWatcher '
+    +   'AbstractContextManager AbstractDigestAuthHandler AbstractEventLoop AbstractEventLoopPolicy AbstractServer '
+    +   'AbstractSet Action Add AddressFamily AlertDescription And AnnAssign Annotated Any ArgInfo ArgSpec '
+    +   'ArgumentDefaultsHelpFormatter ArgumentError ArgumentParser ArgumentTypeError Arguments Array ArrayType Assert '
+    +   'Assign AsyncContextManager AsyncExitStack AsyncFor AsyncFunctionDef AsyncGenerator AsyncGeneratorType '
+    +   'AsyncIterable AsyncIterator AsyncMock AsyncWith Attribute AugAssign AugLoad AugStore AuthenticationError Await '
+    +   'Awaitable BOOL BOOLEAN BYTE BadGzipFile BadStatusLine BadZipFile BadZipfile Barrier BaseEventLoop BaseHandler '
+    +   'BaseProtocol BaseSelector BaseTransport BasicInterpolation BigEndianStructure BinOp Binary BinaryIO BitAnd '
+    +   'BitOr BitXor BlockFinder BlockingIOError BoolOp BooleanOptionalAction BoundArguments BoundedSemaphore Break '
+    +   'BrokenBarrierError BrokenExecutor BufferTooShort BufferedIOBase BufferedProtocol BufferedRWPair BufferedRandom '
+    +   'BufferedReader BufferedWriter BufferingFormatter BuiltinFunctionType BuiltinMethodType ByteString Bytes '
+    +   'BytesIO C14NWriterTarget CDLL CFUNCTYPE CHAR CMSG_LEN CMSG_SPACE COLORREF CacheFTPHandler Calendar Call '
+    +   'Callable CallableProxyType CalledProcessError CancelledError CannotSendHeader CannotSendRequest CellType '
+    +   'CertificateError ChainMap Clamped ClassDef ClassFoundException ClassMethodDescriptorType ClassVar ClosureVars '
+    +   'CodeType Codec CodecInfo Collection Comment Compare CompletedProcess CompressionError Condition ConfigParser '
+    +   'Connection Constant Container Context ContextDecorator ContextManager Continue ConversionSyntax '
+    +   'ConverterMapping Coroutine CoroutineType Counter Cursor DER_cert_to_PEM_cert DOUBLE DWORD DataError '
+    +   'DataHandler DatabaseError DatagramProtocol DatagramTransport Date DateFromTicks Decimal DecimalException '
+    +   'DecimalTuple DefaultDict DefaultEventLoopPolicy DefaultSelector DefaultVerifyPaths DefragResult '
+    +   'DefragResultBytes Del Delete Deque Dialect Dict DictComp DictReader DictWriter Differ DirEntry Div '
+    +   'DivisionByZero DivisionImpossible DivisionUndefined DuplicateOptionError DuplicateSectionError '
+    +   'DynamicClassAttribute Element ElementTree Ellipsis Empty EncodedFile EndOfBlock Enum EnumMeta Error Event '
+    +   'ExceptHandler ExceptHookArgs ExecError Executor ExitStack Expr Expression ExtSlice ExtendedInterpolation '
+    +   'ExtractError FILETIME FLOAT FTPHandler FancyURLopener FastChildWatcher Field FileHandler FileIO FileType '
+    +   'Filter Final Flag FloatOperation FloorDiv For FormattedValue Formatter ForwardRef Fraction FrameInfo '
+    +   'FrameSummary FrameType FrozenInstanceError FrozenSet Full FullArgSpec FunctionDef FunctionTestCase '
+    +   'FunctionType Future Generator GeneratorExp GeneratorType Generic GenericAlias GetPassWarning '
+    +   'GetSetDescriptorType Global GtE GzipFile HACCEL HANDLE HBITMAP HBRUSH HCOLORSPACE HDC HDESK HDWP HENHMETAFILE '
+    +   'HFONT HGDIOBJ HGLOBAL HHOOK HICON HINSTANCE HKEY HKL HLOCAL HMAC HMENU HMETAFILE HMODULE HMONITOR HPALETTE '
+    +   'HPEN HRGN HRSRC HSTR HTASK HTMLCalendar HTTPBasicAuthHandler HTTPConnection HTTPCookieProcessor '
+    +   'HTTPDefaultErrorHandler HTTPDigestAuthHandler HTTPErrorProcessor HTTPException HTTPHandler HTTPPasswordMgr '
+    +   'HTTPPasswordMgrWithDefaultRealm HTTPPasswordMgrWithPriorAuth HTTPRedirectHandler HTTPResponse HTTPSConnection '
+    +   'HTTPSHandler HWINSTA HWND Handle Handler Handlers Hashable HeaderError HelpFormatter HtmlDiff INT IOBase '
+    +   'IS_CHARACTER_JUNK IS_LINE_JUNK IfExp IllegalMonthError IllegalWeekdayError Import ImportFrom '
+    +   'ImproperConnectionState Incomplete IncompleteRead IncompleteReadError IncrementalDecoder IncrementalEncoder '
+    +   'Index Inexact InitVar IntEnum IntFlag IntegrityError Interactive InterfaceError InternalError Interpolation '
+    +   'InterpolationDepthError InterpolationError InterpolationMissingOptionError InterpolationSyntaxError '
+    +   'InvalidContext InvalidOperation InvalidStateError InvalidURL Invert IsNot IsolatedAsyncioTestCase ItemsView '
+    +   'Iterable Iterator ItimerError JSONDecodeError JSONDecoder JSONEncoder JoinableQueue JoinedStr KeysView '
+    +   'KqueueSelector LANGID LARGE_INTEGER LCID LCTYPE LGRPID LONG LPARAM LPBOOL LPBYTE LPCOLESTR LPCOLORREF LPCSTR '
+    +   'LPCVOID LPCWSTR LPDWORD LPFILETIME LPHANDLE LPHKL LPINT LPLONG LPMSG LPOLESTR LPPOINT LPRECT LPRECTL '
+    +   'LPSC_HANDLE LPSIZE LPSIZEL LPSTR LPUINT LPVOID LPWIN32_FIND_DATAA LPWIN32_FIND_DATAW LPWORD LPWSTR LShift '
+    +   'Lambda LambdaType LargeZipFile LegacyInterpolation LibraryLoader LifoQueue LimitOverrunError LineTooLong List '
+    +   'ListComp Literal LittleEndianStructure Load LocaleHTMLCalendar LocaleTextCalendar Lock LogRecord Logger '
+    +   'LoggerAdapter LtE MSG MagicMock Manager Mapping MappingProxyType MappingView MatMult Match '
+    +   'MemberDescriptorType MemoryBIO MetavarTypeHelpFormatter MethodDescriptorType MethodType MethodWrapperType '
+    +   'MimeTypes MissingSectionHeaderError Mock Mod Module ModuleType Mult MultiLoopChildWatcher MutableMapping '
+    +   'MutableSequence MutableSet Name NameConstant NamedExpr NamedTemporaryFile NamedTuple Namespace NewType '
+    +   'NoOptionError NoReturn NoSectionError NodeTransformer NodeVisitor NonCallableMagicMock NonCallableMock '
+    +   'Nonlocal NormalDist Not NotConnected NotEq NotIn NotSupportedError NullHandler Num OLESTR OpenerDirector '
+    +   'OperationalError OptimizedUnicode Optional Options OrderedDict Overflow PBOOL PBOOLEAN PBYTE PCHAR PDWORD '
+    +   'PEM_cert_to_DER_cert PFILETIME PFLOAT PHANDLE PHKEY PINT PLARGE_INTEGER PLCID PLONG PMSG POINT POINTER POINTL '
+    +   'PPOINT PPOINTL PRECT PRECTL PSHORT PSIZE PSIZEL PSMALL_RECT PUINT PULARGE_INTEGER PULONG PUSHORT PWCHAR '
+    +   'PWIN32_FIND_DATAA PWIN32_FIND_DATAW PWORD PYFUNCTYPE Param Parameter ParseError ParseResult ParseResultBytes '
+    +   'ParsingError Pass Path Pattern PickleBuffer PickleError Pickler PicklingError PidfdChildWatcher Pipe '
+    +   'PollSelector Pool Popen PosixPath Pow PrepareProtocol PrettyPrinter PriorityQueue Process ProcessError '
+    +   'ProcessPoolExecutor ProcessingInstruction ProgrammingError PropertyMock Protocol ProxyBasicAuthHandler '
+    +   'ProxyDigestAuthHandler ProxyHandler ProxyType PurePath PurePosixPath PureWindowsPath Purpose PyDLL PyZipFile '
+    +   'QName Queue QueueEmpty QueueFull RAND_add RAND_bytes RAND_pseudo_bytes RAND_status RECT RECTL RGB RLock RShift '
+    +   'Raise Random RawArray RawConfigParser RawDescriptionHelpFormatter RawIOBase RawTextHelpFormatter RawValue '
+    +   'ReadError ReadTransport ReferenceType RemoteDisconnected Request ResponseNotReady Return Reversible Rounded '
+    +   'Row SC_HANDLE SERVICE_STATUS_HANDLE SHORT SIZE SIZEL SMALL_RECT SSLCertVerificationError SSLContext '
+    +   'SSLEOFError SSLError SSLErrorNumber SSLObject SSLSession SSLSocket SSLSyscallError SSLWantReadError '
+    +   'SSLWantWriteError SSLZeroReturnError S_IFMT S_IMODE S_ISBLK S_ISCHR S_ISDIR S_ISDOOR S_ISFIFO S_ISLNK S_ISPORT '
+    +   'S_ISREG S_ISSOCK S_ISWHT SafeChildWatcher SafeConfigParser SafeUUID SameFileError SectionProxy SelectSelector '
+    +   'SelectorEventLoop SelectorKey Semaphore SendfileNotAvailableError Sequence SequenceMatcher Set SetComp '
+    +   'SetPointerType Sigmasks Signals Signature SimpleNamespace SimpleQueue Sized SkipTest Slice Sniffer SocketKind '
+    +   'SocketType SpecialFileError SplitResult SplitResultBytes SpooledTemporaryFile StackSummary Starred '
+    +   'StatisticsError Store Str StreamError StreamHandler StreamReader StreamReaderProtocol StreamReaderWriter '
+    +   'StreamRecoder StreamWriter StringIO Struct Structure Sub SubElement Subnormal SubprocessError '
+    +   'SubprocessProtocol SubprocessTransport Subscript Suite SupportsAbs SupportsBytes SupportsComplex SupportsFloat '
+    +   'SupportsIndex SupportsInt SupportsRound SystemRandom TLSVersion TarError TarFile TarInfo Task Template '
+    +   'TemporaryDirectory TemporaryFile TestCase TestLoader TestResult TestSuite Text TextCalendar TextIO TextIOBase '
+    +   'TextIOWrapper TextTestResult TextTestRunner TextWrapper Thread ThreadError ThreadPoolExecutor '
+    +   'ThreadedChildWatcher Time TimeFromTicks TimeoutError TimeoutExpired Timer TimerHandle Timestamp '
+    +   'TimestampFromTicks Traceback TracebackException TracebackType Transport TreeBuilder Try Tuple Type TypeIgnore '
+    +   'TypeVar TypedDict UAdd UCD UINT ULARGE_INTEGER ULONG URLopener USHORT USub UUID UnaryOp Underflow '
+    +   'UnimplementedFileMode Union UnknownHandler UnknownProtocol UnknownTransferEncoding Unpickler UnpicklingError '
+    +   'UnsupportedOperation UserDict UserList UserString VARIANT_BOOL Value ValuesView VerifyFlags VerifyMode WCHAR '
+    +   'WCOREDUMP WEXITSTATUS WIFCONTINUED WIFEXITED WIFSIGNALED WIFSTOPPED WIN32_FIND_DATAA WIN32_FIND_DATAW WORD '
+    +   'WPARAM WSTOPSIG WTERMSIG Warning WeakKeyDictionary WeakMethod WeakSet WeakValueDictionary While WindowsPath '
+    +   'With WrapperDescriptorType WriteTransport XML XMLID XMLParser XMLPullParser Yield YieldFrom ZipFile ZipInfo '
+    +   'a2b_base64 a2b_hex a2b_hqx a2b_qp a2b_uu a85decode a85encode abort abs abspath abstractclassmethod '
+    +   'abstractmethod abstractproperty abstractstaticmethod access accumulate acos acosh active_children active_count '
+    +   'adapt add addLevelName addModuleCleanup add_type addaudithook addressof adler32 alarm alias alignment '
+    +   'all_tasks allow_connection_pickling and_ architecture arg arguments array as_completed asctime asdict asin '
+    +   'asinh astuple asynccontextmanager atan atan2 atanh atof atoi attrgetter audit auto b16decode b16encode '
+    +   'b2a_base64 b2a_hex b2a_hqx b2a_qp b2a_uu b32decode b32encode b64decode b64encode b85decode b85encode '
+    +   'backslashreplace_errors basename basicConfig betavariate bidirectional bisect bisect_left bisect_right blake2b '
+    +   'blake2s boolop breakpointhook build_opener byref bytes_ c_bool c_buffer c_byte c_char c_char_p c_double '
+    +   'c_float c_int c_int16 c_int32 c_int64 c_int8 c_long c_longdouble c_longlong c_short c_size_t c_ssize_t c_ubyte '
+    +   'c_uint c_uint16 c_uint32 c_uint64 c_uint8 c_ulong c_ulonglong c_ushort c_void_p c_voidp c_wchar c_wchar_p '
+    +   'cache cached_property calcsize calendar call call_tracing canonicalize captureWarnings capwords cast '
+    +   'catch_warnings category ceil cert_time_to_seconds chain chdir check_call check_output chflags chmod choice '
+    +   'choices chown chroot classify_class_attrs cleandoc clear_frames clock_getres clock_gettime clock_gettime_ns '
+    +   'clock_settime clock_settime_ns close closerange closing cmp_to_key cmpop collapse_rfc2231_value collect comb '
+    +   'combinations combinations_with_replacement combining commonpath commonprefix compare_digest compile '
+    +   'complete_statement comprehension compress compressobj concat confstr connect contains context_diff '
+    +   'contextmanager copy copy2 copy_location copyfile copyfileobj copymode copysign copystat copytree coroutine cos '
+    +   'cosh count countOf cpu_count crc32 crc_hqx create_autospec create_connection create_default_context '
+    +   'create_server create_string_buffer create_subprocess_exec create_subprocess_shell create_task '
+    +   'create_unicode_buffer critical ctermid ctime currency current_process current_task current_thread currentframe '
+    +   'cycle dataclass date datetime debug decimal decode decode_params decode_rfc2231 decodebytes decomposition '
+    +   'decompress decompressobj dedent deepcopy default_int_handler default_timer defaultdict degrees delitem deque '
+    +   'device_encoding diff_bytes digest digit dirname disable disk_usage displayhook dist dropwhile dump dumps dup '
+    +   'dup2 east_asian_width enable enable_callback_tracebacks enable_shared_cache encode encode_rfc2231 encodebytes '
+    +   'ensure_future enumerate erf erfc error escape exc_info excel excel_tab excepthandler excepthook exception '
+    +   'execl execle execlp execlpe execv execve execvp execvpe exists exit exp expanduser expandvars expectedFailure '
+    +   'expm1 expovariate expr expr_context extract_stack extract_tb fabs factorial fatal fchdir fchmod fchown fdopen '
+    +   'field field_size_limit fields filemode fill filter filterfalse filterwarnings final finalize findTestCases '
+    +   'findall finditer findsource firstweekday fix_missing_locations floor floordiv fmean fmod fnmatch fnmatchcase '
+    +   'fork forkpty format format_datetime format_exc format_exception format_exception_only format_list format_stack '
+    +   'format_string format_tb formataddr formatannotation formatannotationrelativeto formatargspec formatargvalues '
+    +   'formatdate formatwarning fpathconf freeze freeze_support frexp fromfd fromstring fromstringlist fsdecode '
+    +   'fsencode fspath fstat fstatvfs fsum fsync ftruncate fullmatch fwalk gaierror gamma gammavariate gather gauss '
+    +   'gcd geometric_mean get getLevelName getLogRecordFactory getLogger getLoggerClass getTestCaseNames '
+    +   'get_all_start_methods get_archive_formats get_args get_asyncgen_hooks get_blocking get_cache_token '
+    +   'get_child_watcher get_clock_info get_close_matches get_context get_coroutine_origin_tracking_depth get_count '
+    +   'get_debug get_default_verify_paths get_dialect get_docstring get_errno get_event_loop get_event_loop_policy '
+    +   'get_exec_path get_freeze_count get_ident get_inheritable get_logger get_native_id get_objects get_origin '
+    +   'get_protocol_name get_referents get_referrers get_running_loop get_server_certificate get_source_segment '
+    +   'get_start_method get_stats get_terminal_size get_threshold get_type_hints get_unpack_formats getabsfile '
+    +   'getaddresses getaddrinfo getallocatedblocks getargs getargspec getargvalues getatime getattr_static getblock '
+    +   'getcallargs getclasstree getclosurevars getcomments getcontext getcoroutinelocals getcoroutinestate getctime '
+    +   'getcwd getcwdb getdecoder getdefaultencoding getdefaultlocale getdefaulttimeout getdlopenflags getdoc getegid '
+    +   'getencoder getenv getenvb geteuid getfile getfilesystemencodeerrors getfilesystemencoding getfqdn getframeinfo '
+    +   'getfullargspec getgeneratorlocals getgeneratorstate getgid getgrouplist getgroups gethostbyaddr gethostbyname '
+    +   'gethostbyname_ex gethostname getincrementaldecoder getincrementalencoder getinnerframes getitem getitimer '
+    +   'getlineno getloadavg getlocale getlogin getmembers getmodule getmodulename getmro getmtime getnameinfo getnode '
+    +   'getouterframes getoutput getpass getpgid getpgrp getpid getppid getpreferredencoding getpriority getprofile '
+    +   'getprotobyname getproxies getrandbits getreader getrecursionlimit getrefcount getservbyname getservbyport '
+    +   'getsid getsignal getsize getsizeof getsource getsourcefile getsourcelines getstate getstatusoutput '
+    +   'getswitchinterval gettempdir gettempdirb gettempprefix gettempprefixb gettrace getuid getuser getweakrefcount '
+    +   'getweakrefs getwriter glob gmtime groupby guess_all_extensions guess_extension guess_type harmonic_mean '
+    +   'has_dualstack_ipv6 heapify heappop heappush heappushpop heapreplace herror hexlify hls_to_rgb hsv_to_rgb htonl '
+    +   'htons hypot iadd iand iconcat if_indextoname if_nameindex if_nametoindex ifloordiv iglob ignore_errors '
+    +   'ignore_patterns ilshift imatmul imod import_module imul increment_lineno indent indentsize index indexOf '
+    +   'inet_aton inet_ntoa inet_ntop inet_pton info init initgroups insort insort_left insort_right installHandler '
+    +   'install_opener int_ intern inv invalidate_caches invert ior ipow irshift is_ is_dataclass is_finalized '
+    +   'is_finalizing is_normalized is_not is_tarfile is_tracked is_zipfile isabs isabstract isasyncgen '
+    +   'isasyncgenfunction isatty isawaitable isbuiltin isclass isclose iscode iscoroutine iscoroutinefunction '
+    +   'isdatadescriptor isdir iselement isenabled isfile isfinite isframe isfunction isfuture isgenerator '
+    +   'isgeneratorfunction isgetsetdescriptor isinf isleap islice islink ismemberdescriptor ismethod '
+    +   'ismethoddescriptor ismodule ismount isnan isqrt isreadable isrecursive isroutine istraceback isub itemgetter '
+    +   'iter_child_nodes iter_fields iter_unpack iterdecode iterencode iterparse itruediv ixor java_ver join kevent '
+    +   'keyword kill killpg kqueue lchflags lchmod lchown lcm ldexp leapdays length_hint lexists lgamma libc_ver link '
+    +   'list_dialects listdir literal_eval load loads local localcontext localeconv localtime lockf log log10 log1p '
+    +   'log2 log_to_stderr lognormvariate lookup lookup_error lru_cache lseek lshift lstat mac_ver machine main '
+    +   'main_thread major makeLogRecord makeSuite make_archive make_dataclass make_msgid makedev makedirs match '
+    +   'match_hostname matmul md5 mean median median_grouped median_high median_low memmove memset merge methodcaller '
+    +   'minor mirrored mkdir mkdtemp mkfifo mknod mkstemp mktemp mktime mktime_tz mock_open mod mode modf monotonic '
+    +   'monotonic_ns month monthcalendar monthrange move mul multimode name namedtuple namereplace_errors ndiff neg '
+    +   'new new_class new_event_loop nextafter nice nlargest no_type_check no_type_check_decorator node normalize '
+    +   'normalvariate normcase normpath not_ nsmallest ntohl ntohs nullcontext numeric open open_code open_connection '
+    +   'open_new open_new_tab open_unix_connection openpty operator or_ overload pack pack_into parent_process '
+    +   'paretovariate parse parse_qs parse_qsl parseaddr parsedate parsedate_to_datetime parsedate_tz partial '
+    +   'partialmethod patch pathconf pathname2url pause pbkdf2_hmac perf_counter perf_counter_ns perm permutations '
+    +   'pformat pipe platform pointer poll popen pos posix_spawn posix_spawnp pow pprint prcal pread preadv '
+    +   'prepare_class print_exc print_exception print_last print_stack print_tb prmonth process_time process_time_ns '
+    +   'processor prod product proxy pstdev pthread_kill pthread_sigmask purge putenv pvariance pwrite pwritev '
+    +   'py_object python_branch python_build python_compiler python_implementation python_revision python_version '
+    +   'python_version_tuple quantiles quote quote_from_bytes quote_plus radians raise_signal randbelow randbits '
+    +   'randbytes randint random randrange read read_mime_types reader readlink readv realpath recv_fds '
+    +   'redirect_stderr redirect_stdout reduce ref register registerResult register_adapter register_archive_format '
+    +   'register_at_fork register_converter register_dialect register_error register_namespace register_unpack_format '
+    +   'release reload relpath remainder remove removeHandler removeResult removedirs rename renames repeat replace '
+    +   'replace_errors resetlocale resetwarnings resize resolve_bases restore rgb_to_hls rgb_to_hsv rgb_to_yiq '
+    +   'rlecode_hqx rledecode_hqx rmdir rmtree rshift run run_coroutine_threadsafe runtime_checkable saferepr samefile '
+    +   'sameopenfile samestat sample scandir sched_get_priority_max sched_get_priority_min sched_yield seal search '
+    +   'seed select send_fds sendfile setLogRecordFactory setLoggerClass set_asyncgen_hooks set_blocking '
+    +   'set_child_watcher set_coroutine_origin_tracking_depth set_debug set_errno set_event_loop set_event_loop_policy '
+    +   'set_executable set_forkserver_preload set_inheritable set_start_method set_threshold set_wakeup_fd setcontext '
+    +   'setdefaulttimeout setdlopenflags setegid seteuid setfirstweekday setgid setgroups sethostname setitem '
+    +   'setitimer setlocale setpgid setpgrp setpriority setprofile setrecursionlimit setregid setreuid setsid setstate '
+    +   'setswitchinterval settrace setuid sha1 sha224 sha256 sha384 sha3_224 sha3_256 sha3_384 sha3_512 sha512 '
+    +   'shake_128 shake_256 shield shlex shorten showwarning shuffle shutdown siginterrupt signal signature sigpending '
+    +   'sigwait simplefilter sin singledispatch singledispatchmethod sinh sizeof skip skipIf skipUnless sleep slice '
+    +   'socket socket_error socketpair spawnl spawnle spawnlp spawnlpe spawnv spawnve spawnvp spawnvpe split '
+    +   'splitdrive splitext sqrt stack stack_size standard_b64decode standard_b64encode starmap start_server '
+    +   'start_unix_server stat stat_result statvfs statvfs_result stdev stmt str strcoll strerror strftime '
+    +   'strict_errors string_at strptime strsignal struct_time strxfrm sub subn suppress symlink sync sysconf system '
+    +   'system_alias tagMSG tagPOINT tagRECT tagSIZE takewhile tan tanh tcgetpgrp tcsetpgrp tee template terminal_size '
+    +   'thread_time thread_time_ns time time_ns timedelta timegm timeit timeout times times_result timezone to_thread '
+    +   'token_bytes token_hex token_urlsafe tostring tostringlist total_ordering trace translate triangular truediv '
+    +   'trunc truncate truth ttyname type_ignore tzinfo tzset ulp umask uname uname_result unaryop unescape unfreeze '
+    +   'unhexlify unified_diff uniform unique unix_dialect unlink unpack unpack_archive unpack_from unparse unquote '
+    +   'unquote_plus unquote_to_bytes unraisablehook unregister unregister_archive_format unregister_dialect '
+    +   'unregister_unpack_format unsetenv unwrap update_wrapper urandom url2pathname urlcleanup urldefrag urlencode '
+    +   'urljoin urlopen urlparse urlretrieve urlsafe_b64decode urlsafe_b64encode urlsplit urlunparse urlunsplit utime '
+    +   'uuid1 uuid3 uuid4 uuid5 valid_signals variance version vonmisesvariate wait wait3 wait4 wait_for waitpid '
+    +   'waitstatus_to_exitcode walk walk_stack walk_tb walktree warn warn_explicit warning weekday weekheader '
+    +   'weibullvariate which win32_edition win32_is_iot win32_ver withitem wrap wrap_future wrap_socket wraps write '
+    +   'writer writev wstring_at xmlcharrefreplace_errors xor yiq_to_rgb zip_longest '
+    // added to the standard library after 3.9
+    + 'TaskGroup ParamSpec StrEnum TypeGuard aclosing assert_never batched chdir dataclass_transform file_digest override pairwise reveal_type timeout'
+  );
+
+  module.exports = { NODE_NAMES, PY_NAMES };
   
 };
 
@@ -44636,7 +45598,7 @@ function writeAll(fd, text) {
   }
 }
 
-const VERSION = '8.88.2';
+const VERSION = '8.89.0';
 // A module resolves to the same thing for the life of the process, and this is asked for in per-file loops
 // (thousands of calls a run), so the answer is kept: each call used to cost a filesystem probe.
 const __sourceOrBundled = new Map();
@@ -51095,10 +52057,18 @@ function main() {
 
     if (sub === 'stop') {
       const r = daemon.stop(cwd);
-      if (jsonOut) { writeAll(1, JSON.stringify(r) + '\n'); process.exit(0); }
+      if (jsonOut) {
+        writeAll(1, JSON.stringify(r) + '\n');
+        process.exit(r.status === 'not-permitted' ? 1 : 0);
+      }
       if (r.status === 'not-running') console.log('[sigmap] daemon not running');
       else if (r.status === 'stale') console.log(`[sigmap] removed stale pid file (pid ${r.pid} no longer alive)`);
-      else console.log(`[sigmap] daemon stopped (pid ${r.pid})`);
+      else if (r.status === 'not-permitted') {
+        const pidPath = _displayPath(daemon.pidFile(cwd), cwd);
+        console.error(`[sigmap] cannot stop daemon (pid ${r.pid}): permission denied; kept ${pidPath}`);
+        console.error(`[sigmap] stop it as the user who started it, or delete that file if pid ${r.pid} is not a SigMap watcher`);
+        process.exit(1);
+      } else console.log(`[sigmap] daemon stopped (pid ${r.pid})`);
       process.exit(0);
     }
 
@@ -51599,14 +52569,26 @@ function main() {
     // verdict then covers fewer claim classes than the line would suggest (#1007).
     const symbolsSkipped = vindex.state === 'missing' && vindex.symbolsRan === false;
     const indexNote = vindex.warning ? `[sigmap] ⚠ ${symbolsSkipped ? 'symbol check skipped: ' : ''}${vindex.warning}` : null;
-    const detail = () => { for (const l of vcov.detailLines(summary.coverage)) console.log(`  ${l}`); };
+    // What was and was not checked, then a line for each installed library the answer
+    // imports from (#990): how many names were read, and whether that is all of them.
+    const detail = () => {
+      // calls in code found nowhere: shown whatever the verdict, and not part of it (#989)
+      const notFound = vcov.notFoundLines(summary);
+      for (const l of notFound) console.log(`  ${l}`);
+      if (notFound.length) console.log('');
+      for (const l of vcov.detailLines(summary.coverage)) console.log(`  ${l}`);
+      const imported = new Set(summary.importedLibraries || []);
+      for (const l of vcov.libraryLines((summary.libraries || []).filter((x) => imported.has(x.name)))) console.log(`  ${l}`);
+    };
 
     if (summary.total === 0) {
       if (vindex.state !== 'ok') {
         console.log(`[sigmap] ⚠ ${rel} — no issues in the claims checked, but ${symbolsSkipped ? 'the symbol check did not run' : vindex.state === 'missing' ? 'there is no repo index' : 'the index is out of date'}`);
         console.log(indexNote);
+      } else if (summary.callsNotFound) {
+        console.log(`[sigmap] ⚠ ${rel} — no issues, but ${vcov.notFoundCount(summary)}`);
       } else if (summary.coverage.vacuous) {
-        console.log(`[sigmap] ⚠ ${rel} — nothing to check: the answer names no file path, import, backticked call or npm script`);
+        console.log(`[sigmap] ⚠ ${rel} — nothing to check: the answer names no file path, import, call or npm script`);
       } else {
         console.log(`[sigmap] ✓ ${rel} — no hallucinations detected (${summary.symbolsIndexed} symbols indexed)`);
       }

@@ -329,10 +329,11 @@ const TOOLS = [
     name: 'verify_suggestion',
     description:
       'Ground an AI code suggestion before writing it: check a snippet or answer against the ' +
-      'repository AND the libraries actually installed in node_modules. Flags fake file paths, ' +
-      'unresolvable imports, backticked calls in neither the repo nor the installed libraries, and ' +
-      'non-existent npm scripts. Does not check member calls, calls in raw code, or whether a ' +
-      'library API exists, and reports what it checked and what it did not. Deterministic, offline, no LLM.',
+      'repository AND the libraries actually installed in node_modules. Flags fake paths, ' +
+      'unresolvable imports, names a fully read library does not export, backticked calls in ' +
+      'neither, and nonexistent npm scripts. Lists, without counting them, calls in code ' +
+      'it finds nowhere. Does not check member calls; reports what it did and didn\'t check. ' +
+      'Deterministic, offline, no LLM.',
     inputSchema: {
       type: 'object',
       properties: {

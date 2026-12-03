@@ -27,7 +27,8 @@ const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
-const { verify } = require(path.join(ROOT, 'src', 'verify', 'hallucination-guard'));
+const { verify, treeFileNames } = require(path.join(ROOT, 'src', 'verify', 'hallucination-guard'));
+const { coverageOf } = require(path.join(ROOT, 'src', 'verify', 'coverage'));
 const { verifySuggestion } = require(path.join(ROOT, 'src', 'mcp', 'handlers'));
 
 let passed = 0;
@@ -85,7 +86,7 @@ test('a clean verdict lists what was checked and what was not', () => {
   assert.strictEqual(res.status, 0, res.stdout + res.stderr);
   assert.ok(/✓ ok\.md — no hallucinations detected/.test(res.stdout), res.stdout);
   assert.ok(/checked 2 claims — 1 file path · 1 backticked call/.test(res.stdout), res.stdout);
-  assert.ok(/not checked: .*calls in fenced or raw code.*member calls.*library APIs/.test(res.stdout), res.stdout);
+  assert.ok(/not checked: .*calls in untagged or other-language code blocks.*member calls.*library APIs/.test(res.stdout), res.stdout);
 });
 
 test('a failing run also says what it did not check', () => {
@@ -172,6 +173,16 @@ test('node: built-in imports are not reported as missing packages', () => {
   assert.strictEqual(summary.claims.imports, 4, 'three node: imports and the missing package were decided; the unknown node: name was left alone');
 });
 
+test('core modules named without node: are not reported, and a call by the same name still is', () => {
+  const mods = ['constants', 'domain', 'punycode', 'sys', 'trace_events', 'wasi', 'node:punycode'];
+  const text = ['```js', ...mods.map((m, i) => `import m${i} from '${m}';`), '```'].join('\n');
+  const { issues, summary } = verify(text, indexed);
+  assert.deepStrictEqual(issues.map((i) => i.value), []);
+  assert.strictEqual(summary.claims.imports, mods.length);
+  const calls = verify('Call `punycode(1)` and `domain()`.', indexed).issues.map((i) => i.value);
+  assert.deepStrictEqual(calls, ['punycode', 'domain'], 'the call allow-list did not grow');
+});
+
 // ---------------------------------------------------------------------------
 // 5. Bare file names
 // ---------------------------------------------------------------------------
@@ -180,6 +191,47 @@ test('a bare file name resolves against the files the repo has', () => {
   assert.strictEqual(real.issues.filter((i) => i.type === 'fake-file').length, 0, 'src/util.js answers util.js');
   const fake = verify('Edit `nothere.js` to add a case.', indexed);
   assert.strictEqual(fake.issues.filter((i) => i.type === 'fake-file').length, 1, 'a name the repo does not have is still reported');
+});
+
+test('a bare name of a file in the tree stands even when the index does not hold it', () => {
+  fs.mkdirSync(path.join(indexed, 'deploy'), { recursive: true });
+  fs.writeFileSync(path.join(indexed, 'deploy', 'rollout.yml'), 'a: 1\n');
+  fs.mkdirSync(path.join(indexed, 'node_modules', 'dep'), { recursive: true });
+  fs.writeFileSync(path.join(indexed, 'node_modules', 'dep', 'vendored.yml'), 'a: 1\n');
+  const missing = (answer) => verify(answer, indexed).issues.filter((i) => i.type === 'fake-file').map((i) => i.value);
+  assert.deepStrictEqual(missing('Edit `rollout.yml` first.'), []);
+  assert.deepStrictEqual(missing('Edit `absent.yml` first.'), ['absent.yml']);
+  assert.deepStrictEqual(missing('Edit `vendored.yml` first.'), ['vendored.yml'], 'a dependency\'s file is not the repository\'s');
+  assert.deepStrictEqual(missing('Edit `deploy/absent.yml` first.'), ['deploy/absent.yml'], 'a path is still looked up as a path');
+});
+
+test('the search of the checkout says when it stopped at a limit', () => {
+  const repo = makeRepo({ indexed: false });
+  assert.strictEqual(treeFileNames(repo).complete, true);
+  assert.strictEqual(treeFileNames(repo, { maxEntries: 2 }).complete, false, 'entry limit');
+  fs.mkdirSync(path.join(repo, 'a', 'b', 'c'), { recursive: true });
+  assert.strictEqual(treeFileNames(repo, { maxDepth: 2 }).complete, false, 'depth limit');
+  assert.strictEqual(treeFileNames(repo, { maxDepth: 3 }).complete, true);
+});
+
+test('a bare name the search could not decide is not reported as fake, nor counted as checked', () => {
+  const repo = makeRepo({ indexed: false });
+  const deep = Array.from({ length: 20 }, (_, i) => `d${i}`); // past the depth the search reads
+  fs.mkdirSync(path.join(repo, ...deep), { recursive: true });
+  fs.writeFileSync(path.join(repo, ...deep, 'buried.yml'), 'a: 1\n');
+  fs.mkdirSync(path.join(repo, 'conf'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'conf', 'known.yml'), 'a: 1\n');
+  const r = verify('Edit `known.yml`, `buried.yml` and `absent.yml`, then `conf/missing.yml`.', repo);
+  // a path is looked up as a path whatever the search did; a bare name the search met stands
+  assert.deepStrictEqual(r.issues.map((i) => i.value), ['conf/missing.yml']);
+  assert.deepStrictEqual(r.summary.uncheckedFiles, ['absent.yml', 'buried.yml']);
+  assert.strictEqual(r.summary.claims.files, 2, 'known.yml and conf/missing.yml were decided; the two undecided are not claims checked');
+  const notChecked = coverageOf(r.summary, { state: 'ok' }).notChecked.join(' · ');
+  assert.ok(/bare file names \(absent\.yml, buried\.yml\): the checkout is too large to search in full/.test(notChecked), notChecked);
+  // a run that completed its search says nothing of the kind
+  const whole = verify('Edit `absent.yml`.', makeRepo({ indexed: false }));
+  assert.deepStrictEqual(whole.issues.map((i) => i.value), ['absent.yml']);
+  assert.strictEqual(whole.summary.uncheckedFiles, undefined);
 });
 
 // ---------------------------------------------------------------------------

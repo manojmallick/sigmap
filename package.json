@@ -1,7 +1,7 @@
 {
   "name": "sigmap",
-  "version": "8.88.2",
-  "description": "The deterministic, verifiable grounding layer for AI code work. Flags fabricated files, imports and symbols in AI answers against your repo and installed libraries. Zero dependencies, offline, byte-stable; also a ranked signature map and MCP server.",
+  "version": "8.89.0",
+  "description": "The deterministic, verifiable grounding layer for AI code work. Checks the files, imports and calls AI answers name against your repo, and says what it did not check. Zero dependencies, offline, byte-stable; also a ranked signature map and MCP server.",
   "mcpName": "io.github.manojmallick/sigmap",
   "main": "packages/core/index.js",
   "exports": {
@@ -19,7 +19,7 @@
     "test:integration": "node test/integration/all.js",
     "test:integration:all": "node test/integration/all.js",
     "test:python": "python3 test/test_python_ast_extractor.py",
-    "test:ci": "npm run check:workflows && node scripts/check-bundle.mjs && node scripts/build-bundle.mjs --check && npm run check:metrics && node test/run.js && npm run test:python && node test/integration/all.js && npm run validate:retrieval && npm run validate:grounding",
+    "test:ci": "node scripts/check-clean-tree.mjs --save && npm run check:workflows && node scripts/check-zero-deps.mjs && node scripts/check-bundle.mjs && node scripts/build-bundle.mjs --check && npm run check:metrics && node test/run.js && npm run test:python && node test/integration/all.js && npm run validate:retrieval && npm run validate:grounding && node scripts/check-clean-tree.mjs",
     "test:all": "node test/run.js && node test/r-language.test.js && node test/integration/strategy.test.js && node test/integration/secret-scan.test.js",
     "generate": "node gen-context.js",
     "watch": "node gen-context.js --watch",

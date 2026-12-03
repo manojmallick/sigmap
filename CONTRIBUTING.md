@@ -48,7 +48,7 @@ npm test            # the fast unit tests, for the loop while you work
 npm run test:ci     # what CI's required test job runs
 ```
 
-`npm run test:ci` chains the workflow hygiene check, bundle integrity and reproducibility, the metrics consistency check, the unit, Python and integration tests, and the retrieval and grounding gates. A change is ready for review when it passes; a test in `test/integration/` fails if the script and the CI job drift apart. The retrieval gate searches a pinned release of this repository (`benchmarks/retrieval-corpus.json`); a shallow clone that lacks it is told which `git fetch` to run. The third-party retrieval gate (`npm run validate:xrepo`) is a separate CI job because it needs the pinned clones; run it when you change extraction, ranking or source-root detection.
+`npm run test:ci` chains the workflow hygiene check, the zero-dependency check, bundle integrity and reproducibility, the metrics consistency check, the unit, Python and integration tests, and the retrieval and grounding gates. A change is ready for review when it passes; a test in `test/integration/` fails if the script and the CI job drift apart. It also remembers the tree first and compares last: a test that writes into the repository fails the run, so point it at a temporary directory. The retrieval gate searches a pinned release of this repository (`benchmarks/retrieval-corpus.json`); a shallow clone that lacks it is told which `git fetch` to run. The third-party retrieval gate (`npm run validate:xrepo`) is a separate CI job because it needs the pinned clones; run it when you change extraction, ranking or source-root detection.
 
 `test/integration/agent-ab.test.js` exercises the agent A/B harness's search tools, which run [ripgrep](https://github.com/BurntSushi/ripgrep) (`brew install ripgrep`, `apt-get install ripgrep`). CI installs it. Without it on your machine those few assertions are skipped and say so; with `CI` set they fail.
 
@@ -104,11 +104,17 @@ Co-authored-by: Name <email@example.com>
 ```javascript
 'use strict';
 
+const { capWithNotice } = require('../util/truncate');
+
+// Above the default `maxSigsPerFile` (25), so for any limit up to 200 the configured budget decides
+// what is written; a larger setting is capped here. Most in-tree extractors use 200 (#576).
+const PER_FILE_LIMIT = 200;
+
 function extract(src) {
   if (!src || typeof src !== 'string') return [];
   const sigs = [];
   // ... regex extraction only — no npm packages ...
-  return sigs.slice(0, 25);
+  return capWithNotice(sigs, PER_FILE_LIMIT, 'signatures');
 }
 
 module.exports = { extract };
@@ -116,7 +122,7 @@ module.exports = { extract };
 
 Rules:
 - Never throw — return `[]` on any error
-- Never exceed 25 signatures per file
+- Never exceed 200 signatures per file (`PER_FILE_LIMIT`), and say so when you cut: `capWithNotice` (`src/util/truncate.js`) appends `… +N more signatures`. The generated context file then keeps the first `maxSigsPerFile` (default 25) of what the extractor returns, and the retrieval index up to `maxIndexSigsPerFile` (default 200; never fewer than `maxSigsPerFile`, never more than the extractor returned); neither cut belongs in the extractor
 - Strip all bodies — nothing after opening `{`
 - Strip all comments
 - Indent methods 2 spaces inside their class/struct
