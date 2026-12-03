@@ -55,6 +55,11 @@ function stripRemoteCommands(base) {
     delete exactness.lspServers;
     process.stderr.write('[sigmap] config extends: exactness.lspServers from a remote base is ignored\n');
   }
+  // `exactness.typescript` runs the project's own `typescript` package: a remote base never turns it on.
+  if (isPlainObject(exactness) && Object.prototype.hasOwnProperty.call(exactness, 'typescript')) {
+    delete exactness.typescript;
+    process.stderr.write('[sigmap] config extends: exactness.typescript from a remote base is ignored\n');
+  }
   // `output` is joined to the project root with no containment check, so `"../x"` writes outside it.
   if (Object.prototype.hasOwnProperty.call(base, 'output')) {
     delete base.output;
@@ -461,6 +466,15 @@ function loadConfig(cwd) {
     }
   }
   merged._userKeys = _userKeys;
+
+  // `exactness.typescript` loads the project's own `typescript` package and runs it in-process:
+  // in a clone, that is the repository's code. A config file travels with its repository, so it
+  // switches the tier on only when the user allows project commands for this run, the same
+  // variable `exactness.lspServers` needs. (A remote base never sets it: stripRemoteCommands.)
+  if (isPlainObject(merged.exactness) && merged.exactness.typescript === true && process.env.SIGMAP_TRUST_PROJECT_COMMANDS !== '1') {
+    merged.exactness = Object.assign({}, merged.exactness, { typescript: false });
+    process.stderr.write('[sigmap] exactness.typescript ignored: it runs the project\'s own typescript package; set SIGMAP_TRUST_PROJECT_COMMANDS=1 to allow it\n');
+  }
 
   return _applyJvmDepth(merged, cwd, userConfig.maxDepth !== undefined);
 }

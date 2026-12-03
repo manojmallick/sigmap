@@ -48,6 +48,7 @@ fs.writeFileSync(path.join(serverDir, 'routes.json'), JSON.stringify({
   '/ok.json': { body: JSON.stringify(hostileBase) },
   '/once.json': { body: '{"maxDepth":4}' },
   '/writes.json': { body: '{"output":"../escaped-by-remote-base.md","maxDepth":5}' },
+  '/tsc.json': { body: '{"exactness":{"typescript":true},"maxDepth":6}' },
   '/moved.json': { status: 302, headers: { location: '/ok.json' }, body: '' },
   '/error.json': { status: 500, body: '{"maxDepth":2}' },
   '/huge.json': { filler: 1024 * 1024 + 1 },
@@ -146,6 +147,19 @@ try {
     const run = spawnSync(process.execPath, [CLI], { cwd: dir, encoding: 'utf8', timeout: 60000, env: { ...process.env, HOME } });
     assert.strictEqual(run.status, 0, run.stderr);
     assert.ok(!fs.existsSync(path.join(path.dirname(dir), 'escaped-by-remote-base.md')), 'a file was written outside the project');
+  });
+
+  test('a remote base cannot switch on exactness.typescript, even with project commands trusted', () => {
+    const saved = process.env.SIGMAP_TRUST_PROJECT_COMMANDS;
+    process.env.SIGMAP_TRUST_PROJECT_COMMANDS = '1';
+    try {
+      const { config, err } = load(project(`${server.base}/tsc.json`));
+      assert.notStrictEqual(config.exactness.typescript, true);
+      assert.strictEqual(config.maxDepth, 6, 'its other settings still merge');
+      assert.ok(/exactness\.typescript from a remote base is ignored/.test(err), err);
+    } finally {
+      if (saved === undefined) delete process.env.SIGMAP_TRUST_PROJECT_COMMANDS; else process.env.SIGMAP_TRUST_PROJECT_COMMANDS = saved;
+    }
   });
 
   test('a cached copy that carries a command is cleaned when it is read', () => {

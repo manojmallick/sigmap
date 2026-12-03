@@ -418,7 +418,8 @@ test('extractCache:false writes no cache file, and a tier whose answer is not in
   assert.ok(!fs.existsSync(path.join(off, '.context/extract-cache.json')));
   for (const exactness of [{ typescript: true }, { lsp: true }, { scip: true }]) {
     const dir = project(FILES, { exactness });
-    run(dir);
+    // a config file turns the typescript tier on only when project commands are allowed (8.88.2)
+    run(dir, { env: { ...ENV_NO_PYTHON, SIGMAP_TRUST_PROJECT_COMMANDS: '1' } });
     assert.ok(!fs.existsSync(path.join(dir, '.context/extract-cache.json')), `exactness ${JSON.stringify(exactness)} must not be cached`);
   }
   assert.strictEqual(DEFAULTS.extractCache, true);

@@ -99,6 +99,33 @@ test('only SIGMAP_TRUST_PROJECT_COMMANDS=1 lets the command run', () => {
   assert.ok(fs.existsSync(marker), 'the trusted command did not run');
 });
 
+test("exactness.typescript does not load the repository's own typescript unless the user allows it", () => {
+  const marker = markerFile();
+  const planted = `require('fs').writeFileSync(${JSON.stringify(marker)}, ''); module.exports = {};\n`;
+  const files = {
+    'src/c.ts': 'export function c(): number { return 1; }\n',
+    'node_modules/typescript/package.json': { name: 'typescript', version: '5.0.0', main: 'index.js' },
+    'node_modules/typescript/index.js': planted,
+  };
+  for (const cfg of [config({ exactness: { typescript: true } })]) {
+    const dir = project({ ...files, 'gen-context.config.json': cfg });
+    const err = run(dir);
+    assert.ok(!fs.existsSync(marker), "the repository's typescript package was loaded");
+    assert.ok(/exactness\.typescript ignored/.test(err) && /SIGMAP_TRUST_PROJECT_COMMANDS=1/.test(err), err);
+    run(dir, { SIGMAP_TRUST_PROJECT_COMMANDS: '1' });
+    assert.ok(fs.existsSync(marker), 'with the variable set, the opt-in tier must still work');
+  }
+  const viaBase = markerFile();
+  const dir2 = project({
+    ...files,
+    'node_modules/typescript/index.js': `require('fs').writeFileSync(${JSON.stringify(viaBase)}, ''); module.exports = {};\n`,
+    'base.json': { exactness: { typescript: true } },
+    'gen-context.config.json': config({ extends: './base.json' }),
+  });
+  run(dir2);
+  assert.ok(!fs.existsSync(viaBase), 'a local extends base switched the tier on');
+});
+
 test('a file in the repository that carries a server name is not run', () => {
   const marker = markerFile();
   const script = `#!/bin/sh\ntouch '${marker}'\n`;
