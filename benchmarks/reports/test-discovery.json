@@ -1,9 +1,9 @@
 {
-  "generated": "2026-12-01T11:54:29.312Z",
+  "generated": "2026-12-03T22:47:49.999Z",
   "source": "benchmarks/repos/* (canonical impl↔test name oracle)",
   "repos": 28,
-  "impls": 2377,
-  "pairs": 3701,
+  "impls": 2367,
+  "pairs": 3617,
   "metrics": {
     "precision": 0.971,
     "recall": 0.988,
@@ -31,8 +31,8 @@
     },
     {
       "repo": "click",
-      "impls": 8,
-      "pairs": 8,
+      "impls": 6,
+      "pairs": 6,
       "precision": 1,
       "recall": 1,
       "f1": 1,
@@ -49,8 +49,8 @@
     },
     {
       "repo": "echo",
-      "impls": 42,
-      "pairs": 44,
+      "impls": 44,
+      "pairs": 46,
       "precision": 1,
       "recall": 1,
       "f1": 1,
@@ -112,8 +112,8 @@
     },
     {
       "repo": "guzzle",
-      "impls": 33,
-      "pairs": 34,
+      "impls": 58,
+      "pairs": 59,
       "precision": 1,
       "recall": 1,
       "f1": 1,
@@ -166,12 +166,12 @@
     },
     {
       "repo": "redux",
-      "impls": 76,
-      "pairs": 192,
-      "precision": 0.987,
+      "impls": 41,
+      "pairs": 83,
+      "precision": 0.976,
       "recall": 1,
-      "f1": 0.993,
-      "hitAt1": 0.987
+      "f1": 0.988,
+      "hitAt1": 0.976
     },
     {
       "repo": "retrofit",

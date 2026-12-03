@@ -5,9 +5,11 @@
  *   node scripts/fetch-xrepo-repos.mjs                 # fetch whatever is missing or off-pin
  *   node scripts/fetch-xrepo-repos.mjs --only gin,tokio
  *   node scripts/fetch-xrepo-repos.mjs --check         # verify only — no network; exit 1 if a present repo is off-pin
+ *   node scripts/fetch-xrepo-repos.mjs --manifest benchmarks/corpus-repos.json   # another manifest of the same shape (npm run fetch:corpus)
  *
- * Every checkout lands at the exact SHA in benchmarks/xrepo-repos.json, so a
- * labelled expected file can only stop existing when the manifest changes.
+ * Every checkout lands at the exact SHA in benchmarks/xrepo-repos.json (or the
+ * --manifest file), so a labelled expected file can only stop existing when the
+ * manifest changes.
  * Repos whose full tree is mostly binary assets carry `sparse` patterns and are
  * fetched blob-less, so only the matching files are downloaded.
  *
@@ -19,13 +21,20 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { loadManifest, repoDir, git, checkoutState } from './lib/xrepo.mjs';
+import { loadManifest, repoDir, git, checkoutState, MANIFEST_REL } from './lib/xrepo.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
 const CHECK = argv.includes('--check');
 const onlyIdx = argv.indexOf('--only');
 const ONLY = onlyIdx !== -1 && argv[onlyIdx + 1] ? new Set(argv[onlyIdx + 1].split(',')) : null;
+const manifestIdx = argv.indexOf('--manifest');
+if (manifestIdx !== -1 && !argv[manifestIdx + 1]) {
+  console.error('--manifest needs a path, e.g. --manifest benchmarks/corpus-repos.json');
+  process.exit(2);
+}
+const MANIFEST = manifestIdx !== -1 ? argv[manifestIdx + 1] : MANIFEST_REL;
+const LABEL = manifestIdx === -1 ? '[xrepo]' : `[${path.basename(MANIFEST, '.json')}]`;
 
 function must(step, r) {
   if (!r.ok) throw new Error(`${step} failed: ${r.err || r.out || 'no output'}`);
@@ -55,7 +64,7 @@ function fetchPinned(repo) {
   if (!now.atPin) throw new Error(`HEAD is ${now.head}, expected ${repo.commit}`);
 }
 
-const manifest = loadManifest(ROOT);
+const manifest = loadManifest(ROOT, MANIFEST);
 let off = 0, failed = 0, fetched = 0, ok = 0, absent = 0;
 for (const repo of manifest.repos) {
   if (ONLY && !ONLY.has(repo.name)) continue;
@@ -72,8 +81,8 @@ for (const repo of manifest.repos) {
 }
 
 if (CHECK) {
-  console.log(`\n[xrepo] ${ok} at pin, ${absent} absent, ${off} off-pin`);
+  console.log(`\n${LABEL} ${ok} at pin, ${absent} absent, ${off} off-pin`);
   process.exit(off ? 1 : 0);
 }
-console.log(`\n[xrepo] ${ok} already at pin, ${fetched} fetched, ${failed} failed`);
+console.log(`\n${LABEL} ${ok} already at pin, ${fetched} fetched, ${failed} failed`);
 process.exit(failed ? 1 : 0);

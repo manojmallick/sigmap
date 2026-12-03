@@ -33,7 +33,7 @@
   },
   "test_discovery": {
     "repos": 28,
-    "pairs": 3701,
+    "pairs": 3617,
     "f1": 0.98,
     "hit_at_1": 0.974
   },
@@ -69,7 +69,7 @@
     },
     "test-discovery.json": {
       "version": "8.89.0",
-      "generated": "2026-12-01"
+      "generated": "2026-12-03"
     },
     "token-reduction.json": {
       "version": "8.89.0",

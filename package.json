@@ -70,6 +70,7 @@
     "benchmark:retrieval": "node scripts/run-retrieval-gate.mjs",
     "validate:retrieval": "node scripts/check-corpus.mjs && node scripts/check-corpus.mjs benchmarks/tasks/retrieval-mined.jsonl && node scripts/run-retrieval-gate.mjs --gate --no-regress",
     "fetch:xrepo": "node scripts/fetch-xrepo-repos.mjs",
+    "fetch:corpus": "node scripts/fetch-xrepo-repos.mjs --manifest benchmarks/corpus-repos.json",
     "benchmark:xrepo": "node scripts/run-xrepo-gate.mjs",
     "benchmark:perf": "node scripts/run-perf-benchmark.mjs --save",
     "validate:warm-cache": "node scripts/run-perf-benchmark.mjs --equivalence",

@@ -10184,7 +10184,7 @@ __factories["./src/evidence/pack"] = function(module, exports) {
   // benchmark:test-discovery` and update together, never hand-invent.
   const TEST_DISCOVERY = {
     method: 'stem-affix-match',
-    measured: { f1: 0.98, precision: 0.971, recall: 0.988, pairs: 3701, repos: 28 },
+    measured: { f1: 0.98, precision: 0.971, recall: 0.988, pairs: 3617, repos: 28 },
     benchmark: 'npm run benchmark:test-discovery',
   };
 

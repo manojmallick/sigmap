@@ -575,7 +575,7 @@ sigmap evidence "fix the login bug" --top 8 --budget 4000 --out pack.json
   "droppedFiles": [],
   "testDiscovery": {
     "method": "stem-affix-match",
-    "measured": { "f1": 0.98, "precision": 0.971, "recall": 0.988, "pairs": 3701, "repos": 28 },
+    "measured": { "f1": 0.98, "precision": 0.971, "recall": 0.988, "pairs": 3617, "repos": 28 },
     "benchmark": "npm run benchmark:test-discovery"
   },
   "grounding": {
