@@ -1,0 +1,20 @@
+{
+  "_comment": "Benchmark corpus repositories that no other manifest pins (#1132). Test discovery, grounding coverage and the source-root gate walk every checkout under benchmarks/repos, so each checkout must be at a recorded commit for their figures to be reproducible. The rest of the corpus is pinned in scripts/run-benchmark.mjs (REPOS) and benchmarks/xrepo-repos.json; test/integration/corpus-pins.test.js requires every repository in benchmarks/grounding-floors.json to be pinned in one of the three. These fifteen were first cloned before 2026-07 at commits nobody recorded; they are pinned at the default-branch commits fetched on 2026-12-03, and the reports that depend on them were re-recorded at these commits. `name` is the directory under benchmarks/repos/. `language` is an extractor key (src/extractors/dispatch.js). Fetch with `npm run fetch:corpus`.",
+  "repos": [
+    { "name": "clap", "url": "https://github.com/clap-rs/clap.git", "commit": "275db34ea9ac56b0f07bba784ab77a535bb492cc", "language": "rust" },
+    { "name": "click", "url": "https://github.com/pallets/click.git", "commit": "08b803cf32ceb2ae6a772c62d5da42757a897d44", "language": "python" },
+    { "name": "cobra", "url": "https://github.com/spf13/cobra.git", "commit": "adbc8813901bba65827259daa8e22ff94ec1f30e", "language": "go" },
+    { "name": "dio", "url": "https://github.com/cfug/dio.git", "commit": "f1bef462289b40992d625d4eb2a2f42321217573", "language": "dart" },
+    { "name": "echo", "url": "https://github.com/labstack/echo.git", "commit": "59aacddc4a13904b8a80a76f1ec838c495b5feca", "language": "go" },
+    { "name": "fmt", "url": "https://github.com/fmtlib/fmt.git", "commit": "50ba042c25e6ba793bf3f4b1d64b644a2f97c87b", "language": "cpp" },
+    { "name": "guzzle", "url": "https://github.com/guzzle/guzzle.git", "commit": "d55f64afcb060d98a911f6c078e87059092f2aea", "language": "php" },
+    { "name": "httpx", "url": "https://github.com/encode/httpx.git", "commit": "e347fb5e93b91f7cf63a575f595f33db8d90fe20", "language": "python" },
+    { "name": "kotlinx-coroutines", "url": "https://github.com/Kotlin/kotlinx.coroutines.git", "commit": "8de702c6c9d4767607f43e6228825c60ae1c6841", "language": "kotlin" },
+    { "name": "polly", "url": "https://github.com/App-vNext/Polly.git", "commit": "786dfd36d4c6f1d5d431f1e79a48f274b5b7f6e6", "language": "csharp" },
+    { "name": "redux", "url": "https://github.com/reduxjs/redux.git", "commit": "ce8d8362218b43219437badba5ec23e3cfaa918e", "language": "typescript" },
+    { "name": "retrofit", "url": "https://github.com/square/retrofit.git", "commit": "06ebc52ff93355a3c248b50d77eeb5094e8cad71", "language": "java" },
+    { "name": "rich", "url": "https://github.com/Textualize/rich.git", "commit": "3a109ccdffe5b2d0e30684a304fbd388e99ce57b", "language": "python" },
+    { "name": "upickle", "url": "https://github.com/com-lihaoyi/upickle.git", "commit": "87e0b24b8c811e174ebd680839e4edf1e62abe71", "language": "scala" },
+    { "name": "zustand", "url": "https://github.com/pmndrs/zustand.git", "commit": "e76346b36c1e29e4de747996748fda3b22cda6d9", "language": "typescript" }
+  ]
+}

@@ -37,25 +37,25 @@
     {
       "repo": "cobra",
       "roots": 1,
-      "reached": 11,
+      "reached": 36,
       "present": 36,
-      "ratio": 0.306,
+      "ratio": 1,
       "jvmMultiModule": false
     },
     {
       "repo": "dio",
       "roots": 5,
-      "reached": 100,
-      "present": 101,
+      "reached": 102,
+      "present": 103,
       "ratio": 0.99,
       "jvmMultiModule": false
     },
     {
       "repo": "echo",
-      "roots": 2,
-      "reached": 57,
-      "present": 102,
-      "ratio": 0.559,
+      "roots": 1,
+      "reached": 115,
+      "present": 115,
+      "ratio": 1,
       "jvmMultiModule": false
     },
     {
@@ -109,9 +109,9 @@
     {
       "repo": "guzzle",
       "roots": 2,
-      "reached": 46,
-      "present": 47,
-      "ratio": 0.979,
+      "reached": 76,
+      "present": 77,
+      "ratio": 0.987,
       "jvmMultiModule": false
     },
     {
@@ -148,9 +148,9 @@
     },
     {
       "repo": "polly",
-      "roots": 4,
-      "reached": 458,
-      "present": 460,
+      "roots": 5,
+      "reached": 457,
+      "present": 459,
       "ratio": 0.996,
       "jvmMultiModule": false
     },
@@ -164,26 +164,26 @@
     },
     {
       "repo": "redux",
-      "roots": 4,
-      "reached": 23,
-      "present": 25,
-      "ratio": 0.92,
+      "roots": 3,
+      "reached": 42,
+      "present": 43,
+      "ratio": 0.977,
       "jvmMultiModule": false
     },
     {
       "repo": "retrofit",
-      "roots": 25,
-      "reached": 196,
-      "present": 198,
-      "ratio": 0.99,
+      "roots": 24,
+      "reached": 197,
+      "present": 200,
+      "ratio": 0.985,
       "jvmMultiModule": true
     },
     {
       "repo": "rich",
       "roots": 4,
       "reached": 105,
-      "present": 107,
-      "ratio": 0.981,
+      "present": 106,
+      "ratio": 0.991,
       "jvmMultiModule": false
     },
     {

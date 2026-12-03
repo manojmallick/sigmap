@@ -140,8 +140,9 @@ This is the best benchmark when the question is: *"Why does token reduction matt
 
 - Impl→test discovery scored against an **independent canonical-name gold oracle** (no LLM, pure string math)
 - **F1 98.0%** · precision 97.1% · recall 98.8% · **hit@1 97.4%**
-- Measured across **28 repos / 3,701** canonical impl↔test pairs
+- Measured across **28 repos / 3,617** canonical impl↔test pairs
 - Cross-language: `test_x.py`↔`x.py`, `x_test.go`↔`x.go`, `XTest.java`↔`X.java`, `x.spec.ts`↔`x.ts`
+- The corpus is every checkout under `benchmarks/repos` except the xrepo-only ones, each at a pinned commit: `node scripts/run-benchmark.mjs` clones its 21 repositories, `npm run fetch:xrepo` and `npm run fetch:corpus` fetch the rest. Until 8.89.0, fifteen of them (in `benchmarks/corpus-repos.json`) were pinned nowhere; pinned at 2026-12-03 commits, the corpus has 3,617 pairs where it had 3,701, with precision, recall, F1 and hit@1 unchanged
 - Reproduce: `npm run benchmark:test-discovery`
 
 This is the best benchmark when the question is: *"When SigMap points at a file, does it also find the tests that cover it?"*

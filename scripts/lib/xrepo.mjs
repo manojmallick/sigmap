@@ -30,10 +30,14 @@ export const MANIFEST_REL = 'benchmarks/xrepo-repos.json';
 export const TASKS_REL = 'benchmarks/tasks/retrieval-xrepo.jsonl';
 export const BASELINE_REL = 'benchmarks/xrepo-baseline.json';
 
-/** The parsed manifest. Throws on a missing or malformed file — it is committed. */
-export function loadManifest(root) {
-  const m = JSON.parse(fs.readFileSync(path.join(root, MANIFEST_REL), 'utf8'));
-  if (!m || !Array.isArray(m.repos)) throw new Error(`${MANIFEST_REL}: "repos" must be an array`);
+/**
+ * The parsed manifest. Throws on a missing or malformed file — it is committed.
+ * @param {string} root data root
+ * @param {string} [rel] manifest path under `root`; the xrepo manifest by default
+ */
+export function loadManifest(root, rel = MANIFEST_REL) {
+  const m = JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8'));
+  if (!m || !Array.isArray(m.repos)) throw new Error(`${rel}: "repos" must be an array`);
   return m;
 }
 
