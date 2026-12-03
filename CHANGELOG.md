@@ -10,7 +10,7 @@ Format: [Semantic Versioning](https://semver.org/)
 
 ---
 
-## [8.88.2] — 2026-12-01
+## [8.88.2] — 2026-12-03
 
 Patch. **Security: a configuration file can no longer choose which program SigMap runs** ([GHSA-vw8m-grgv-2mjc](https://github.com/manojmallick/sigmap/security/advisories/GHSA-vw8m-grgv-2mjc), affected 8.36.0 to 8.88.0), **and on Windows a repository can no longer supply the `git` or `python3` it runs** ([GHSA-rphq-q45f-6wj3](https://github.com/manojmallick/sigmap/security/advisories/GHSA-rphq-q45f-6wj3), affected through 8.88.0).
 
