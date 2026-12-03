@@ -33,6 +33,20 @@ Minor. **`verify` catches two more kinds of invention and stops flagging two kin
 
 ---
 
+## [8.88.2] — 2026-12-03
+
+Patch. **Security: a configuration file can no longer choose which program SigMap runs** ([GHSA-vw8m-grgv-2mjc](https://github.com/manojmallick/sigmap/security/advisories/GHSA-vw8m-grgv-2mjc), affected 8.36.0 to 8.88.0), **and on Windows a repository can no longer supply the `git` or `python3` it runs** ([GHSA-rphq-q45f-6wj3](https://github.com/manojmallick/sigmap/security/advisories/GHSA-rphq-q45f-6wj3), affected through 8.88.0).
+
+### Security
+- **A remote `extends` base can no longer set `exactness.lspServers` or `output`**, in the fetched or the cached copy. `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`. One request per refresh. A non-200 answer, a redirect, a body over 1 MiB and a body that is not a JSON object are refused and not cached.
+- **A configuration file may name only `clangd`, `gopls` or `rust-analyzer`**, by bare name, with `--stdio`, `-stdio`, `stdio` or `serve`. Anything else in `exactness.lspServers` is ignored with a warning unless `SIGMAP_TRUST_PROJECT_COMMANDS=1` is set. **Behaviour change:** a config that points at another server (`zls`, a versioned `clangd-18`) or passes other arguments now needs that variable.
+- **`exactness.typescript` from a configuration file needs `SIGMAP_TRUST_PROJECT_COMMANDS=1`, and a remote base cannot set it.** The tier loads the project's own `typescript` package and runs it inside SigMap, so a cloned repository holding that setting and a `node_modules/typescript` of its choosing ran its code. **Behaviour change:** without the variable the setting is ignored with one warning and the regex tier is used.
+- **A bare server name is resolved on absolute `PATH` entries outside the project**, so a repository cannot supply the server a config names.
+- **On Windows, SigMap no longer starts a program by its bare name.** Windows looks in the current directory before `PATH`, and SigMap runs inside the repository it reads, so a `git.exe` or `python3.exe` committed to a clone was started by SigMap's own `git` and `python3` calls with no configuration at all; the same held for the `claude`, `codex` and `opencode` programs that `sigmap mcp install` runs to check an installation, and for the clipboard program. Each is now started from the first matching executable on an absolute `PATH` entry outside the project, or reported as not installed. Nothing changes on macOS and Linux.
+- The limitations that remain are listed in the advisory.
+
+---
+
 ## [8.88.0] — 2026-11-21
 
 Minor. **A new `sigmap --init` project starts on `strategy: "index"` and `mcp.tools: "locate"`, because that setup held up in three pre-registered runs in Claude Code** ([#1084](https://github.com/manojmallick/sigmap/pull/1084)). Existing installs do not change: a project that has a config keeps it byte for byte, and a project with no config keeps strategy `full` and all 22 tools. Also in this release: the call graph says when it cannot resolve a receiver call ([#1076](https://github.com/manojmallick/sigmap/pull/1076)), and the tools, data and tests behind the evidence ([#1077](https://github.com/manojmallick/sigmap/pull/1077) to [#1083](https://github.com/manojmallick/sigmap/pull/1083)). Nothing in extraction, ranking or the index changed.

@@ -21,6 +21,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { resolveProgram, notFoundResult } = require('../util/resolve-program');
 
 const CODE = { py: 'python', js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'typescript', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', scala: 'scala', rb: 'ruby', php: 'php', c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', hpp: 'cpp', cs: 'csharp', swift: 'swift' };
 const NOT_SOURCE = [/(^|\/)(tests?|spec|specs|__tests__|e2e|integration-tests?|fixtures?|testdata|test-data|examples?|samples?|docs?|documentation|benchmarks?|scripts?|demos?|website|playground|\.github|vendor|node_modules)\//i, /\.config\.\w+$/i, /[._-](test|spec|tests)\.\w+$/i, /(^|\/)(tests?|testing|spec|conftest)\.\w+$/i, /(^|\/)test_[^/]*$/i, /_tests?\.\w+$/, /(Test|Tests|IT|Spec)\.(java|kt|scala)$/, /\.d\.ts$/, /generated|\.pb\.go$|_pb2|\.min\.|\.gen\./i, /(^|\/)setup\.py$/];
@@ -56,7 +57,9 @@ function resolveSince(value, now = Date.now()) {
 }
 
 function git(cwd, args) {
-  return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1', GIT_TERMINAL_PROMPT: '0' } });
+  const program = resolveProgram('git', cwd);
+  if (program === null) return notFoundResult('git');
+  return spawnSync(program, ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1', GIT_TERMINAL_PROMPT: '0' } });
 }
 
 /**

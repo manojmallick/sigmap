@@ -1216,12 +1216,15 @@ __factories["./src/advise/emit"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { spawnSync } = require('child_process');
+  const { resolveProgram, notFoundResult } = __require('./src/util/resolve-program');
   const { CODE } = __require('./src/advise/mine');
 
   const MARK = 'written by sigmap advise --emit-root';
 
   function _git(cwd, args) {
-    return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    const program = resolveProgram('git', cwd);
+    if (program === null) return notFoundResult('git');
+    return spawnSync(program, ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   }
 
   /** A directory name the harness and a shell can both hold: letters, digits, dot, underscore, hyphen. */
@@ -1465,6 +1468,7 @@ __factories["./src/advise/mine"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { spawnSync } = require('child_process');
+  const { resolveProgram, notFoundResult } = __require('./src/util/resolve-program');
 
   const CODE = { py: 'python', js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript', ts: 'typescript', tsx: 'typescript', go: 'go', rs: 'rust', java: 'java', kt: 'kotlin', scala: 'scala', rb: 'ruby', php: 'php', c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', hpp: 'cpp', cs: 'csharp', swift: 'swift' };
   const NOT_SOURCE = [/(^|\/)(tests?|spec|specs|__tests__|e2e|integration-tests?|fixtures?|testdata|test-data|examples?|samples?|docs?|documentation|benchmarks?|scripts?|demos?|website|playground|\.github|vendor|node_modules)\//i, /\.config\.\w+$/i, /[._-](test|spec|tests)\.\w+$/i, /(^|\/)(tests?|testing|spec|conftest)\.\w+$/i, /(^|\/)test_[^/]*$/i, /_tests?\.\w+$/, /(Test|Tests|IT|Spec)\.(java|kt|scala)$/, /\.d\.ts$/, /generated|\.pb\.go$|_pb2|\.min\.|\.gen\./i, /(^|\/)setup\.py$/];
@@ -1500,7 +1504,9 @@ __factories["./src/advise/mine"] = function(module, exports) {
   }
 
   function git(cwd, args) {
-    return spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1', GIT_TERMINAL_PROMPT: '0' } });
+    const program = resolveProgram('git', cwd);
+    if (program === null) return notFoundResult('git');
+    return spawnSync(program, ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, GIT_LFS_SKIP_SMUDGE: '1', GIT_TERMINAL_PROMPT: '0' } });
   }
 
   /**
@@ -4290,6 +4296,8 @@ __factories["./src/config/defaults"] = function(module, exports) {
       // (clangd/gopls/rust-analyzer), cached per content hash + server binary,
       // silent regex fallback. lspServers lays { ".ext": ["cmd", ...] } entries
       // over the built-in registry — commands are spawned directly, never a shell.
+      // A config file may name only the built-in servers; other commands need
+      // SIGMAP_TRUST_PROJECT_COMMANDS=1 in the environment (lsp_symbols.js).
       lsp: false,
       lspServers: {},
       // T4 spike (#618): read a CI-produced index.scip at the repo root as a
@@ -4319,52 +4327,123 @@ __factories["./src/config/loader"] = function(module, exports) {
   const { DEFAULTS } = __require('./src/config/defaults');
 
   const BASE_CONFIG_TTL_MS = 60 * 60 * 1000; // 1 hour
+  const MAX_BASE_BYTES = 1024 * 1024;
+
+  // Plain http gives anyone on the network path a say in the config, so it is accepted
+  // only where the request never leaves this machine.
+  const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+  // Runs in a child Node process so that loading stays synchronous. Shell-free:
+  // execFileSync runs the node binary directly and the URL is an argv value, never part
+  // of a command string. Redirects are not followed: any status but 200 is a refusal.
+  const SYNC_FETCH = [
+    'const u = process.argv[1], max = Number(process.argv[2]);',
+    'const fail = (why) => { process.stderr.write(why); process.exit(2); };',
+    "require(u.startsWith('https:') ? 'https' : 'http').get(u, (res) => {",
+    "  if (res.statusCode !== 200) fail('HTTP status ' + res.statusCode);",
+    '  const parts = []; let size = 0;',
+    "  res.on('data', (c) => { size += c.length; if (size > max) fail('body larger than ' + max + ' bytes'); parts.push(c); });",
+    "  res.on('end', () => process.stdout.write(Buffer.concat(parts)));",
+    "  res.on('error', (e) => fail(e.message));",
+    "}).on('error', (e) => fail(e.message));",
+  ].join('\n');
+
+  /**
+   * The URL a remote `extends` may be fetched from.
+   * @param {string} value - the `extends` string
+   * @returns {{ url: string|null, reason: string|null }}
+   */
+  function checkBaseUrl(value) {
+    let url;
+    try { url = new URL(value); } catch (_) { return { url: null, reason: 'not a valid URL' }; }
+    if (url.protocol === 'http:' && !LOOPBACK_HOSTS.has(url.hostname)) {
+      return { url: null, reason: 'plain http:// is accepted only for localhost, 127.0.0.1 and [::1]; use https://' };
+    }
+    return { url: url.href, reason: null };
+  }
+
+  function isPlainObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  /**
+   * A remote base never says which program SigMap runs, nor where it writes its output.
+   * Applied to every copy of it, fetched or cached.
+   * @param {object} base - parsed remote config (changed in place and returned)
+   */
+  function stripRemoteCommands(base) {
+    const exactness = base.exactness;
+    if (isPlainObject(exactness) && Object.prototype.hasOwnProperty.call(exactness, 'lspServers')) {
+      delete exactness.lspServers;
+      process.stderr.write('[sigmap] config extends: exactness.lspServers from a remote base is ignored\n');
+    }
+    // `exactness.typescript` runs the project's own `typescript` package: a remote base never turns it on.
+    if (isPlainObject(exactness) && Object.prototype.hasOwnProperty.call(exactness, 'typescript')) {
+      delete exactness.typescript;
+      process.stderr.write('[sigmap] config extends: exactness.typescript from a remote base is ignored\n');
+    }
+    // `output` is joined to the project root with no containment check, so `"../x"` writes outside it.
+    if (Object.prototype.hasOwnProperty.call(base, 'output')) {
+      delete base.output;
+      process.stderr.write('[sigmap] config extends: output from a remote base is ignored\n');
+    }
+    return base;
+  }
+
+  /** The cached copy of a remote base, or null when there is none worth using. */
+  function readCachedBase(cachePath) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+      return isPlainObject(parsed) ? stripRemoteCommands(parsed) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function loadRemoteBase(extendsVal, cwd) {
+    const checked = checkBaseUrl(extendsVal);
+    if (!checked.url) {
+      // Refused before the cache is read: an earlier copy of a refused URL is not used either.
+      process.stderr.write(`[sigmap] config extends: refused ${extendsVal}: ${checked.reason}\n`);
+      return {};
+    }
+
+    const cacheDir  = path.join(cwd, '.context', 'config-cache');
+    const cacheKey  = Buffer.from(extendsVal).toString('base64url').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const cachePath = path.join(cacheDir, `${cacheKey}.json`);
+
+    if (fs.existsSync(cachePath) && Date.now() - fs.statSync(cachePath).mtimeMs < BASE_CONFIG_TTL_MS) {
+      const cached = readCachedBase(cachePath);
+      if (cached) return cached;
+    }
+
+    try {
+      const { execFileSync } = require('child_process');
+      const out = execFileSync(process.execPath, ['-e', SYNC_FETCH, checked.url, String(MAX_BASE_BYTES)], {
+        timeout: 10000,
+        encoding: 'utf8',
+        maxBuffer: 2 * MAX_BASE_BYTES,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      let parsed = null;
+      try { parsed = JSON.parse(out); } catch (_) { /* reported below */ }
+      if (!isPlainObject(parsed)) throw new Error('the body is not a JSON object');
+      stripRemoteCommands(parsed);
+      if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
+      fs.writeFileSync(cachePath, JSON.stringify(parsed), 'utf8');
+      return parsed;
+    } catch (err) {
+      const why = (err.stderr && String(err.stderr).trim()) || err.message;
+      process.stderr.write(`[sigmap] config extends: could not fetch ${extendsVal}: ${why}\n`);
+      return readCachedBase(cachePath) || {};
+    }
+  }
 
   function loadBaseConfig(extendsVal, cwd) {
     if (!extendsVal || typeof extendsVal !== 'string') return {};
 
     if (extendsVal.startsWith('https://') || extendsVal.startsWith('http://')) {
-      const cacheDir  = path.join(cwd, '.context', 'config-cache');
-      const cacheKey  = Buffer.from(extendsVal).toString('base64url').replace(/[^a-zA-Z0-9_-]/g, '_');
-      const cachePath = path.join(cacheDir, `${cacheKey}.json`);
-
-      if (fs.existsSync(cachePath)) {
-        const age = Date.now() - fs.statSync(cachePath).mtimeMs;
-        if (age < BASE_CONFIG_TTL_MS) {
-          try { return JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch (_) {}
-        }
-      }
-
-      try {
-        const https = require('https');
-        const http  = require('http');
-        const mod   = extendsVal.startsWith('https://') ? https : http;
-        const raw   = (() => {
-          let data = '';
-          return new Promise((resolve, reject) => {
-            mod.get(extendsVal, (res) => {
-              res.on('data', (c) => { data += c; });
-              res.on('end', () => resolve(data));
-            }).on('error', reject);
-          });
-        })();
-        // Sync fallback: run a tiny fetch in a child node process. Shell-free —
-        // execFileSync runs the node binary directly (no /bin/sh) and the URL is
-        // passed as an argv value, never interpolated into a command string.
-        const { execFileSync } = require('child_process');
-        const SYNC_FETCH = "const u=process.argv[1];const h=require(u.startsWith('https')?'https':'http');let d='';h.get(u,r=>{r.on('data',c=>d+=c);r.on('end',()=>process.stdout.write(d))}).on('error',()=>process.exit(1))";
-        const out = execFileSync(process.execPath, ['-e', SYNC_FETCH, extendsVal], { timeout: 10000, encoding: 'utf8' });
-        const parsed = JSON.parse(out);
-        if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
-        fs.writeFileSync(cachePath, JSON.stringify(parsed), 'utf8');
-        return parsed;
-      } catch (err) {
-        process.stderr.write(`[sigmap] config extends: could not fetch ${extendsVal}: ${err.message}\n`);
-        if (fs.existsSync(cachePath)) {
-          try { return JSON.parse(fs.readFileSync(cachePath, 'utf8')); } catch (_) {}
-        }
-        return {};
-      }
+      return loadRemoteBase(extendsVal, cwd);
     }
 
     // Local file path
@@ -4710,6 +4789,15 @@ __factories["./src/config/loader"] = function(module, exports) {
     }
     merged._userKeys = _userKeys;
 
+    // `exactness.typescript` loads the project's own `typescript` package and runs it in-process:
+    // in a clone, that is the repository's code. A config file travels with its repository, so it
+    // switches the tier on only when the user allows project commands for this run, the same
+    // variable `exactness.lspServers` needs. (A remote base never sets it: stripRemoteCommands.)
+    if (isPlainObject(merged.exactness) && merged.exactness.typescript === true && process.env.SIGMAP_TRUST_PROJECT_COMMANDS !== '1') {
+      merged.exactness = Object.assign({}, merged.exactness, { typescript: false });
+      process.stderr.write('[sigmap] exactness.typescript ignored: it runs the project\'s own typescript package; set SIGMAP_TRUST_PROJECT_COMMANDS=1 to allow it\n');
+    }
+
     return _applyJvmDepth(merged, cwd, userConfig.maxDepth !== undefined);
   }
 
@@ -4717,7 +4805,7 @@ __factories["./src/config/loader"] = function(module, exports) {
     return JSON.parse(JSON.stringify(obj));
   }
 
-  module.exports = { loadConfig, loadBaseConfig };
+  module.exports = { loadConfig, loadBaseConfig, checkBaseUrl };
   
 };
 
@@ -13911,6 +13999,34 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
     '.rs': ['rust-analyzer'],
   };
 
+  // A config file travels with its repository, so on its own it may choose among the
+  // servers SigMap already knows and nothing else: the bare name, plus arguments that
+  // only pick the transport (clangd's `--query-driver`, for one, runs programs). Any
+  // other command needs the user's say-so from outside the project.
+  const KNOWN_SERVERS = new Set(Object.values(DEFAULT_SERVERS).map((cmd) => cmd[0]));
+  const TRANSPORT_ARGS = new Set(['--stdio', '-stdio', 'stdio', 'serve']);
+  const TRUST_ENV = 'SIGMAP_TRUST_PROJECT_COMMANDS';
+  const _warnedExts = new Set();
+
+  /**
+   * The command for an extension: the config's override when it may be run, else the
+   * built-in one. An empty override still turns the extension off.
+   * @param {string} ext
+   * @param {object} [overrides] - `exactness.lspServers`
+   * @returns {string[]|undefined}
+   */
+  function serverFor(ext, overrides) {
+    const own = overrides && Object.prototype.hasOwnProperty.call(overrides, ext) ? overrides[ext] : null;
+    if (!own) return DEFAULT_SERVERS[ext];
+    if (!Array.isArray(own) || own.length === 0 || process.env[TRUST_ENV] === '1') return own;
+    if (KNOWN_SERVERS.has(own[0]) && own.slice(1).every((arg) => TRANSPORT_ARGS.has(arg))) return own;
+    if (!_warnedExts.has(ext)) {
+      _warnedExts.add(ext);
+      process.stderr.write(`[sigmap] exactness.lspServers[${JSON.stringify(ext)}] ignored: a config file may name only ${[...KNOWN_SERVERS].join(', ')}, by bare name with transport arguments. Set ${TRUST_ENV}=1 to run other commands.\n`);
+    }
+    return DEFAULT_SERVERS[ext];
+  }
+
   const LANGUAGE_IDS = {
     '.c': 'c', '.cc': 'cpp', '.cpp': 'cpp', '.cxx': 'cpp',
     '.h': 'cpp', '.hpp': 'cpp', '.hh': 'cpp',
@@ -13929,24 +14045,30 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
   // flag on but no server pays one fast ENOENT, not one per file), and the
   // cache file is loaded once and written through on miss.
   const _deadServers = new Set();
-  const _serverStat = new Map(); // cmd key → binary stat fragment | null
+  const _serverStat = new Map(); // project + command name → { program, stat } | null
   let _cache = null;
   let _cachePath = null;
   const _labels = new Set();
 
-  function _resolveBinaryStat(cmd0) {
-    if (_serverStat.has(cmd0)) return _serverStat.get(cmd0);
+  const { findOnPath } = __require('./src/util/resolve-program');
+
+  /**
+   * The program to spawn for a command name, with the size and mtime that key the cache.
+   * A name with a directory part is the user's own explicit choice and is used as it is.
+   * @returns {{ program: string, stat: string }|null} null when there is nothing to run
+   */
+  function _resolveServer(cmd0, projectDir) {
+    const key = `${projectDir || ''}\0${cmd0}`;
+    if (_serverStat.has(key)) return _serverStat.get(key);
     let out = null;
-    const candidates = path.isAbsolute(cmd0)
-      ? [cmd0]
-      : String(process.env.PATH || '').split(path.delimiter).map((d) => path.join(d, cmd0));
-    for (const c of candidates) {
+    const program = /[\\/]/.test(cmd0) ? cmd0 : findOnPath(cmd0, projectDir);
+    if (program) {
       try {
-        const st = fs.statSync(c);
-        if (st.isFile()) { out = `${st.size}:${Math.round(st.mtimeMs)}`; break; }
+        const st = fs.statSync(program);
+        if (st.isFile()) out = { program, stat: `${st.size}:${Math.round(st.mtimeMs)}` };
       } catch (_) {}
     }
-    _serverStat.set(cmd0, out);
+    _serverStat.set(key, out);
     return out;
   }
 
@@ -14023,22 +14145,24 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
   function extractViaLsp(filePath, src, serverOverrides, cwd) {
     if (!src || typeof src !== 'string') return null;
     const ext = path.extname(filePath).toLowerCase();
-    const cmd = (serverOverrides && serverOverrides[ext]) || DEFAULT_SERVERS[ext];
+    const cmd = serverFor(ext, serverOverrides);
     if (!Array.isArray(cmd) || cmd.length === 0) return null;
     const cmdKey = cmd.join(' ');
     if (_deadServers.has(cmdKey)) return null;
 
-    const binStat = _resolveBinaryStat(cmd[0]);
+    const server = _resolveServer(cmd[0], cwd);
+    if (!server) {
+      _deadServers.add(cmdKey);
+      return null;
+    }
     const cache = cwd ? _loadCache(cwd) : null;
-    const key = binStat
-      ? `${crypto.createHash('sha1').update(src).digest('hex')}|${cmdKey}|${binStat}`
-      : null;
-    if (cache && key && Array.isArray(cache.entries[key])) {
+    const key = `${crypto.createHash('sha1').update(src).digest('hex')}|${cmdKey}|${server.stat}`;
+    if (cache && Array.isArray(cache.entries[key])) {
       return { sigs: cache.entries[key], label: cache.servers[cmdKey] || null };
     }
 
     const languageId = LANGUAGE_IDS[ext] || 'plaintext';
-    const out = documentSymbols(cmd, filePath, src, languageId);
+    const out = documentSymbols([server.program, ...cmd.slice(1)], filePath, src, languageId);
     if (!out || out.missing || !out.symbols) {
       if (out && out.missing) _deadServers.add(cmdKey);
       return null;
@@ -14067,7 +14191,7 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
     return [..._labels].sort();
   }
 
-  module.exports = { extractViaLsp, acceptLabel, toolchainLabels, DEFAULT_SERVERS };
+  module.exports = { extractViaLsp, serverFor, acceptLabel, toolchainLabels, DEFAULT_SERVERS };
   
 };
 
@@ -16865,6 +16989,7 @@ __factories["./src/extractors/python"] = function(module, exports) {
   const path = require('path');
   const { lineAt } = __require('./src/extractors/line-anchor');
   const { capWithNotice } = __require('./src/util/truncate');
+  const { resolveProgram } = __require('./src/util/resolve-program');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
   // governs output rather than a literal buried here, and omissions are disclosed (#576).
@@ -16964,7 +17089,9 @@ __factories["./src/extractors/python"] = function(module, exports) {
   function runBatchChunk(scriptPath, files, timeoutMs) {
     const { spawnSync } = require('child_process');
     const out = { results: new Map(), version: null, error: null, missing: false };
-    const r = spawnSync('python3', [scriptPath, '--batch'], {
+    const python = resolveProgram('python3');
+    if (python === null) { out.missing = true; return out; }
+    const r = spawnSync(python, [scriptPath, '--batch'], {
       input: files.map((f) => JSON.stringify(f)).join('\n') + '\n',
       encoding: 'utf8',
       timeout: timeoutMs,
@@ -17069,7 +17196,9 @@ __factories["./src/extractors/python"] = function(module, exports) {
     if (!_astVersion) {
       try {
         const { execFileSync } = require('child_process');
-        const v = execFileSync('python3', ['-c', 'import sys; print("%d.%d" % sys.version_info[:2])'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
+        const python = resolveProgram('python3');
+        if (python === null) return null;
+        const v = execFileSync(python, ['-c', 'import sys; print("%d.%d" % sys.version_info[:2])'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
         if (/^\d+\.\d+$/.test(v.trim())) _astVersion = v.trim();
       } catch (_) {}
     }
@@ -17090,7 +17219,9 @@ __factories["./src/extractors/python"] = function(module, exports) {
       const { execFileSync } = require('child_process');
       const scriptPath = resolvePythonAstScript();
       if (!scriptPath) return null;
-      const result = execFileSync('python3', [scriptPath, filePath], {
+      const python = resolveProgram('python3');
+      if (python === null) return null;
+      const result = execFileSync(python, [scriptPath, filePath], {
         timeout: 5000,
         encoding: 'utf8',
       });
@@ -30320,6 +30451,7 @@ __factories["./src/mcp/install"] = function(module, exports) {
   const path = require('path');
   const os   = require('os');
   const { spawnSync } = require('child_process');
+  const { resolveProgram } = __require('./src/util/resolve-program');
 
   // Config shapes the supported clients use.
   //  - 'json'  → { mcpServers: { sigmap: { command, args } } }
@@ -30548,13 +30680,19 @@ __factories["./src/mcp/install"] = function(module, exports) {
   function verifyClient(client, opts = {}) {
     const reader = HOST_READERS[client];
     if (!reader) return { status: 'not-applicable' };
-    const result = spawnSync(reader.command, reader.args, {
+    // The host CLI is looked up on PATH here, never by the bare name: on Windows that would start a
+    // `claude.exe` from the project this runs in. An npm-installed CLI is a .cmd shim and needs a shell,
+    // which is given the absolute path.
+    const program = resolveProgram(reader.command, opts.cwd, { shims: true, env: opts.env });
+    if (program === null) return { status: 'unavailable', command: reader.command, hint: reader.hint };
+    const shim = process.platform === 'win32' && /\.(cmd|bat)$/i.test(program);
+    const result = spawnSync(shim ? `"${program}"` : program, reader.args, {
       cwd: opts.cwd || process.cwd(),
       env: opts.env || process.env,
       encoding: 'utf8',
       timeout: 15000,
       windowsHide: true,
-      shell: process.platform === 'win32',
+      shell: shim,
     });
     const output = `${result.stdout || ''}\n${result.stderr || ''}`;
     if ((result.error && result.error.code === 'ENOENT') || result.status === 127 || /is not recognized as (?:a name of a cmdlet|an internal or external command)|command not found/i.test(output)) {
@@ -40554,7 +40692,7 @@ __factories["./src/util/git"] = function(module, exports) {
   /**
    * Shell-free git invocation.
    *
-   * Uses `execFileSync('git', [...])`, which executes the git binary directly —
+   * Uses `execFileSync(<git>, [...])`, which executes the git binary directly —
    * it never spawns a system shell (`/bin/sh -c`). That means:
    *   - no shell-injection surface (arguments are passed as an array, never
    *     interpolated into a command string), and
@@ -40564,9 +40702,13 @@ __factories["./src/util/git"] = function(module, exports) {
    */
 
   const { execFileSync } = require('child_process');
+  const { resolveProgram, notFoundError } = __require('./src/util/resolve-program');
 
   function git(args, opts = {}) {
-    return execFileSync('git', args, {
+    // never the bare name: on Windows that starts a `git.exe` from the repository being read
+    const program = resolveProgram('git', opts.cwd);
+    if (program === null) throw notFoundError('git');
+    return execFileSync(program, args, {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
       ...opts,
@@ -41189,6 +41331,93 @@ __factories["./src/util/post-commit-hook"] = function(module, exports) {
   }
 
   module.exports = { HOOK_FLAG, hookLine, isOwnLine, scriptOf, installPostCommitHook, inspectPostCommitHook };
+  
+};
+
+// ── ./src/util/resolve-program ──
+__factories["./src/util/resolve-program"] = function(module, exports) {
+  
+  /**
+   * Which program a bare name starts.
+   *
+   * Node hands a name with no directory part (`git`) to the operating system, and on
+   * Windows libuv looks in the CURRENT DIRECTORY before PATH. SigMap runs inside the
+   * repository it reads, so a `git.exe` committed to a clone would be started by every
+   * `git` call, with no configuration at all. A relative PATH entry means the current
+   * directory too. `NoDefaultCurrentDirectoryInExePath` is not read by libuv, so the only
+   * reliable defence is not to hand the OS a bare name: turn it into the path of the first
+   * executable on an absolute PATH entry, and run that.
+   *
+   * Elsewhere the OS never looks in the current directory for a bare name, so
+   * `resolveProgram` returns the name as it is and nothing changes.
+   *
+   * Zero dependencies, deterministic.
+   */
+
+  const fs = require('fs');
+  const path = require('path');
+
+  // npm's node_modules/.bin entries are inside a project, and a project is what is being read.
+  const NPM_BIN_DIR = /(^|[\\/])node_modules[\\/]\.bin[\\/]?$/;
+
+  /**
+   * The first executable called `name` on an absolute PATH entry that is not the project or
+   * the current directory. The name is never handed to the OS as it is.
+   *
+   * @param {string} name - command with no directory part
+   * @param {string} [projectDir]
+   * @param {{ platform?: string, env?: object, shims?: boolean }} [opts]
+   *   `shims` also accepts `.cmd` and `.bat` (npm-installed command-line tools on Windows)
+   * @returns {string|null} absolute path
+   */
+  function findOnPath(name, projectDir, opts = {}) {
+    const platform = opts.platform || process.platform;
+    const env = opts.env || process.env;
+    const hasExt = /\.(exe|com)$/i.test(name) || (opts.shims && /\.(cmd|bat)$/i.test(name));
+    const suffixes = platform === 'win32' && !hasExt ? (opts.shims ? ['.exe', '.com', '.cmd', '.bat'] : ['.exe', '.com']) : [''];
+    // compared as real paths: the project is often reached through a symlink
+    const real = (d) => { try { return fs.realpathSync(d); } catch (_) { return path.resolve(d); } };
+    const own = new Set([process.cwd(), projectDir || process.cwd()].map(real));
+    for (const dir of String(env.PATH || env.Path || '').split(path.delimiter)) {
+      if (!path.isAbsolute(dir) || NPM_BIN_DIR.test(dir) || own.has(real(dir))) continue;
+      for (const suffix of suffixes) {
+        const candidate = path.join(dir, name + suffix);
+        try {
+          if (!fs.statSync(candidate).isFile()) continue;
+          fs.accessSync(candidate, fs.constants.X_OK);
+          return candidate;
+        } catch (_) {}
+      }
+    }
+    return null;
+  }
+
+  /**
+   * What to pass to `spawn`/`execFile` for a bare program name. On Windows an absolute path
+   * (or null when there is no such program on PATH); elsewhere the name itself. A name with a
+   * directory part is the caller's own choice and is returned as it is.
+   *
+   * @returns {string|null} null means "not installed": treat it as the OS's ENOENT
+   */
+  function resolveProgram(name, projectDir, opts = {}) {
+    if (/[\\/]/.test(name)) return name;
+    if ((opts.platform || process.platform) !== 'win32') return name;
+    return findOnPath(name, projectDir, opts);
+  }
+
+  /** The error `spawn` gives for a program that is not there, for a caller that never got to spawn. */
+  function notFoundError(name) {
+    const err = new Error(`spawn ${name} ENOENT`);
+    err.code = 'ENOENT';
+    return err;
+  }
+
+  /** A `spawnSync` result for a program that is not there. */
+  function notFoundResult(name) {
+    return { pid: 0, output: null, stdout: '', stderr: '', status: null, signal: null, error: notFoundError(name) };
+  }
+
+  module.exports = { findOnPath, resolveProgram, notFoundError, notFoundResult };
   
 };
 
@@ -45337,7 +45566,11 @@ const os = require('os');
 // capability for supply-chain scanners. stderr is discarded by default.
 function __git(args, opts = {}) {
   const { execFileSync } = require('child_process');
-  return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], ...opts });
+  // never the bare name: on Windows that starts a `git.exe` from the repository being read
+  const { resolveProgram, notFoundError } = requireSourceOrBundled('./src/util/resolve-program');
+  const program = resolveProgram('git', opts.cwd);
+  if (program === null) throw notFoundError('git');
+  return execFileSync(program, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], ...opts });
 }
 function __tryGit(args, opts = {}) {
   try { return __git(args, opts).toString().trim(); }
@@ -46317,7 +46550,9 @@ function buildDiffSectionFromBase(cwd, baseRef, currentEntries, config) {
     let baseSrc = '';
     try {
       const { execFileSync } = require('child_process');
-      baseSrc = execFileSync('git', ['show', `${baseRef}:${rel}`], {
+      const gitProgram = requireSourceOrBundled('./src/util/resolve-program').resolveProgram('git', cwd);
+      if (gitProgram === null) throw new Error('git not found');
+      baseSrc = execFileSync(gitProgram, ['show', `${baseRef}:${rel}`], {
         cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
       });
     } catch (_) {
@@ -50314,7 +50549,10 @@ function main() {
       const [clipBin, clipArgs] = process.platform === 'darwin'
         ? ['pbcopy', []]
         : ['xclip', ['-selection', 'clipboard']];
-      execFileSync(clipBin, clipArgs, { input: shareText, timeout: 2000 });
+      // looked up on PATH, never by the bare name (on Windows that searches the current directory first)
+      const clipProgram = requireSourceOrBundled('./src/util/resolve-program').resolveProgram(clipBin);
+      if (clipProgram === null) throw new Error('no clipboard program');
+      execFileSync(clipProgram, clipArgs, { input: shareText, timeout: 2000 });
       console.log('\n[sigmap] Copied to clipboard.');
     } catch (_) {}
 

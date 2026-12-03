@@ -31,6 +31,34 @@ const DEFAULT_SERVERS = {
   '.rs': ['rust-analyzer'],
 };
 
+// A config file travels with its repository, so on its own it may choose among the
+// servers SigMap already knows and nothing else: the bare name, plus arguments that
+// only pick the transport (clangd's `--query-driver`, for one, runs programs). Any
+// other command needs the user's say-so from outside the project.
+const KNOWN_SERVERS = new Set(Object.values(DEFAULT_SERVERS).map((cmd) => cmd[0]));
+const TRANSPORT_ARGS = new Set(['--stdio', '-stdio', 'stdio', 'serve']);
+const TRUST_ENV = 'SIGMAP_TRUST_PROJECT_COMMANDS';
+const _warnedExts = new Set();
+
+/**
+ * The command for an extension: the config's override when it may be run, else the
+ * built-in one. An empty override still turns the extension off.
+ * @param {string} ext
+ * @param {object} [overrides] - `exactness.lspServers`
+ * @returns {string[]|undefined}
+ */
+function serverFor(ext, overrides) {
+  const own = overrides && Object.prototype.hasOwnProperty.call(overrides, ext) ? overrides[ext] : null;
+  if (!own) return DEFAULT_SERVERS[ext];
+  if (!Array.isArray(own) || own.length === 0 || process.env[TRUST_ENV] === '1') return own;
+  if (KNOWN_SERVERS.has(own[0]) && own.slice(1).every((arg) => TRANSPORT_ARGS.has(arg))) return own;
+  if (!_warnedExts.has(ext)) {
+    _warnedExts.add(ext);
+    process.stderr.write(`[sigmap] exactness.lspServers[${JSON.stringify(ext)}] ignored: a config file may name only ${[...KNOWN_SERVERS].join(', ')}, by bare name with transport arguments. Set ${TRUST_ENV}=1 to run other commands.\n`);
+  }
+  return DEFAULT_SERVERS[ext];
+}
+
 const LANGUAGE_IDS = {
   '.c': 'c', '.cc': 'cpp', '.cpp': 'cpp', '.cxx': 'cpp',
   '.h': 'cpp', '.hpp': 'cpp', '.hh': 'cpp',
@@ -49,24 +77,30 @@ const LEAF_KINDS = new Set([6, 7, 8, 9, 12, 13, 14]); // method, property, field
 // flag on but no server pays one fast ENOENT, not one per file), and the
 // cache file is loaded once and written through on miss.
 const _deadServers = new Set();
-const _serverStat = new Map(); // cmd key → binary stat fragment | null
+const _serverStat = new Map(); // project + command name → { program, stat } | null
 let _cache = null;
 let _cachePath = null;
 const _labels = new Set();
 
-function _resolveBinaryStat(cmd0) {
-  if (_serverStat.has(cmd0)) return _serverStat.get(cmd0);
+const { findOnPath } = require('../util/resolve-program');
+
+/**
+ * The program to spawn for a command name, with the size and mtime that key the cache.
+ * A name with a directory part is the user's own explicit choice and is used as it is.
+ * @returns {{ program: string, stat: string }|null} null when there is nothing to run
+ */
+function _resolveServer(cmd0, projectDir) {
+  const key = `${projectDir || ''}\0${cmd0}`;
+  if (_serverStat.has(key)) return _serverStat.get(key);
   let out = null;
-  const candidates = path.isAbsolute(cmd0)
-    ? [cmd0]
-    : String(process.env.PATH || '').split(path.delimiter).map((d) => path.join(d, cmd0));
-  for (const c of candidates) {
+  const program = /[\\/]/.test(cmd0) ? cmd0 : findOnPath(cmd0, projectDir);
+  if (program) {
     try {
-      const st = fs.statSync(c);
-      if (st.isFile()) { out = `${st.size}:${Math.round(st.mtimeMs)}`; break; }
+      const st = fs.statSync(program);
+      if (st.isFile()) out = { program, stat: `${st.size}:${Math.round(st.mtimeMs)}` };
     } catch (_) {}
   }
-  _serverStat.set(cmd0, out);
+  _serverStat.set(key, out);
   return out;
 }
 
@@ -143,22 +177,24 @@ function _render(symbols) {
 function extractViaLsp(filePath, src, serverOverrides, cwd) {
   if (!src || typeof src !== 'string') return null;
   const ext = path.extname(filePath).toLowerCase();
-  const cmd = (serverOverrides && serverOverrides[ext]) || DEFAULT_SERVERS[ext];
+  const cmd = serverFor(ext, serverOverrides);
   if (!Array.isArray(cmd) || cmd.length === 0) return null;
   const cmdKey = cmd.join(' ');
   if (_deadServers.has(cmdKey)) return null;
 
-  const binStat = _resolveBinaryStat(cmd[0]);
+  const server = _resolveServer(cmd[0], cwd);
+  if (!server) {
+    _deadServers.add(cmdKey);
+    return null;
+  }
   const cache = cwd ? _loadCache(cwd) : null;
-  const key = binStat
-    ? `${crypto.createHash('sha1').update(src).digest('hex')}|${cmdKey}|${binStat}`
-    : null;
-  if (cache && key && Array.isArray(cache.entries[key])) {
+  const key = `${crypto.createHash('sha1').update(src).digest('hex')}|${cmdKey}|${server.stat}`;
+  if (cache && Array.isArray(cache.entries[key])) {
     return { sigs: cache.entries[key], label: cache.servers[cmdKey] || null };
   }
 
   const languageId = LANGUAGE_IDS[ext] || 'plaintext';
-  const out = documentSymbols(cmd, filePath, src, languageId);
+  const out = documentSymbols([server.program, ...cmd.slice(1)], filePath, src, languageId);
   if (!out || out.missing || !out.symbols) {
     if (out && out.missing) _deadServers.add(cmdKey);
     return null;
@@ -187,4 +223,4 @@ function toolchainLabels() {
   return [..._labels].sort();
 }
 
-module.exports = { extractViaLsp, acceptLabel, toolchainLabels, DEFAULT_SERVERS };
+module.exports = { extractViaLsp, serverFor, acceptLabel, toolchainLabels, DEFAULT_SERVERS };

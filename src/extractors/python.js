@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { lineAt } = require('./line-anchor');
 const { capWithNotice } = require('../util/truncate');
+const { resolveProgram } = require('../util/resolve-program');
 
 // Ceiling sits above the default `maxSigsPerFile` so the configured budget
 // governs output rather than a literal buried here, and omissions are disclosed (#576).
@@ -103,7 +104,9 @@ function statKey(p) {
 function runBatchChunk(scriptPath, files, timeoutMs) {
   const { spawnSync } = require('child_process');
   const out = { results: new Map(), version: null, error: null, missing: false };
-  const r = spawnSync('python3', [scriptPath, '--batch'], {
+  const python = resolveProgram('python3');
+  if (python === null) { out.missing = true; return out; }
+  const r = spawnSync(python, [scriptPath, '--batch'], {
     input: files.map((f) => JSON.stringify(f)).join('\n') + '\n',
     encoding: 'utf8',
     timeout: timeoutMs,
@@ -208,7 +211,9 @@ function toolchainLabel() {
   if (!_astVersion) {
     try {
       const { execFileSync } = require('child_process');
-      const v = execFileSync('python3', ['-c', 'import sys; print("%d.%d" % sys.version_info[:2])'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
+      const python = resolveProgram('python3');
+      if (python === null) return null;
+      const v = execFileSync(python, ['-c', 'import sys; print("%d.%d" % sys.version_info[:2])'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
       if (/^\d+\.\d+$/.test(v.trim())) _astVersion = v.trim();
     } catch (_) {}
   }
@@ -229,7 +234,9 @@ function tryNativeExtract(filePath) {
     const { execFileSync } = require('child_process');
     const scriptPath = resolvePythonAstScript();
     if (!scriptPath) return null;
-    const result = execFileSync('python3', [scriptPath, filePath], {
+    const python = resolveProgram('python3');
+    if (python === null) return null;
+    const result = execFileSync(python, [scriptPath, filePath], {
       timeout: 5000,
       encoding: 'utf8',
     });
