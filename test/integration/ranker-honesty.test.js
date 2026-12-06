@@ -224,7 +224,9 @@ test('file-class catches root docs and CI, but not source that merely sounds lik
 });
 
 test('the budget drop-order and the ranker share one definition', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src/retrieval/ranker.js'), 'utf8');
+  // the ranker is one surface split over ranker*.js (#1115): read them together
+  const src = fs.readdirSync(path.join(ROOT, 'src', 'retrieval')).filter((n) => /^ranker.*\.js$/.test(n))
+    .map((n) => fs.readFileSync(path.join(ROOT, 'src', 'retrieval', n), 'utf8')).join('\n');
   assert.ok(/require\('\.\.\/util\/file-class'\)/.test(src),
     'the ranker must consume src/util/file-class.js rather than inline its own copy');
   const bundle = fs.readFileSync(CLI, 'utf8');

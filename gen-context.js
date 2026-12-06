@@ -23833,19 +23833,614 @@ __factories["./src/graph/call-graph"] = function(module, exports) {
    *
    * @module src/graph/call-graph
    */
-
   const fs = require('fs');
   const path = require('path');
   const { build } = __require('./src/graph/builder');
   const { resolveGraphDirs, configuredSrcDirs } = __require('./src/graph/src-dirs');
+  const { graphKey } = __require('./src/graph/path-key');
+
+  const { _walk, buildTypeMap, callsInRange, countDynamicLoads, receiverCallsInRange } = __require('./src/graph/call-graph-calls');
+  const { CALL_GRAPH_EXTS, CALL_GRAPH_FAMILIES, DEFAULT_WALK_DEPTH, GO_EXTS, JAVA_EXTS, extractDefs, javaTypeDecl, maskFor, maskJs, maskPy, maskRust, symId, toRel } = __require('./src/graph/call-graph-lang');
+
+  // Kept beside its callers: the call graph resolves a call to a definition in the same file first,
+  // and this file's calls to normalizePath must keep resolving here, not to another module's copy.
+  function normalizePath(p) { return graphKey(p); }
+
+  /**
+   * Build the method-level call-graph for a project.
+   *
+   * @param {string} cwd
+   * @param {object} [opts]
+   * @param {string[]} [opts.srcDirs=['src','app','lib']]
+   * @param {string[]} [opts.exclude]
+   * @param {string[]} [opts.files]  explicit absolute file list (skips the walk)
+   * @returns {{
+   *   forward: Map<string,string[]>,   // callerId → calleeIds
+   *   reverse: Map<string,string[]>,   // calleeId → callerIds
+   *   defs:    Map<string,{file:string,name:string,line:number}>
+   * }}
+   */
+  function buildCallGraph(cwd, opts = {}) {
+    let files = opts.files ? opts.files.map((f) => path.resolve(f)) : [];
+    let srcDirs = opts.srcDirs;
+    let exclude = opts.exclude;
+    if (!opts.files) {
+      // Same resolution as the dependency graph (#560, #934): explicit opts →
+      // the project's own config → the source roots detection chose plus the
+      // historical defaults. Without the last step this is empty on any repo
+      // whose sources are not under src/app/lib — and so is `--callers`.
+      if (srcDirs == null) {
+        const dirs = resolveGraphDirs(cwd, ['src', 'app', 'lib']);
+        srcDirs = dirs.srcDirs;
+        if (exclude == null && dirs.exclude) exclude = dirs.exclude;
+      }
+    }
+    const excludeSet = new Set(exclude || ['node_modules', '.git', 'dist', 'build', 'coverage', 'vendor']);
+    if (!opts.files) {
+      for (const sd of srcDirs) {
+        const abs = path.resolve(cwd, sd);
+        if (fs.existsSync(abs)) _walk(abs, excludeSet, files, 0, opts.maxDepth);
+      }
+      // Roots may nest (`.` beside `src`); a file is one node however often the
+      // walk reached it.
+      files = [...new Set(files)];
+    }
+
+    // File-level import graph (for precise call-site resolution). Keys normalized.
+    let fileGraph;
+    try { fileGraph = build(files, cwd); } catch (_) { fileGraph = { forward: new Map() }; }
+
+    // Per-file definitions + name→file lookups.
+    const perFileDefs = new Map();   // absFile → def[]
+    const defsByName = new Map();     // absFile → Map<name, symbolId[]>
+    const normToAbs = new Map();      // normalized abs → abs
+    const defs = new Map();           // symbolId → {file,name,line}
+
+    // JVM convention: a public type lives in a file of the same name. This is the
+    // deterministic type→file mapping receiver resolution needs, with no AST.
+    const fileByTypeName = new Map();   // 'UserService' → [absFile]
+    for (const f of files) {
+      const ext = path.extname(f).toLowerCase();
+      if (JAVA_EXTS.has(ext)) {
+        const base = path.basename(f, path.extname(f));
+        if (!fileByTypeName.has(base)) fileByTypeName.set(base, []);
+        fileByTypeName.get(base).push(f);
+      }
+    }
+
+    // interface/superclass name → implementing files, for the Spring hop below.
+    const implsByType = new Map();     // 'PaymentService' → [{ file, isBean, isPrimary }]
+    for (const f of files) {
+      if (!JAVA_EXTS.has(path.extname(f).toLowerCase())) continue;
+      let decl;
+      try { decl = javaTypeDecl(maskJs(fs.readFileSync(f, 'utf8'))); } catch (_) { continue; }
+      if (!decl) continue;
+      for (const sup of decl.supers) {
+        if (!implsByType.has(sup)) implsByType.set(sup, []);
+        implsByType.get(sup).push({ file: f, isBean: decl.isBean, isPrimary: decl.isPrimary });
+      }
+    }
+
+    /**
+     * The single implementing file for a type, or null when it is ambiguous.
+     * One implementation resolves outright; several resolve only via @Primary.
+     * Anything still ambiguous yields no edge — polymorphism is not guessed.
+     */
+    const soleImpl = (typeName) => {
+      const cands = implsByType.get(typeName) || [];
+      if (cands.length === 1) return cands[0].file;
+      const primary = cands.filter((c) => c.isPrimary);
+      if (primary.length === 1) return primary[0].file;
+      return null;
+    };
+
+    // #768: a zero here means "no edge was found", not "no caller exists". The
+    // two systematic blind spots are counted while scanning so the formatter can
+    // say which, instead of asserting a safety property the graph cannot support.
+    let dynamicLoads = 0;
+    for (const f of files) {
+      normToAbs.set(normalizePath(path.resolve(f)), path.resolve(f));
+      let src;
+      try { src = fs.readFileSync(f, 'utf8'); } catch (_) { continue; }
+      dynamicLoads += countDynamicLoads(src);
+      const fileDefs = extractDefs(f, src);
+      if (!fileDefs) continue;
+      perFileDefs.set(f, fileDefs);
+      const byName = new Map();
+      for (const d of fileDefs) {
+        const id = symId(cwd, f, d.name);
+        defs.set(id, { file: toRel(cwd, f), name: d.name, line: d.line });
+        if (!byName.has(d.name)) byName.set(d.name, []);
+        byName.get(d.name).push(id);
+      }
+      defsByName.set(f, byName);
+    }
+
+    const forward = new Map();
+    const reverse = new Map();
+    // Additive: `forward`/`reverse` keep their existing shape, so every current
+    // consumer is unaffected. Confidence is looked up by "from\u0000to".
+    const edgeConfidence = new Map();
+    const addEdge = (from, to, confidence) => {
+      if (from === to) return;
+      if (!forward.has(from)) forward.set(from, new Set());
+      forward.get(from).add(to);
+      if (!reverse.has(to)) reverse.set(to, new Set());
+      reverse.get(to).add(from);
+      if (confidence) {
+        const k = from + '\u0000' + to;
+        // A 'high' resolution never loses to a later 'medium' one.
+        if (edgeConfidence.get(k) !== 'high') edgeConfidence.set(k, confidence);
+      }
+    };
+
+    for (const [f, fileDefs] of perFileDefs.entries()) {
+      const masked = maskFor(f, fs.readFileSync(f, 'utf8'));
+      // resolution scope: this file's defs, then directly-imported files' defs
+      const importedAbs = (fileGraph.forward.get(normalizePath(path.resolve(f))) || [])
+        .map((nf) => normToAbs.get(nf)).filter(Boolean);
+      // Go/Java: same-package symbols are visible with no import statement, and
+      // a package is (in practice) a directory — extend the scope to same-dir
+      // same-language siblings. Sorted for deterministic resolution order.
+      const ext = path.extname(f).toLowerCase();
+      if (GO_EXTS.has(ext) || JAVA_EXTS.has(ext)) {
+        const siblings = [...perFileDefs.keys()]
+          .filter((o) => o !== f && path.dirname(o) === path.dirname(f) && path.extname(o).toLowerCase() === ext)
+          .sort();
+        importedAbs.push(...siblings);
+      }
+      // Receiver types come from declarations anywhere in the file: fields are
+      // declared outside any method body, locals inside one.
+      const typeMap = JAVA_EXTS.has(ext) ? buildTypeMap(masked) : null;
+      // Types reachable from this file, by name — imports first, then same-package
+      // siblings, so an import always wins over a coincidental sibling name.
+      const scopeByTypeName = new Map();
+      if (typeMap) {
+        for (const imp of importedAbs) {
+          const base = path.basename(imp, path.extname(imp));
+          if (!scopeByTypeName.has(base)) scopeByTypeName.set(base, imp);
+        }
+      }
+
+      for (const d of fileDefs) {
+        const callerId = symId(cwd, f, d.name);
+        if (!forward.has(callerId)) forward.set(callerId, new Set()); // ensure node exists
+        const callees = callsInRange(masked, d.bodyStart, d.bodyEnd);
+        for (const nm of callees) {
+          const local = (defsByName.get(f) || new Map()).get(nm);
+          if (local && local.length) { for (const id of local) addEdge(callerId, id, 'high'); continue; }
+          for (const imp of importedAbs) {
+            const ids = (defsByName.get(imp) || new Map()).get(nm);
+            if (ids && ids.length) { for (const id of ids) addEdge(callerId, id, 'high'); break; }
+          }
+        }
+
+        // `receiver.method(` — resolve the receiver's declared type to a file.
+        if (!typeMap) continue;
+        for (const { receiver, method } of receiverCallsInRange(masked, d.bodyStart, d.bodyEnd)) {
+          // A receiver that is itself a type name is a static call: `Foo.bar()`.
+          const typeName = typeMap.get(receiver)
+            || (fileByTypeName.has(receiver) ? receiver : null);
+          if (!typeName) continue;                 // unknown receiver → no edge, never a guess
+
+          let target = scopeByTypeName.get(typeName);
+          let confidence = 'high';                 // typed receiver, resolved in scope
+          if (!target) {
+            const candidates = fileByTypeName.get(typeName) || [];
+            if (candidates.length !== 1) continue; // ambiguous or absent → no edge
+            target = candidates[0];
+            confidence = 'medium';                 // type known, but not in this file's scope
+          }
+          const ids = (defsByName.get(target) || new Map()).get(method);
+          if (ids && ids.length) for (const id of ids) addEdge(callerId, id, confidence);
+
+          // Spring: the call names the interface, but the code that runs — and
+          // that a reviewer changes — lives in the implementation. Both edges are
+          // true, so both are recorded; without the second, blast radius on an
+          // implementation is empty.
+          const implFile = soleImpl(typeName);
+          if (implFile && implFile !== target) {
+            const implIds = (defsByName.get(implFile) || new Map()).get(method);
+            if (implIds && implIds.length) for (const id of implIds) addEdge(callerId, id, confidence);
+          }
+        }
+      }
+    }
+
+    const toArr = (mapOfSets) => {
+      const out = new Map();
+      for (const [k, set] of mapOfSets.entries()) out.set(k, [...set]);
+      return out;
+    };
+    const scopeRoots = opts.files ? ['(explicit file list)'] : srcDirs;
+    return {
+      forward: toArr(forward), reverse: toArr(reverse), defs, edgeConfidence,
+      scope: { roots: scopeRoots, files: files.length, dynamicLoads },
+      // The exclusions this walk used, so "what was not searched" (#979) counts
+      // the same tree. Beside `scope`, not in it: `scope` is printed in --json.
+      exclude: [...excludeSet],
+    };
+  }
+
+  /**
+   * Collapse the symbol-level call-graph to FILE-level bidirectional edges for
+   * the ranker's neighbor boost (opt-in via `retrieval.callGraphBoost`). A file
+   * whose functions call into — or are called by — another file gets an edge in
+   * both directions. Keys are `path.resolve`-form absolute paths (matching the
+   * ranker's lookups); entries and neighbor lists are sorted for determinism.
+   *
+   * @param {string} cwd
+   * @param {object} [opts] { graph } to inject a prebuilt call graph (tests)
+   * @returns {{ forward: Map<string,string[]> }}
+   */
+  function buildCallFileGraph(cwd, opts = {}) {
+    const graph = opts.graph || buildCallGraph(cwd, opts);
+    const edges = new Map(); // absFile → Set<absFile>
+    const add = (a, b) => {
+      if (a === b) return;
+      if (!edges.has(a)) edges.set(a, new Set());
+      edges.get(a).add(b);
+    };
+    for (const [callerId, calleeIds] of graph.forward.entries()) {
+      const callerDef = graph.defs.get(callerId);
+      if (!callerDef) continue;
+      for (const calleeId of calleeIds) {
+        const calleeDef = graph.defs.get(calleeId);
+        if (!calleeDef || calleeDef.file === callerDef.file) continue;
+        // Keyed through graphKey so the file-level call graph shares ONE key space
+        // with the import graph. Previously this kept case while builder.js
+        // lowercased, so a lookup correct for one silently missed on the other.
+        const a = graphKey(path.resolve(cwd, callerDef.file));
+        const b = graphKey(path.resolve(cwd, calleeDef.file));
+        add(a, b);
+        add(b, a);
+      }
+    }
+    const forward = new Map();
+    for (const k of [...edges.keys()].sort()) forward.set(k, [...edges.get(k)].sort());
+    return { forward };
+  }
+
+  // The result for a symbol the call graph does not know. `untracked` is added
+  // only when the symbol is declared in a language the graph cannot read, so a
+  // genuinely unknown symbol's result is the shape it always was (#979).
+  function _unresolved(symbol, cwd, scope, exclude) {
+    const result = { symbol, resolved: [], direct: [], transitive: [], total: 0, unresolved: true, scope };
+    const untracked = _untrackedDeclaration(symbol, cwd);
+    if (untracked) { result.untracked = untracked; return result; }
+    // Not in the signature index either — which proves little: the index keeps
+    // 200 signatures per file at most (25 before #982), so a method of a very large
+    // class is absent from it, and so is one in a file outside the detected roots.
+    // Say what the search could not read, in the roots it searched.
+    if (scope && Array.isArray(scope.roots) && scope.roots.length) {
+      try {
+        const { censusUntracked } = __require('./src/graph/language-support');
+        const census = censusUntracked(cwd, {
+          srcDirs: scope.roots, exts: CALL_GRAPH_EXTS, exclude,
+        });
+        if (census.untracked > 0) {
+          result.unsearched = { files: census.untracked, languages: census.languages.map((l) => ({ language: l.label, files: l.files })) };
+        }
+      } catch (_) { /* the census is advice; a failure leaves the plain answer */ }
+    }
+    return result;
+  }
+
+  // Resolve a user-supplied symbol (bare name or full `file#name` id) to ids.
+  function _resolveSymbol(symbol, defs) {
+    if (defs.has(symbol)) return [symbol];
+    const ids = [];
+    for (const id of defs.keys()) if (id.slice(id.indexOf('#') + 1) === symbol) ids.push(id);
+    return ids;
+  }
+
+  // BFS over a graph map from seed ids up to maxDepth (0 = unlimited).
+  function _bfs(seedIds, graph, maxDepth) {
+    const direct = new Set();
+    const transitive = new Set();
+    const visited = new Set(seedIds);
+    let frontier = [];
+    for (const s of seedIds) for (const nb of (graph.get(s) || [])) if (!visited.has(nb)) { direct.add(nb); visited.add(nb); frontier.push(nb); }
+    let depth = 1;
+    while (frontier.length && (maxDepth === 0 || depth < maxDepth)) {
+      const next = [];
+      for (const node of frontier) for (const nb of (graph.get(node) || [])) if (!visited.has(nb)) { transitive.add(nb); visited.add(nb); next.push(nb); }
+      frontier = next; depth++;
+    }
+    return { direct: [...direct], transitive: [...transitive] };
+  }
+
+  // Whether a signature declares `name`: the identifier that ends its head (the
+  // text before the parameter list, a base-class clause or a body). `public
+  // static function slug($t)` and `class Str extends Base` both declare; a
+  // signature that merely mentions the name as a parameter or a type does not.
+  function _declaresName(sig, name) {
+    const head = String(sig).replace(/\s*:\d+(?:-\d+)?\s*$/, '')
+      .split(/[({:<]|\s+(?:extends|implements|inherits|with|where)\b/)[0];
+    const ids = head.match(/[A-Za-z_$][\w$]*/g);
+    return !!ids && ids[ids.length - 1] === name;
+  }
+
+  /**
+   * Where an unresolved symbol is declared in a language the call graph cannot
+   * read (#979). The signature index covers every language the extractors read;
+   * the call graph walks only `CALL_GRAPH_FAMILIES`, so a PHP method is "not
+   * found" there for a reason the caller deserves to hear. Null when the symbol
+   * is not in the index either (or there is no index): then it really is unknown.
+   *
+   * @returns {{ language: string, files: string[] }|null}
+   */
+  function _untrackedDeclaration(symbol, cwd) {
+    try {
+      const { callGraphSupport } = __require('./src/graph/language-support');
+      const hash = symbol.indexOf('#');
+      if (hash !== -1) {
+        // `file#name` is only a file when one exists: `Service#save` and
+        // `com.acme.Service#save` are class-qualified names, not paths.
+        const file = symbol.slice(0, hash);
+        if (!file || !fs.existsSync(path.resolve(cwd, file))) return null;
+        const s = callGraphSupport(file);
+        return s.tracked ? null : { language: s.label, files: [file] };
+      }
+      const index = __require('./src/retrieval/ranker').buildSigIndex(cwd, { full: true }); // a declaration past what the ranker reads still counts (#982)
+      const files = [];
+      const labels = new Set();
+      for (const [file, sigs] of index) {
+        const s = callGraphSupport(file);
+        if (s.tracked || !sigs.some((sig) => _declaresName(sig, symbol))) continue;
+        files.push(String(file).replace(/\\/g, '/'));
+        labels.add(s.label);
+      }
+      if (!files.length) return null;
+      return { language: [...labels].sort().join(', '), files: files.sort().slice(0, 3) };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
+   * Method-level blast radius: everything that (transitively) calls `symbol`.
+   *
+   * @param {string} symbol  bare name or `file#name`
+   * @param {string} cwd
+   * @param {object} [opts]  { depth=0, ...buildCallGraph opts }
+   * @returns {{ symbol:string, resolved:string[], direct:string[], transitive:string[], total:number, unresolved:boolean }}
+   */
+  function methodImpact(symbol, cwd, opts = {}) {
+    const graph = opts.graph || buildCallGraph(cwd, opts);
+    const ids = _resolveSymbol(symbol, graph.defs);
+    const scope = graph.scope || null;
+    if (ids.length === 0) return _unresolved(symbol, cwd, scope, graph.exclude);
+    const { direct, transitive } = _bfs(ids, graph.reverse, opts.depth || 0);
+    return { symbol, resolved: ids, direct, transitive, total: direct.length + transitive.length, unresolved: false, scope };
+  }
+
+  /**
+   * What `symbol` (transitively) calls.
+   * @returns {{ symbol:string, resolved:string[], direct:string[], transitive:string[], total:number, unresolved:boolean }}
+   */
+  function methodCallees(symbol, cwd, opts = {}) {
+    const graph = opts.graph || buildCallGraph(cwd, opts);
+    const ids = _resolveSymbol(symbol, graph.defs);
+    const scope = graph.scope || null;
+    if (ids.length === 0) return _unresolved(symbol, cwd, scope, graph.exclude);
+    const { direct, transitive } = _bfs(ids, graph.forward, opts.depth || 0);
+    return { symbol, resolved: ids, direct, transitive, total: direct.length + transitive.length, unresolved: false, scope };
+  }
+
+  // ── Formatters ───────────────────────────────────────────────────────────────
+  /**
+   * What the search actually covered, as a human clause (#768).
+   *
+   * `--callers` printed `zero method blast radius` — an affirmative safety claim
+   * — for symbols that are demonstrably called, because the graph walks srcDirs
+   * only and cannot follow dynamic module loads. It could not distinguish "no
+   * caller exists" from "no edge was found here", and that is precisely the
+   * claim a developer leans on before changing a signature. `--impact` already
+   * labels itself a lower bound; this brings the stronger claim into line.
+   */
+  function _scopeClause(scope) {
+    if (!scope) return 'lower bound — out-of-scope and dynamically-loaded callers are not resolved';
+    const roots = (scope.roots || []).join(', ') || 'the configured source roots';
+    const parts = [`searched ${roots}`];
+    if (scope.files) parts.push(`${scope.files} file(s)`);
+    let clause = `lower bound — ${parts.join(', ')}`;
+    if (scope.dynamicLoads > 0) {
+      clause += `; ${scope.dynamicLoads} dynamic module load(s) could not be followed`;
+    }
+    return clause;
+  }
+
+  function formatCallGraph(result, kind) {
+    const verb = kind === 'callees' ? 'calls' : 'callers of';
+    const lines = [`## ${kind === 'callees' ? 'Callees' : 'Callers'}: \`${result.symbol}\``, ''];
+    if (result.unresolved) {
+      lines.push('_symbol not found in the call-graph._');
+      if (result.untracked) {
+        const { callNote } = __require('./src/graph/language-support');
+        lines.push('', `_${callNote(result.untracked.language, result.untracked.files)}_`);
+      } else if (result.unsearched) {
+        const { unsearchedNote } = __require('./src/graph/language-support');
+        lines.push('', `_${unsearchedNote(result.unsearched)}_`);
+      }
+      return lines.join('\n');
+    }
+    const qualifier = _scopeClause(result.scope);
+    // Calls through a receiver (`x.m()`) draw no edge outside Java, so an empty or short
+    // list for a symbol in TypeScript, Python or Go is not a safe answer (#1074).
+    const { receiverCalls, receiverNote } = __require('./src/graph/language-support');
+    const rc = receiverCalls(result.resolved);
+    const rcLine = rc.length ? [`_${receiverNote(rc, kind)}_`] : [];
+    if (result.total === 0) {
+      lines.push(kind === 'callees'
+        ? `_no repo-defined callee found (${qualifier})._`
+        : `_no caller found (${qualifier})._`, ...(rcLine.length ? ['', ...rcLine] : []));
+      return lines.join('\n');
+    }
+    lines.push(`**Total ${verb}:** ${result.total} _(${qualifier})_`, '');
+    if (result.direct.length) { lines.push(`### Direct`); for (const id of result.direct) lines.push(`- \`${id}\``); lines.push(''); }
+    if (result.transitive.length) { lines.push(`### Transitive`); for (const id of result.transitive) lines.push(`- \`${id}\``); lines.push(''); }
+    if (rcLine.length) lines.push(...rcLine, '');
+    return lines.join('\n');
+  }
+
+  function formatCallGraphJSON(result, kind) {
+    const out = {
+      symbol: result.symbol,
+      kind: kind === 'callees' ? 'callees' : 'callers',
+      resolved: result.resolved,
+      direct: result.direct,
+      transitive: result.transitive,
+      total: result.total,
+      unresolved: result.unresolved,
+      // The same qualification the human output carries, so a machine consumer
+      // cannot read an unqualified zero either (#768).
+      lowerBound: true,
+      scope: result.scope || null,
+    };
+    // Present only for a symbol declared in a language the call graph cannot
+    // read, so every other result keeps its shape (#979).
+    if (result.untracked) {
+      out.graph = __require('./src/graph/language-support').UNSUPPORTED;
+      out.language = result.untracked.language;
+      out.declaredIn = result.untracked.files;
+    }
+    // A symbol the call graph does not know, in roots that hold files it cannot read.
+    if (result.unsearched) out.unsearched = result.unsearched;
+    // Present only for a symbol in a language whose receiver calls (`x.m()`) the graph
+    // does not fully resolve, so every other result keeps its shape (#1074).
+    const rc = __require('./src/graph/language-support').receiverCalls(result.resolved);
+    if (rc.length) out.receiverCalls = rc.map(({ language, resolved }) => ({ language, resolved }));
+    return out;
+  }
+
+  /**
+   * `buildCallFileGraph` as the RANKER's opt-in call-neighbour boost has always
+   * seen it: the project's pinned srcDirs, else `src app lib`. The detected roots
+   * are for the blast-radius surfaces; what ranking is handed waits on #935 (see
+   * `buildRankingGraph` in builder.js for the measurement).
+   */
+  function buildRankingCallFileGraph(cwd, opts = {}) {
+    if (opts.srcDirs != null || opts.files) return buildCallFileGraph(cwd, opts);
+    return buildCallFileGraph(cwd, Object.assign({}, opts, { srcDirs: configuredSrcDirs(cwd) || ['src', 'app', 'lib'] }));
+  }
+
+  module.exports = {
+    buildCallGraph, buildTypeMap, receiverCallsInRange, javaTypeDecl, DEFAULT_WALK_DEPTH, buildCallFileGraph, buildRankingCallFileGraph, methodImpact, methodCallees,
+    formatCallGraph, formatCallGraphJSON,
+    extractDefs, maskJs, maskPy, maskRust,
+    CALL_GRAPH_FAMILIES, CALL_GRAPH_EXTS,
+  };
+  
+};
+
+// ── ./src/graph/call-graph-calls ──
+__factories["./src/graph/call-graph-calls"] = function(module, exports) {
+  
+  const fs = require('fs');
+  const path = require('path');
+  const { CALL_GRAPH_EXTS, DECL_RE, DEFAULT_WALK_DEPTH, JVM_KEYWORDS, NON_CALL } = __require('./src/graph/call-graph-lang');
+
+  // Collect `name(` call tokens within [start,end) of masked source.
+  function callsInRange(masked, start, end) {
+    const slice = masked.slice(start, end);
+    const names = new Set();
+    const re = /([A-Za-z_$][\w$]*)\s*\(/g;
+    let m;
+    while ((m = re.exec(slice)) !== null) {
+      // skip a `.name(` method access — resolved separately via receiverCallsInRange
+      const before = slice[m.index - 1];
+      if (before === '.') continue;
+      if (!NON_CALL.has(m[1])) names.add(m[1]);
+    }
+    return names;
+  }
+
+  // Collect `receiver.method(` pairs within [start,end). A chained or computed
+  // receiver (`a.b().c(`, `arr[0].c(`) is skipped: only a plain identifier can be
+  // looked up in the declaration map, and guessing is worse than no edge.
+  function receiverCallsInRange(masked, start, end) {
+    const slice = masked.slice(start, end);
+    const out = [];
+    const re = /([A-Za-z_$][\w$]*)\s*\.\s*([A-Za-z_$][\w$]*)\s*\(/g;
+    let m;
+    while ((m = re.exec(slice)) !== null) {
+      const before = slice[m.index - 1];
+      if (before === '.' || before === ')' || before === ']') continue;
+      if (NON_CALL.has(m[2])) continue;
+      out.push({ receiver: m[1], method: m[2] });
+    }
+    return out;
+  }
+
+  function buildTypeMap(masked) {
+    const map = new Map();
+    let m;
+    DECL_RE.lastIndex = 0;
+    while ((m = DECL_RE.exec(masked)) !== null) {
+      const [, type, name] = m;
+      if (JVM_KEYWORDS.has(type) || JVM_KEYWORDS.has(name)) continue;
+      if (!map.has(name)) map.set(name, type);   // first declaration wins — deterministic
+    }
+    return map;
+  }
+
+  function _walk(dir, excludeSet, out, depth, maxDepth) {
+    if (depth > (maxDepth === undefined ? DEFAULT_WALK_DEPTH : maxDepth)) return;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    if (__require('./src/util/vendored-dir').isEnvironmentRoot(entries)) return;
+    for (const e of entries) {
+      if (excludeSet.has(e.name) || e.name.startsWith('.') || __require('./src/util/vendored-dir').isVendoredName(e.name)) continue;
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) _walk(full, excludeSet, out, depth + 1, maxDepth);
+      else if (e.isFile()) {
+        if (CALL_GRAPH_EXTS.has(path.extname(e.name).toLowerCase())) out.push(full);
+      }
+    }
+  }
+
+  /**
+   * Module loads the import graph cannot follow, per file.
+   *
+   * Two forms, both common in this codebase: a `require()` whose argument is not
+   * a static string literal, and the bundle-safe wrappers (`requireSourceOrBundled`,
+   * `__require`) that take a literal but are invisible to a resolver looking for
+   * `require`/`import`. Each one is a caller edge that may exist and was not seen.
+   */
+  function countDynamicLoads(src) {
+    if (!src) return 0;
+    let n = 0;
+    const dynamicRequire = /\brequire\s*\(\s*(?!['"`])/g;
+    const wrappers = /\b(?:requireSourceOrBundled|__require)\s*\(/g;
+    while (dynamicRequire.exec(src)) n++;
+    while (wrappers.exec(src)) n++;
+    return n;
+  }
+
+  module.exports = { _walk, buildTypeMap, callsInRange, countDynamicLoads, receiverCallsInRange };
+  
+};
+
+// ── ./src/graph/call-graph-lang ──
+__factories["./src/graph/call-graph-lang"] = function(module, exports) {
+  
+  const path = require('path');
+  const { graphKey } = __require('./src/graph/path-key');
   const { maskCode } = __require('./src/extractors/scan');
 
   const JS_EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
+
   const PY_EXTS = new Set(['.py', '.pyw']);
+
   const JAVA_EXTS = new Set(['.java']);
+
   const GO_EXTS = new Set(['.go']);
+
   const RS_EXTS = new Set(['.rs']);
+
   const KT_EXTS = new Set(['.kt', '.kts']);
+
   const SCALA_EXTS = new Set(['.scala', '.sc']);
 
   // The languages the method-level call graph reads, by family, and their union
@@ -23860,6 +24455,7 @@ __factories["./src/graph/call-graph"] = function(module, exports) {
     ['Kotlin', KT_EXTS],
     ['Scala', SCALA_EXTS],
   ];
+
   const CALL_GRAPH_EXTS = new Set(CALL_GRAPH_FAMILIES.flatMap(([, exts]) => [...exts]));
 
   // Tokens that look like `name(` calls or definition headers but are language
@@ -23873,9 +24469,9 @@ __factories["./src/graph/call-graph"] = function(module, exports) {
     'synchronized',
   ]);
 
-  const { graphKey } = __require('./src/graph/path-key');
-  function normalizePath(p) { return graphKey(p); }
+
   function toRel(cwd, f) { return path.relative(cwd, f).replace(/\\/g, '/'); }
+
   function symId(cwd, absFile, name) { return `${toRel(cwd, absFile)}#${name}`; }
 
   // ── Length- and newline-preserving maskers ──────────────────────────────────
@@ -24264,54 +24860,10 @@ __factories["./src/graph/call-graph"] = function(module, exports) {
     return null; // unsupported language
   }
 
-  // Collect `name(` call tokens within [start,end) of masked source.
-  function callsInRange(masked, start, end) {
-    const slice = masked.slice(start, end);
-    const names = new Set();
-    const re = /([A-Za-z_$][\w$]*)\s*\(/g;
-    let m;
-    while ((m = re.exec(slice)) !== null) {
-      // skip a `.name(` method access — resolved separately via receiverCallsInRange
-      const before = slice[m.index - 1];
-      if (before === '.') continue;
-      if (!NON_CALL.has(m[1])) names.add(m[1]);
-    }
-    return names;
-  }
-
-  // Collect `receiver.method(` pairs within [start,end). A chained or computed
-  // receiver (`a.b().c(`, `arr[0].c(`) is skipped: only a plain identifier can be
-  // looked up in the declaration map, and guessing is worse than no edge.
-  function receiverCallsInRange(masked, start, end) {
-    const slice = masked.slice(start, end);
-    const out = [];
-    const re = /([A-Za-z_$][\w$]*)\s*\.\s*([A-Za-z_$][\w$]*)\s*\(/g;
-    let m;
-    while ((m = re.exec(slice)) !== null) {
-      const before = slice[m.index - 1];
-      if (before === '.' || before === ')' || before === ']') continue;
-      if (NON_CALL.has(m[2])) continue;
-      out.push({ receiver: m[1], method: m[2] });
-    }
-    return out;
-  }
-
   // `private UserService userService;` / `UserService svc = new UserService();`
   // / `for (OmsOrderItem item : list)` → { userService: 'UserService', … }.
   // Declarations only: a bare assignment carries no type and is not inferred.
   const DECL_RE = /(?:^|[;{}(,\n])\s*(?:(?:public|private|protected|static|final|volatile|transient)\s+)*([A-Z][\w$]*)(?:\s*<[^>;=(){}]*>)?(?:\s*\[\s*\])?\s+([a-z_$][\w$]*)\s*(?=[;=:)])/g;
-
-  function buildTypeMap(masked) {
-    const map = new Map();
-    let m;
-    DECL_RE.lastIndex = 0;
-    while ((m = DECL_RE.exec(masked)) !== null) {
-      const [, type, name] = m;
-      if (JVM_KEYWORDS.has(type) || JVM_KEYWORDS.has(name)) continue;
-      if (!map.has(name)) map.set(name, type);   // first declaration wins — deterministic
-    }
-    return map;
-  }
 
   // Type names that are never a user class, so never a resolvable receiver type.
   const JVM_KEYWORDS = new Set([
@@ -24327,524 +24879,7 @@ __factories["./src/graph/call-graph"] = function(module, exports) {
   // previous ceiling of 8 never saw the classes that own the method bodies.
   const DEFAULT_WALK_DEPTH = 12;
 
-  function _walk(dir, excludeSet, out, depth, maxDepth) {
-    if (depth > (maxDepth === undefined ? DEFAULT_WALK_DEPTH : maxDepth)) return;
-    let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
-    if (__require('./src/util/vendored-dir').isEnvironmentRoot(entries)) return;
-    for (const e of entries) {
-      if (excludeSet.has(e.name) || e.name.startsWith('.') || __require('./src/util/vendored-dir').isVendoredName(e.name)) continue;
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) _walk(full, excludeSet, out, depth + 1, maxDepth);
-      else if (e.isFile()) {
-        if (CALL_GRAPH_EXTS.has(path.extname(e.name).toLowerCase())) out.push(full);
-      }
-    }
-  }
-
-  /**
-   * Build the method-level call-graph for a project.
-   *
-   * @param {string} cwd
-   * @param {object} [opts]
-   * @param {string[]} [opts.srcDirs=['src','app','lib']]
-   * @param {string[]} [opts.exclude]
-   * @param {string[]} [opts.files]  explicit absolute file list (skips the walk)
-   * @returns {{
-   *   forward: Map<string,string[]>,   // callerId → calleeIds
-   *   reverse: Map<string,string[]>,   // calleeId → callerIds
-   *   defs:    Map<string,{file:string,name:string,line:number}>
-   * }}
-   */
-  function buildCallGraph(cwd, opts = {}) {
-    let files = opts.files ? opts.files.map((f) => path.resolve(f)) : [];
-    let srcDirs = opts.srcDirs;
-    let exclude = opts.exclude;
-    if (!opts.files) {
-      // Same resolution as the dependency graph (#560, #934): explicit opts →
-      // the project's own config → the source roots detection chose plus the
-      // historical defaults. Without the last step this is empty on any repo
-      // whose sources are not under src/app/lib — and so is `--callers`.
-      if (srcDirs == null) {
-        const dirs = resolveGraphDirs(cwd, ['src', 'app', 'lib']);
-        srcDirs = dirs.srcDirs;
-        if (exclude == null && dirs.exclude) exclude = dirs.exclude;
-      }
-    }
-    const excludeSet = new Set(exclude || ['node_modules', '.git', 'dist', 'build', 'coverage', 'vendor']);
-    if (!opts.files) {
-      for (const sd of srcDirs) {
-        const abs = path.resolve(cwd, sd);
-        if (fs.existsSync(abs)) _walk(abs, excludeSet, files, 0, opts.maxDepth);
-      }
-      // Roots may nest (`.` beside `src`); a file is one node however often the
-      // walk reached it.
-      files = [...new Set(files)];
-    }
-
-    // File-level import graph (for precise call-site resolution). Keys normalized.
-    let fileGraph;
-    try { fileGraph = build(files, cwd); } catch (_) { fileGraph = { forward: new Map() }; }
-
-    // Per-file definitions + name→file lookups.
-    const perFileDefs = new Map();   // absFile → def[]
-    const defsByName = new Map();     // absFile → Map<name, symbolId[]>
-    const normToAbs = new Map();      // normalized abs → abs
-    const defs = new Map();           // symbolId → {file,name,line}
-
-    // JVM convention: a public type lives in a file of the same name. This is the
-    // deterministic type→file mapping receiver resolution needs, with no AST.
-    const fileByTypeName = new Map();   // 'UserService' → [absFile]
-    for (const f of files) {
-      const ext = path.extname(f).toLowerCase();
-      if (JAVA_EXTS.has(ext)) {
-        const base = path.basename(f, path.extname(f));
-        if (!fileByTypeName.has(base)) fileByTypeName.set(base, []);
-        fileByTypeName.get(base).push(f);
-      }
-    }
-
-    // interface/superclass name → implementing files, for the Spring hop below.
-    const implsByType = new Map();     // 'PaymentService' → [{ file, isBean, isPrimary }]
-    for (const f of files) {
-      if (!JAVA_EXTS.has(path.extname(f).toLowerCase())) continue;
-      let decl;
-      try { decl = javaTypeDecl(maskJs(fs.readFileSync(f, 'utf8'))); } catch (_) { continue; }
-      if (!decl) continue;
-      for (const sup of decl.supers) {
-        if (!implsByType.has(sup)) implsByType.set(sup, []);
-        implsByType.get(sup).push({ file: f, isBean: decl.isBean, isPrimary: decl.isPrimary });
-      }
-    }
-
-    /**
-     * The single implementing file for a type, or null when it is ambiguous.
-     * One implementation resolves outright; several resolve only via @Primary.
-     * Anything still ambiguous yields no edge — polymorphism is not guessed.
-     */
-    const soleImpl = (typeName) => {
-      const cands = implsByType.get(typeName) || [];
-      if (cands.length === 1) return cands[0].file;
-      const primary = cands.filter((c) => c.isPrimary);
-      if (primary.length === 1) return primary[0].file;
-      return null;
-    };
-
-    // #768: a zero here means "no edge was found", not "no caller exists". The
-    // two systematic blind spots are counted while scanning so the formatter can
-    // say which, instead of asserting a safety property the graph cannot support.
-    let dynamicLoads = 0;
-    for (const f of files) {
-      normToAbs.set(normalizePath(path.resolve(f)), path.resolve(f));
-      let src;
-      try { src = fs.readFileSync(f, 'utf8'); } catch (_) { continue; }
-      dynamicLoads += countDynamicLoads(src);
-      const fileDefs = extractDefs(f, src);
-      if (!fileDefs) continue;
-      perFileDefs.set(f, fileDefs);
-      const byName = new Map();
-      for (const d of fileDefs) {
-        const id = symId(cwd, f, d.name);
-        defs.set(id, { file: toRel(cwd, f), name: d.name, line: d.line });
-        if (!byName.has(d.name)) byName.set(d.name, []);
-        byName.get(d.name).push(id);
-      }
-      defsByName.set(f, byName);
-    }
-
-    const forward = new Map();
-    const reverse = new Map();
-    // Additive: `forward`/`reverse` keep their existing shape, so every current
-    // consumer is unaffected. Confidence is looked up by "from\u0000to".
-    const edgeConfidence = new Map();
-    const addEdge = (from, to, confidence) => {
-      if (from === to) return;
-      if (!forward.has(from)) forward.set(from, new Set());
-      forward.get(from).add(to);
-      if (!reverse.has(to)) reverse.set(to, new Set());
-      reverse.get(to).add(from);
-      if (confidence) {
-        const k = from + '\u0000' + to;
-        // A 'high' resolution never loses to a later 'medium' one.
-        if (edgeConfidence.get(k) !== 'high') edgeConfidence.set(k, confidence);
-      }
-    };
-
-    for (const [f, fileDefs] of perFileDefs.entries()) {
-      const masked = maskFor(f, fs.readFileSync(f, 'utf8'));
-      // resolution scope: this file's defs, then directly-imported files' defs
-      const importedAbs = (fileGraph.forward.get(normalizePath(path.resolve(f))) || [])
-        .map((nf) => normToAbs.get(nf)).filter(Boolean);
-      // Go/Java: same-package symbols are visible with no import statement, and
-      // a package is (in practice) a directory — extend the scope to same-dir
-      // same-language siblings. Sorted for deterministic resolution order.
-      const ext = path.extname(f).toLowerCase();
-      if (GO_EXTS.has(ext) || JAVA_EXTS.has(ext)) {
-        const siblings = [...perFileDefs.keys()]
-          .filter((o) => o !== f && path.dirname(o) === path.dirname(f) && path.extname(o).toLowerCase() === ext)
-          .sort();
-        importedAbs.push(...siblings);
-      }
-      // Receiver types come from declarations anywhere in the file: fields are
-      // declared outside any method body, locals inside one.
-      const typeMap = JAVA_EXTS.has(ext) ? buildTypeMap(masked) : null;
-      // Types reachable from this file, by name — imports first, then same-package
-      // siblings, so an import always wins over a coincidental sibling name.
-      const scopeByTypeName = new Map();
-      if (typeMap) {
-        for (const imp of importedAbs) {
-          const base = path.basename(imp, path.extname(imp));
-          if (!scopeByTypeName.has(base)) scopeByTypeName.set(base, imp);
-        }
-      }
-
-      for (const d of fileDefs) {
-        const callerId = symId(cwd, f, d.name);
-        if (!forward.has(callerId)) forward.set(callerId, new Set()); // ensure node exists
-        const callees = callsInRange(masked, d.bodyStart, d.bodyEnd);
-        for (const nm of callees) {
-          const local = (defsByName.get(f) || new Map()).get(nm);
-          if (local && local.length) { for (const id of local) addEdge(callerId, id, 'high'); continue; }
-          for (const imp of importedAbs) {
-            const ids = (defsByName.get(imp) || new Map()).get(nm);
-            if (ids && ids.length) { for (const id of ids) addEdge(callerId, id, 'high'); break; }
-          }
-        }
-
-        // `receiver.method(` — resolve the receiver's declared type to a file.
-        if (!typeMap) continue;
-        for (const { receiver, method } of receiverCallsInRange(masked, d.bodyStart, d.bodyEnd)) {
-          // A receiver that is itself a type name is a static call: `Foo.bar()`.
-          const typeName = typeMap.get(receiver)
-            || (fileByTypeName.has(receiver) ? receiver : null);
-          if (!typeName) continue;                 // unknown receiver → no edge, never a guess
-
-          let target = scopeByTypeName.get(typeName);
-          let confidence = 'high';                 // typed receiver, resolved in scope
-          if (!target) {
-            const candidates = fileByTypeName.get(typeName) || [];
-            if (candidates.length !== 1) continue; // ambiguous or absent → no edge
-            target = candidates[0];
-            confidence = 'medium';                 // type known, but not in this file's scope
-          }
-          const ids = (defsByName.get(target) || new Map()).get(method);
-          if (ids && ids.length) for (const id of ids) addEdge(callerId, id, confidence);
-
-          // Spring: the call names the interface, but the code that runs — and
-          // that a reviewer changes — lives in the implementation. Both edges are
-          // true, so both are recorded; without the second, blast radius on an
-          // implementation is empty.
-          const implFile = soleImpl(typeName);
-          if (implFile && implFile !== target) {
-            const implIds = (defsByName.get(implFile) || new Map()).get(method);
-            if (implIds && implIds.length) for (const id of implIds) addEdge(callerId, id, confidence);
-          }
-        }
-      }
-    }
-
-    const toArr = (mapOfSets) => {
-      const out = new Map();
-      for (const [k, set] of mapOfSets.entries()) out.set(k, [...set]);
-      return out;
-    };
-    const scopeRoots = opts.files ? ['(explicit file list)'] : srcDirs;
-    return {
-      forward: toArr(forward), reverse: toArr(reverse), defs, edgeConfidence,
-      scope: { roots: scopeRoots, files: files.length, dynamicLoads },
-      // The exclusions this walk used, so "what was not searched" (#979) counts
-      // the same tree. Beside `scope`, not in it: `scope` is printed in --json.
-      exclude: [...excludeSet],
-    };
-  }
-
-  /**
-   * Collapse the symbol-level call-graph to FILE-level bidirectional edges for
-   * the ranker's neighbor boost (opt-in via `retrieval.callGraphBoost`). A file
-   * whose functions call into — or are called by — another file gets an edge in
-   * both directions. Keys are `path.resolve`-form absolute paths (matching the
-   * ranker's lookups); entries and neighbor lists are sorted for determinism.
-   *
-   * @param {string} cwd
-   * @param {object} [opts] { graph } to inject a prebuilt call graph (tests)
-   * @returns {{ forward: Map<string,string[]> }}
-   */
-  function buildCallFileGraph(cwd, opts = {}) {
-    const graph = opts.graph || buildCallGraph(cwd, opts);
-    const edges = new Map(); // absFile → Set<absFile>
-    const add = (a, b) => {
-      if (a === b) return;
-      if (!edges.has(a)) edges.set(a, new Set());
-      edges.get(a).add(b);
-    };
-    for (const [callerId, calleeIds] of graph.forward.entries()) {
-      const callerDef = graph.defs.get(callerId);
-      if (!callerDef) continue;
-      for (const calleeId of calleeIds) {
-        const calleeDef = graph.defs.get(calleeId);
-        if (!calleeDef || calleeDef.file === callerDef.file) continue;
-        // Keyed through graphKey so the file-level call graph shares ONE key space
-        // with the import graph. Previously this kept case while builder.js
-        // lowercased, so a lookup correct for one silently missed on the other.
-        const a = graphKey(path.resolve(cwd, callerDef.file));
-        const b = graphKey(path.resolve(cwd, calleeDef.file));
-        add(a, b);
-        add(b, a);
-      }
-    }
-    const forward = new Map();
-    for (const k of [...edges.keys()].sort()) forward.set(k, [...edges.get(k)].sort());
-    return { forward };
-  }
-
-  // The result for a symbol the call graph does not know. `untracked` is added
-  // only when the symbol is declared in a language the graph cannot read, so a
-  // genuinely unknown symbol's result is the shape it always was (#979).
-  function _unresolved(symbol, cwd, scope, exclude) {
-    const result = { symbol, resolved: [], direct: [], transitive: [], total: 0, unresolved: true, scope };
-    const untracked = _untrackedDeclaration(symbol, cwd);
-    if (untracked) { result.untracked = untracked; return result; }
-    // Not in the signature index either — which proves little: the index keeps
-    // 200 signatures per file at most (25 before #982), so a method of a very large
-    // class is absent from it, and so is one in a file outside the detected roots.
-    // Say what the search could not read, in the roots it searched.
-    if (scope && Array.isArray(scope.roots) && scope.roots.length) {
-      try {
-        const { censusUntracked } = __require('./src/graph/language-support');
-        const census = censusUntracked(cwd, {
-          srcDirs: scope.roots, exts: CALL_GRAPH_EXTS, exclude,
-        });
-        if (census.untracked > 0) {
-          result.unsearched = { files: census.untracked, languages: census.languages.map((l) => ({ language: l.label, files: l.files })) };
-        }
-      } catch (_) { /* the census is advice; a failure leaves the plain answer */ }
-    }
-    return result;
-  }
-
-  // Resolve a user-supplied symbol (bare name or full `file#name` id) to ids.
-  function _resolveSymbol(symbol, defs) {
-    if (defs.has(symbol)) return [symbol];
-    const ids = [];
-    for (const id of defs.keys()) if (id.slice(id.indexOf('#') + 1) === symbol) ids.push(id);
-    return ids;
-  }
-
-  // BFS over a graph map from seed ids up to maxDepth (0 = unlimited).
-  function _bfs(seedIds, graph, maxDepth) {
-    const direct = new Set();
-    const transitive = new Set();
-    const visited = new Set(seedIds);
-    let frontier = [];
-    for (const s of seedIds) for (const nb of (graph.get(s) || [])) if (!visited.has(nb)) { direct.add(nb); visited.add(nb); frontier.push(nb); }
-    let depth = 1;
-    while (frontier.length && (maxDepth === 0 || depth < maxDepth)) {
-      const next = [];
-      for (const node of frontier) for (const nb of (graph.get(node) || [])) if (!visited.has(nb)) { transitive.add(nb); visited.add(nb); next.push(nb); }
-      frontier = next; depth++;
-    }
-    return { direct: [...direct], transitive: [...transitive] };
-  }
-
-  // Whether a signature declares `name`: the identifier that ends its head (the
-  // text before the parameter list, a base-class clause or a body). `public
-  // static function slug($t)` and `class Str extends Base` both declare; a
-  // signature that merely mentions the name as a parameter or a type does not.
-  function _declaresName(sig, name) {
-    const head = String(sig).replace(/\s*:\d+(?:-\d+)?\s*$/, '')
-      .split(/[({:<]|\s+(?:extends|implements|inherits|with|where)\b/)[0];
-    const ids = head.match(/[A-Za-z_$][\w$]*/g);
-    return !!ids && ids[ids.length - 1] === name;
-  }
-
-  /**
-   * Where an unresolved symbol is declared in a language the call graph cannot
-   * read (#979). The signature index covers every language the extractors read;
-   * the call graph walks only `CALL_GRAPH_FAMILIES`, so a PHP method is "not
-   * found" there for a reason the caller deserves to hear. Null when the symbol
-   * is not in the index either (or there is no index): then it really is unknown.
-   *
-   * @returns {{ language: string, files: string[] }|null}
-   */
-  function _untrackedDeclaration(symbol, cwd) {
-    try {
-      const { callGraphSupport } = __require('./src/graph/language-support');
-      const hash = symbol.indexOf('#');
-      if (hash !== -1) {
-        // `file#name` is only a file when one exists: `Service#save` and
-        // `com.acme.Service#save` are class-qualified names, not paths.
-        const file = symbol.slice(0, hash);
-        if (!file || !fs.existsSync(path.resolve(cwd, file))) return null;
-        const s = callGraphSupport(file);
-        return s.tracked ? null : { language: s.label, files: [file] };
-      }
-      const index = __require('./src/retrieval/ranker').buildSigIndex(cwd, { full: true }); // a declaration past what the ranker reads still counts (#982)
-      const files = [];
-      const labels = new Set();
-      for (const [file, sigs] of index) {
-        const s = callGraphSupport(file);
-        if (s.tracked || !sigs.some((sig) => _declaresName(sig, symbol))) continue;
-        files.push(String(file).replace(/\\/g, '/'));
-        labels.add(s.label);
-      }
-      if (!files.length) return null;
-      return { language: [...labels].sort().join(', '), files: files.sort().slice(0, 3) };
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /**
-   * Method-level blast radius: everything that (transitively) calls `symbol`.
-   *
-   * @param {string} symbol  bare name or `file#name`
-   * @param {string} cwd
-   * @param {object} [opts]  { depth=0, ...buildCallGraph opts }
-   * @returns {{ symbol:string, resolved:string[], direct:string[], transitive:string[], total:number, unresolved:boolean }}
-   */
-  function methodImpact(symbol, cwd, opts = {}) {
-    const graph = opts.graph || buildCallGraph(cwd, opts);
-    const ids = _resolveSymbol(symbol, graph.defs);
-    const scope = graph.scope || null;
-    if (ids.length === 0) return _unresolved(symbol, cwd, scope, graph.exclude);
-    const { direct, transitive } = _bfs(ids, graph.reverse, opts.depth || 0);
-    return { symbol, resolved: ids, direct, transitive, total: direct.length + transitive.length, unresolved: false, scope };
-  }
-
-  /**
-   * Module loads the import graph cannot follow, per file.
-   *
-   * Two forms, both common in this codebase: a `require()` whose argument is not
-   * a static string literal, and the bundle-safe wrappers (`requireSourceOrBundled`,
-   * `__require`) that take a literal but are invisible to a resolver looking for
-   * `require`/`import`. Each one is a caller edge that may exist and was not seen.
-   */
-  function countDynamicLoads(src) {
-    if (!src) return 0;
-    let n = 0;
-    const dynamicRequire = /\brequire\s*\(\s*(?!['"`])/g;
-    const wrappers = /\b(?:requireSourceOrBundled|__require)\s*\(/g;
-    while (dynamicRequire.exec(src)) n++;
-    while (wrappers.exec(src)) n++;
-    return n;
-  }
-
-  /**
-   * What `symbol` (transitively) calls.
-   * @returns {{ symbol:string, resolved:string[], direct:string[], transitive:string[], total:number, unresolved:boolean }}
-   */
-  function methodCallees(symbol, cwd, opts = {}) {
-    const graph = opts.graph || buildCallGraph(cwd, opts);
-    const ids = _resolveSymbol(symbol, graph.defs);
-    const scope = graph.scope || null;
-    if (ids.length === 0) return _unresolved(symbol, cwd, scope, graph.exclude);
-    const { direct, transitive } = _bfs(ids, graph.forward, opts.depth || 0);
-    return { symbol, resolved: ids, direct, transitive, total: direct.length + transitive.length, unresolved: false, scope };
-  }
-
-  // ── Formatters ───────────────────────────────────────────────────────────────
-  /**
-   * What the search actually covered, as a human clause (#768).
-   *
-   * `--callers` printed `zero method blast radius` — an affirmative safety claim
-   * — for symbols that are demonstrably called, because the graph walks srcDirs
-   * only and cannot follow dynamic module loads. It could not distinguish "no
-   * caller exists" from "no edge was found here", and that is precisely the
-   * claim a developer leans on before changing a signature. `--impact` already
-   * labels itself a lower bound; this brings the stronger claim into line.
-   */
-  function _scopeClause(scope) {
-    if (!scope) return 'lower bound — out-of-scope and dynamically-loaded callers are not resolved';
-    const roots = (scope.roots || []).join(', ') || 'the configured source roots';
-    const parts = [`searched ${roots}`];
-    if (scope.files) parts.push(`${scope.files} file(s)`);
-    let clause = `lower bound — ${parts.join(', ')}`;
-    if (scope.dynamicLoads > 0) {
-      clause += `; ${scope.dynamicLoads} dynamic module load(s) could not be followed`;
-    }
-    return clause;
-  }
-
-  function formatCallGraph(result, kind) {
-    const verb = kind === 'callees' ? 'calls' : 'callers of';
-    const lines = [`## ${kind === 'callees' ? 'Callees' : 'Callers'}: \`${result.symbol}\``, ''];
-    if (result.unresolved) {
-      lines.push('_symbol not found in the call-graph._');
-      if (result.untracked) {
-        const { callNote } = __require('./src/graph/language-support');
-        lines.push('', `_${callNote(result.untracked.language, result.untracked.files)}_`);
-      } else if (result.unsearched) {
-        const { unsearchedNote } = __require('./src/graph/language-support');
-        lines.push('', `_${unsearchedNote(result.unsearched)}_`);
-      }
-      return lines.join('\n');
-    }
-    const qualifier = _scopeClause(result.scope);
-    // Calls through a receiver (`x.m()`) draw no edge outside Java, so an empty or short
-    // list for a symbol in TypeScript, Python or Go is not a safe answer (#1074).
-    const { receiverCalls, receiverNote } = __require('./src/graph/language-support');
-    const rc = receiverCalls(result.resolved);
-    const rcLine = rc.length ? [`_${receiverNote(rc, kind)}_`] : [];
-    if (result.total === 0) {
-      lines.push(kind === 'callees'
-        ? `_no repo-defined callee found (${qualifier})._`
-        : `_no caller found (${qualifier})._`, ...(rcLine.length ? ['', ...rcLine] : []));
-      return lines.join('\n');
-    }
-    lines.push(`**Total ${verb}:** ${result.total} _(${qualifier})_`, '');
-    if (result.direct.length) { lines.push(`### Direct`); for (const id of result.direct) lines.push(`- \`${id}\``); lines.push(''); }
-    if (result.transitive.length) { lines.push(`### Transitive`); for (const id of result.transitive) lines.push(`- \`${id}\``); lines.push(''); }
-    if (rcLine.length) lines.push(...rcLine, '');
-    return lines.join('\n');
-  }
-
-  function formatCallGraphJSON(result, kind) {
-    const out = {
-      symbol: result.symbol,
-      kind: kind === 'callees' ? 'callees' : 'callers',
-      resolved: result.resolved,
-      direct: result.direct,
-      transitive: result.transitive,
-      total: result.total,
-      unresolved: result.unresolved,
-      // The same qualification the human output carries, so a machine consumer
-      // cannot read an unqualified zero either (#768).
-      lowerBound: true,
-      scope: result.scope || null,
-    };
-    // Present only for a symbol declared in a language the call graph cannot
-    // read, so every other result keeps its shape (#979).
-    if (result.untracked) {
-      out.graph = __require('./src/graph/language-support').UNSUPPORTED;
-      out.language = result.untracked.language;
-      out.declaredIn = result.untracked.files;
-    }
-    // A symbol the call graph does not know, in roots that hold files it cannot read.
-    if (result.unsearched) out.unsearched = result.unsearched;
-    // Present only for a symbol in a language whose receiver calls (`x.m()`) the graph
-    // does not fully resolve, so every other result keeps its shape (#1074).
-    const rc = __require('./src/graph/language-support').receiverCalls(result.resolved);
-    if (rc.length) out.receiverCalls = rc.map(({ language, resolved }) => ({ language, resolved }));
-    return out;
-  }
-
-  /**
-   * `buildCallFileGraph` as the RANKER's opt-in call-neighbour boost has always
-   * seen it: the project's pinned srcDirs, else `src app lib`. The detected roots
-   * are for the blast-radius surfaces; what ranking is handed waits on #935 (see
-   * `buildRankingGraph` in builder.js for the measurement).
-   */
-  function buildRankingCallFileGraph(cwd, opts = {}) {
-    if (opts.srcDirs != null || opts.files) return buildCallFileGraph(cwd, opts);
-    return buildCallFileGraph(cwd, Object.assign({}, opts, { srcDirs: configuredSrcDirs(cwd) || ['src', 'app', 'lib'] }));
-  }
-
-  module.exports = {
-    buildCallGraph, buildTypeMap, receiverCallsInRange, javaTypeDecl, DEFAULT_WALK_DEPTH, buildCallFileGraph, buildRankingCallFileGraph, methodImpact, methodCallees,
-    formatCallGraph, formatCallGraphJSON,
-    extractDefs, maskJs, maskPy, maskRust,
-    CALL_GRAPH_FAMILIES, CALL_GRAPH_EXTS,
-  };
+  module.exports = { CALL_GRAPH_EXTS, CALL_GRAPH_FAMILIES, DECL_RE, DEFAULT_WALK_DEPTH, GO_EXTS, JAVA_EXTS, JVM_KEYWORDS, NON_CALL, extractDefs, javaTypeDecl, maskFor, maskJs, maskPy, maskRust, symId, toRel };
   
 };
 
@@ -29271,10 +29306,10 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
   
   const fs   = require('fs');
   const path = require('path');
-  const { git } = __require('./src/util/git');
 
-  const CONTEXT_FILE = path.join('.github', 'copilot-instructions.md');
-  const CONTEXT_COLD_FILE = path.join('.github', 'context-cold.md');
+  const { createCheckpoint, getArchitectureOverview, getDiffContext, logSessionUsage, notifyFileCreated, notifyFileDeleted, notifySymbolAdded } = __require('./src/mcp/handlers-session');
+  const { CONTEXT_COLD_FILE, CONTEXT_FILE } = __require('./src/mcp/handlers-shared');
+  const { getBudget, getCalleeSignatures, getLines, queryKnowledgeMap, readMemory, squeezeOutput, verifySuggestion } = __require('./src/mcp/handlers-tools');
 
   function _readContextFiles(cwd) {
     const paths = [path.join(cwd, CONTEXT_FILE), path.join(cwd, CONTEXT_COLD_FILE)];
@@ -29425,90 +29460,6 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
     const after = content.slice(idx);
     const nextMatch = after.slice(header.length).search(/\n###\s/);
     return nextMatch === -1 ? after : after.slice(0, header.length + nextMatch);
-  }
-
-  /**
-   * create_checkpoint({ note? }) → string
-   *
-   * Returns a markdown checkpoint summarising current project state:
-   * - Timestamp and optional user note
-   * - Active git branch + last 5 commit messages
-   * - Token count of current context file
-   * - List of modules present in the context
-   * - Route count (if PROJECT_MAP.md exists)
-   */
-  function createCheckpoint(args, cwd) {
-    const note = (args && args.note) ? args.note.trim() : '';
-    const now = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
-    const lines = [
-      '# SigMap Checkpoint',
-      `**Created:** ${now}`,
-    ];
-
-    if (note) lines.push(`**Note:** ${note}`);
-    lines.push('');
-
-    // ── Git info ────────────────────────────────────────────────────────────
-    lines.push('## Git state');
-    try {
-      const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd }).trim();
-      lines.push(`**Branch:** ${branch}`);
-    } catch (_) {
-      lines.push('**Branch:** (not a git repo)');
-    }
-
-    try {
-      const log = git(['log', '--oneline', '-5', '--no-decorate'], { cwd }).trim();
-      if (log) {
-        lines.push('');
-        lines.push('**Recent commits:**');
-        for (const l of log.split('\n')) lines.push(`- ${l}`);
-      }
-    } catch (_) {} // ignore — not every project uses git
-    lines.push('');
-
-    // ── Context stats ────────────────────────────────────────────────────────
-    lines.push('## Context snapshot');
-    const contextPath = path.join(cwd, CONTEXT_FILE);
-    if (fs.existsSync(contextPath)) {
-      const content = fs.readFileSync(contextPath, 'utf8');
-      const tokens = Math.ceil(content.length / 4);
-
-      // Count modules (### headers are file paths)
-      const modules = content.split('\n').filter((l) => l.startsWith('### ')).map((l) => l.slice(4).trim());
-      lines.push(`**Token count:** ~${tokens}`);
-      lines.push(`**Modules in context:** ${modules.length}`);
-
-      if (modules.length > 0) {
-        lines.push('');
-        lines.push('**Modules:**');
-        for (const m of modules.slice(0, 20)) lines.push(`- ${m}`);
-        if (modules.length > 20) lines.push(`- … and ${modules.length - 20} more`);
-      }
-    } else {
-      lines.push('_No context file found. Run: node gen-context.js_');
-    }
-    lines.push('');
-
-    // ── Route summary ────────────────────────────────────────────────────────
-    const mapPath = path.join(cwd, 'PROJECT_MAP.md');
-    if (fs.existsSync(mapPath)) {
-      const mapContent = fs.readFileSync(mapPath, 'utf8');
-      const routeLines = mapContent.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Method') && !l.startsWith('|---'));
-      if (routeLines.length > 0) {
-        lines.push('## Routes');
-        lines.push(`**Total routes detected:** ${routeLines.length}`);
-        lines.push('');
-        for (const r of routeLines.slice(0, 10)) lines.push(r);
-        if (routeLines.length > 10) lines.push(`| … | +${routeLines.length - 10} more | |`);
-        lines.push('');
-      }
-    }
-
-    lines.push('---');
-    lines.push('_Generated by SigMap `create_checkpoint`_');
-
-    return lines.join('\n');
   }
 
   /**
@@ -29828,143 +29779,100 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
     }
   }
 
-  /**
-   * get_lines({ file, start, end }) → string
-   *
-   * Surgical Context demand-driven fetch: returns an exact, clamped line range from a
-   * source file. The path is resolved inside the project root (no traversal escape) and
-   * the returned lines are secret-scanned via the same redactor used for signatures.
-   */
-  function getLines(args, cwd) {
-    if (!args || !args.file) return 'Missing required argument: file';
+  module.exports = { readContext, searchSignatures, getMap, createCheckpoint, getRouting, explainFile, listModules, queryContext, getMethodImpact, getImpact, getLines, readMemory, getCalleeSignatures, notifyFileCreated, notifySymbolAdded, notifyFileDeleted, getDiffContext, getArchitectureOverview, verifySuggestion, squeezeOutput, getBudget, queryKnowledgeMap, logSessionUsage };
+  
+};
 
-    const rel = String(args.file).replace(/\\/g, '/').replace(/^\//, '');
-    const abs = path.resolve(cwd, rel);
-
-    // Sandbox: refuse paths that resolve outside the project root.
-    const root = path.resolve(cwd);
-    if (abs !== root && !abs.startsWith(root + path.sep)) {
-      return `Refused: ${rel} resolves outside the project root`;
-    }
-    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
-      return `File not found: ${rel}`;
-    }
-
-    const start = parseInt(args.start, 10);
-    const end = parseInt(args.end, 10);
-    if (!Number.isFinite(start) || !Number.isFinite(end)) {
-      return 'Arguments "start" and "end" must be numbers (1-based line numbers).';
-    }
-
-    let lines;
-    try {
-      lines = fs.readFileSync(abs, 'utf8').split('\n');
-    } catch (err) {
-      return `Could not read ${rel}: ${err.message}`;
-    }
-
-    const total = lines.length;
-    const from = Math.max(1, Math.min(start, end));
-    const to = Math.min(total, Math.max(start, end));
-    if (from > total) return `${rel} has only ${total} lines; requested ${start}-${end}`;
-
-    const slice = lines.slice(from - 1, to);
-
-    // Redaction scan: reuse the signature secret scanner line-by-line.
-    let safeLines = slice;
-    try {
-      const { scan } = __require('./src/security/scanner');
-      safeLines = scan(slice, rel).safe;
-    } catch (_) {} // non-fatal: fall back to raw slice
-
-    return [
-      `# ${rel}:${from}-${to}`,
-      '```',
-      ...safeLines,
-      '```',
-    ].join('\n');
-  }
+// ── ./src/mcp/handlers-session ──
+__factories["./src/mcp/handlers-session"] = function(module, exports) {
+  
+  const fs   = require('fs');
+  const path = require('path');
+  const { git } = __require('./src/util/git');
+  const { CONTEXT_FILE } = __require('./src/mcp/handlers-shared');
 
   /**
-   * read_memory({ limit? }) → string
+   * create_checkpoint({ note? }) → string
    *
-   * Recall the cross-session decision log (notes) plus the last ranking-session
-   * focus, formatted for an agent to consume at the start of a task.
+   * Returns a markdown checkpoint summarising current project state:
+   * - Timestamp and optional user note
+   * - Active git branch + last 5 commit messages
+   * - Token count of current context file
+   * - List of modules present in the context
+   * - Route count (if PROJECT_MAP.md exists)
    */
-  function readMemory(args, cwd) {
-    let limit = parseInt(args && args.limit, 10);
-    if (!Number.isFinite(limit) || limit <= 0) limit = 10;
-    limit = Math.min(limit, 50);
+  function createCheckpoint(args, cwd) {
+    const note = (args && args.note) ? args.note.trim() : '';
+    const now = new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC';
+    const lines = [
+      '# SigMap Checkpoint',
+      `**Created:** ${now}`,
+    ];
 
-    const out = ['# SigMap memory'];
+    if (note) lines.push(`**Note:** ${note}`);
+    lines.push('');
 
-    let notes = [];
+    // ── Git info ────────────────────────────────────────────────────────────
+    lines.push('## Git state');
     try {
-      const { readNotes, formatNotes } = __require('./src/session/notes');
-      notes = readNotes(cwd, limit);
-      out.push('');
-      out.push(`## Recent notes (${notes.length})`);
-      // Most recent first for quick scanning.
-      out.push(formatNotes(notes.slice().reverse()));
+      const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd }).trim();
+      lines.push(`**Branch:** ${branch}`);
     } catch (_) {
-      out.push('');
-      out.push('_No notes available._');
+      lines.push('**Branch:** (not a git repo)');
     }
 
-    // Last ranking-session focus (if any) — extends src/session/memory.js.
     try {
-      const { loadSession } = __require('./src/session/memory');
-      const s = loadSession(cwd);
-      if (s && (s.lastQuery || (s.topFiles && s.topFiles.length))) {
-        out.push('');
-        out.push('## Last session');
-        if (s.lastQuery) out.push(`**Last query:** ${s.lastQuery}`);
-        if (s.topFiles && s.topFiles.length) {
-          out.push(`**Focus files:** ${s.topFiles.map((f) => f.file).slice(0, 5).join(', ')}`);
-        }
+      const log = git(['log', '--oneline', '-5', '--no-decorate'], { cwd }).trim();
+      if (log) {
+        lines.push('');
+        lines.push('**Recent commits:**');
+        for (const l of log.split('\n')) lines.push(`- ${l}`);
       }
-    } catch (_) { /* session optional */ }
+    } catch (_) {} // ignore — not every project uses git
+    lines.push('');
 
-    return out.join('\n');
-  }
+    // ── Context stats ────────────────────────────────────────────────────────
+    lines.push('## Context snapshot');
+    const contextPath = path.join(cwd, CONTEXT_FILE);
+    if (fs.existsSync(contextPath)) {
+      const content = fs.readFileSync(contextPath, 'utf8');
+      const tokens = Math.ceil(content.length / 4);
 
-  /**
-   * get_budget({ session?, budgetTokens? }) → string
-   *
-   * Session spend ledger (F1): estimated tokens SigMap emitted this session,
-   * optional budget remaining, and context freshness. Estimates only (chars/4);
-   * does NOT see the host chat's total spend.
-   */
-  function getBudget(args, cwd) {
-    const { budgetStatus } = __require('./src/tracking/budget');
-    let config = {};
-    try { config = __require('./src/config/loader').loadConfig(cwd) || {}; } catch (_) {}
-    const opts = { config };
-    if (args && args.session) opts.session = String(args.session);
-    if (args && args.budgetTokens != null) opts.budgetTokens = Number(args.budgetTokens);
-    const s = budgetStatus(cwd, opts);
+      // Count modules (### headers are file paths)
+      const modules = content.split('\n').filter((l) => l.startsWith('### ')).map((l) => l.slice(4).trim());
+      lines.push(`**Token count:** ~${tokens}`);
+      lines.push(`**Modules in context:** ${modules.length}`);
 
-    const out = ['# SigMap session spend (estimates — chars/4; SigMap-emitted tokens only)'];
-    out.push('');
-    out.push(`Session   : ${s.session}`);
-    out.push(`Ops       : ${s.ops}`);
-    out.push(`Spent     : ~${s.spentTokens.toLocaleString()} tokens (baseline ~${s.baselineTokens.toLocaleString()}, saved ~${s.savedTokens.toLocaleString()})`);
-    if (s.budgetTokens != null) {
-      out.push(`Budget    : ${s.budgetTokens.toLocaleString()} → remaining ~${s.remainingTokens.toLocaleString()} (${s.pctUsed}% used)${s.overBudget ? '  ⚠ OVER BUDGET' : ''}`);
-      if (s.overBudget || (s.pctUsed != null && s.pctUsed >= 80)) {
-        out.push('Advice    : prefer terse output, squeeze large inputs, summarize-then-drop context.');
+      if (modules.length > 0) {
+        lines.push('');
+        lines.push('**Modules:**');
+        for (const m of modules.slice(0, 20)) lines.push(`- ${m}`);
+        if (modules.length > 20) lines.push(`- … and ${modules.length - 20} more`);
       }
     } else {
-      out.push('Budget    : none set (config sessionBudgetTokens or budgetTokens arg)');
+      lines.push('_No context file found. Run: node gen-context.js_');
     }
-    out.push(s.context.exists
-      ? `Context   : ${s.context.ageDays} day(s) old${s.context.stale ? ` — STALE (> ${s.context.ttlDays}d TTL); re-run sigmap` : ''}`
-      : 'Context   : no generated context found — run sigmap first');
-    if (s.measured) {
-      const { formatUsage, NOTE } = __require('./src/session/render');
-      out.push(`Measured  : ${formatUsage(s.measured.usage)}  [${s.measured.provenance}] — ${NOTE}${s.measured.coverage === 'main' ? '; main conversation only' : ''}`);
+    lines.push('');
+
+    // ── Route summary ────────────────────────────────────────────────────────
+    const mapPath = path.join(cwd, 'PROJECT_MAP.md');
+    if (fs.existsSync(mapPath)) {
+      const mapContent = fs.readFileSync(mapPath, 'utf8');
+      const routeLines = mapContent.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Method') && !l.startsWith('|---'));
+      if (routeLines.length > 0) {
+        lines.push('## Routes');
+        lines.push(`**Total routes detected:** ${routeLines.length}`);
+        lines.push('');
+        for (const r of routeLines.slice(0, 10)) lines.push(r);
+        if (routeLines.length > 10) lines.push(`| … | +${routeLines.length - 10} more | |`);
+        lines.push('');
+      }
     }
-    return out.join('\n');
+
+    lines.push('---');
+    lines.push('_Generated by SigMap `create_checkpoint`_');
+
+    return lines.join('\n');
   }
 
   /**
@@ -29992,67 +29900,6 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
     if (r.reason) out.push(`usage recorded as unavailable: ${r.reason}`);
     return out.join('\n');
   }
-
-  /**
-   * get_callee_signatures — return the exact defining signature(s) of named
-   * symbols from the index, so an agent never guesses a callee's parameter types.
-   * Unknown names get a closest-match suggestion.
-   * @param {{symbols:string[]}} args
-   * @param {string} cwd
-   */
-  function getCalleeSignatures(args, cwd) {
-    const symbols = args && Array.isArray(args.symbols)
-      ? args.symbols.map((s) => String(s).trim()).filter(Boolean)
-      : null;
-    if (!symbols || symbols.length === 0) {
-      return 'Missing required argument: symbols (non-empty string[])';
-    }
-
-    try {
-      try { __require('./src/cache/freshen').freshen(cwd); } catch (_) {}
-      const { buildSigIndex } = __require('./src/retrieval/ranker');
-      const { buildSymbolCandidates, closestMatch, formatSuggestion } = __require('./src/verify/closest-match');
-      const index = buildSigIndex(cwd, { full: true }); // a definition past what the ranker reads still counts (#982)
-      if (index.size === 0) return 'No context file found. Run: node gen-context.js';
-
-      // Extract the defining symbol name from a signature line (same rules as
-      // buildSymbolCandidates) so we match definitions, not param occurrences.
-      const defName = (sig) => {
-        const cleaned = String(sig).replace(/\s*:\d+(?:-\d+)?\s*$/, '');
-        const m = cleaned.match(/\b(?:async\s+function|function|class|def|interface|type|enum|const|let|var)\s+([A-Za-z_$][\w$]*)/)
-          || cleaned.match(/([A-Za-z_$][\w$]*)\s*\(/);
-        return m ? m[1] : null;
-      };
-
-      const candidates = buildSymbolCandidates(index);
-      const blocks = [];
-      for (const symbol of symbols) {
-        const matches = [];
-        for (const [file, sigs] of index.entries()) {
-          for (const sig of sigs) {
-            if (defName(sig) === symbol) matches.push(`${sig}    (${file})`);
-          }
-        }
-        if (matches.length === 0) {
-          const cm = closestMatch(symbol, candidates);
-          const hint = cm ? ' — ' + formatSuggestion(cm) : '';
-          blocks.push(`### ${symbol}\n_not found in index${hint}_`);
-        } else {
-          blocks.push(`### ${symbol}\n${matches.join('\n')}`);
-        }
-      }
-      return blocks.join('\n\n');
-    } catch (err) {
-      return `_get_callee_signatures failed: ${err.message}_`;
-    }
-  }
-
-  // ── Layer 1: live-index write hooks ────────────────────────────────────────
-  // Keep the live overlay (cache/overlay.js) current while an agent creates,
-  // modifies or deletes files, so the change is visible in the same session.
-  // buildSigIndex applies the overlay over the base index, and an overlay entry
-  // REPLACES the file's base entry — so a rename, a removed symbol or a deletion
-  // shows up too, not only an addition (#926).
 
   /** notify_file_created — extract a file's signatures and index it live. */
   function notifyFileCreated(args, cwd) {
@@ -30291,6 +30138,229 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
     }
   }
 
+  module.exports = { createCheckpoint, getArchitectureOverview, getDiffContext, logSessionUsage, notifyFileCreated, notifyFileDeleted, notifySymbolAdded };
+  
+};
+
+// ── ./src/mcp/handlers-shared ──
+__factories["./src/mcp/handlers-shared"] = function(module, exports) {
+  
+  const path = require('path');
+
+  const CONTEXT_FILE = path.join('.github', 'copilot-instructions.md');
+
+  const CONTEXT_COLD_FILE = path.join('.github', 'context-cold.md');
+
+  module.exports = { CONTEXT_COLD_FILE, CONTEXT_FILE };
+  
+};
+
+// ── ./src/mcp/handlers-tools ──
+__factories["./src/mcp/handlers-tools"] = function(module, exports) {
+  
+  const fs   = require('fs');
+  const path = require('path');
+
+  /**
+   * get_lines({ file, start, end }) → string
+   *
+   * Surgical Context demand-driven fetch: returns an exact, clamped line range from a
+   * source file. The path is resolved inside the project root (no traversal escape) and
+   * the returned lines are secret-scanned via the same redactor used for signatures.
+   */
+  function getLines(args, cwd) {
+    if (!args || !args.file) return 'Missing required argument: file';
+
+    const rel = String(args.file).replace(/\\/g, '/').replace(/^\//, '');
+    const abs = path.resolve(cwd, rel);
+
+    // Sandbox: refuse paths that resolve outside the project root.
+    const root = path.resolve(cwd);
+    if (abs !== root && !abs.startsWith(root + path.sep)) {
+      return `Refused: ${rel} resolves outside the project root`;
+    }
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+      return `File not found: ${rel}`;
+    }
+
+    const start = parseInt(args.start, 10);
+    const end = parseInt(args.end, 10);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) {
+      return 'Arguments "start" and "end" must be numbers (1-based line numbers).';
+    }
+
+    let lines;
+    try {
+      lines = fs.readFileSync(abs, 'utf8').split('\n');
+    } catch (err) {
+      return `Could not read ${rel}: ${err.message}`;
+    }
+
+    const total = lines.length;
+    const from = Math.max(1, Math.min(start, end));
+    const to = Math.min(total, Math.max(start, end));
+    if (from > total) return `${rel} has only ${total} lines; requested ${start}-${end}`;
+
+    const slice = lines.slice(from - 1, to);
+
+    // Redaction scan: reuse the signature secret scanner line-by-line.
+    let safeLines = slice;
+    try {
+      const { scan } = __require('./src/security/scanner');
+      safeLines = scan(slice, rel).safe;
+    } catch (_) {} // non-fatal: fall back to raw slice
+
+    return [
+      `# ${rel}:${from}-${to}`,
+      '```',
+      ...safeLines,
+      '```',
+    ].join('\n');
+  }
+
+  /**
+   * read_memory({ limit? }) → string
+   *
+   * Recall the cross-session decision log (notes) plus the last ranking-session
+   * focus, formatted for an agent to consume at the start of a task.
+   */
+  function readMemory(args, cwd) {
+    let limit = parseInt(args && args.limit, 10);
+    if (!Number.isFinite(limit) || limit <= 0) limit = 10;
+    limit = Math.min(limit, 50);
+
+    const out = ['# SigMap memory'];
+
+    let notes = [];
+    try {
+      const { readNotes, formatNotes } = __require('./src/session/notes');
+      notes = readNotes(cwd, limit);
+      out.push('');
+      out.push(`## Recent notes (${notes.length})`);
+      // Most recent first for quick scanning.
+      out.push(formatNotes(notes.slice().reverse()));
+    } catch (_) {
+      out.push('');
+      out.push('_No notes available._');
+    }
+
+    // Last ranking-session focus (if any) — extends src/session/memory.js.
+    try {
+      const { loadSession } = __require('./src/session/memory');
+      const s = loadSession(cwd);
+      if (s && (s.lastQuery || (s.topFiles && s.topFiles.length))) {
+        out.push('');
+        out.push('## Last session');
+        if (s.lastQuery) out.push(`**Last query:** ${s.lastQuery}`);
+        if (s.topFiles && s.topFiles.length) {
+          out.push(`**Focus files:** ${s.topFiles.map((f) => f.file).slice(0, 5).join(', ')}`);
+        }
+      }
+    } catch (_) { /* session optional */ }
+
+    return out.join('\n');
+  }
+
+  /**
+   * get_budget({ session?, budgetTokens? }) → string
+   *
+   * Session spend ledger (F1): estimated tokens SigMap emitted this session,
+   * optional budget remaining, and context freshness. Estimates only (chars/4);
+   * does NOT see the host chat's total spend.
+   */
+  function getBudget(args, cwd) {
+    const { budgetStatus } = __require('./src/tracking/budget');
+    let config = {};
+    try { config = __require('./src/config/loader').loadConfig(cwd) || {}; } catch (_) {}
+    const opts = { config };
+    if (args && args.session) opts.session = String(args.session);
+    if (args && args.budgetTokens != null) opts.budgetTokens = Number(args.budgetTokens);
+    const s = budgetStatus(cwd, opts);
+
+    const out = ['# SigMap session spend (estimates — chars/4; SigMap-emitted tokens only)'];
+    out.push('');
+    out.push(`Session   : ${s.session}`);
+    out.push(`Ops       : ${s.ops}`);
+    out.push(`Spent     : ~${s.spentTokens.toLocaleString()} tokens (baseline ~${s.baselineTokens.toLocaleString()}, saved ~${s.savedTokens.toLocaleString()})`);
+    if (s.budgetTokens != null) {
+      out.push(`Budget    : ${s.budgetTokens.toLocaleString()} → remaining ~${s.remainingTokens.toLocaleString()} (${s.pctUsed}% used)${s.overBudget ? '  ⚠ OVER BUDGET' : ''}`);
+      if (s.overBudget || (s.pctUsed != null && s.pctUsed >= 80)) {
+        out.push('Advice    : prefer terse output, squeeze large inputs, summarize-then-drop context.');
+      }
+    } else {
+      out.push('Budget    : none set (config sessionBudgetTokens or budgetTokens arg)');
+    }
+    out.push(s.context.exists
+      ? `Context   : ${s.context.ageDays} day(s) old${s.context.stale ? ` — STALE (> ${s.context.ttlDays}d TTL); re-run sigmap` : ''}`
+      : 'Context   : no generated context found — run sigmap first');
+    if (s.measured) {
+      const { formatUsage, NOTE } = __require('./src/session/render');
+      out.push(`Measured  : ${formatUsage(s.measured.usage)}  [${s.measured.provenance}] — ${NOTE}${s.measured.coverage === 'main' ? '; main conversation only' : ''}`);
+    }
+    return out.join('\n');
+  }
+
+  /**
+   * get_callee_signatures — return the exact defining signature(s) of named
+   * symbols from the index, so an agent never guesses a callee's parameter types.
+   * Unknown names get a closest-match suggestion.
+   * @param {{symbols:string[]}} args
+   * @param {string} cwd
+   */
+  function getCalleeSignatures(args, cwd) {
+    const symbols = args && Array.isArray(args.symbols)
+      ? args.symbols.map((s) => String(s).trim()).filter(Boolean)
+      : null;
+    if (!symbols || symbols.length === 0) {
+      return 'Missing required argument: symbols (non-empty string[])';
+    }
+
+    try {
+      try { __require('./src/cache/freshen').freshen(cwd); } catch (_) {}
+      const { buildSigIndex } = __require('./src/retrieval/ranker');
+      const { buildSymbolCandidates, closestMatch, formatSuggestion } = __require('./src/verify/closest-match');
+      const index = buildSigIndex(cwd, { full: true }); // a definition past what the ranker reads still counts (#982)
+      if (index.size === 0) return 'No context file found. Run: node gen-context.js';
+
+      // Extract the defining symbol name from a signature line (same rules as
+      // buildSymbolCandidates) so we match definitions, not param occurrences.
+      const defName = (sig) => {
+        const cleaned = String(sig).replace(/\s*:\d+(?:-\d+)?\s*$/, '');
+        const m = cleaned.match(/\b(?:async\s+function|function|class|def|interface|type|enum|const|let|var)\s+([A-Za-z_$][\w$]*)/)
+          || cleaned.match(/([A-Za-z_$][\w$]*)\s*\(/);
+        return m ? m[1] : null;
+      };
+
+      const candidates = buildSymbolCandidates(index);
+      const blocks = [];
+      for (const symbol of symbols) {
+        const matches = [];
+        for (const [file, sigs] of index.entries()) {
+          for (const sig of sigs) {
+            if (defName(sig) === symbol) matches.push(`${sig}    (${file})`);
+          }
+        }
+        if (matches.length === 0) {
+          const cm = closestMatch(symbol, candidates);
+          const hint = cm ? ' — ' + formatSuggestion(cm) : '';
+          blocks.push(`### ${symbol}\n_not found in index${hint}_`);
+        } else {
+          blocks.push(`### ${symbol}\n${matches.join('\n')}`);
+        }
+      }
+      return blocks.join('\n\n');
+    } catch (err) {
+      return `_get_callee_signatures failed: ${err.message}_`;
+    }
+  }
+
+  // ── Layer 1: live-index write hooks ────────────────────────────────────────
+  // Keep the live overlay (cache/overlay.js) current while an agent creates,
+  // modifies or deletes files, so the change is visible in the same session.
+  // buildSigIndex applies the overlay over the base index, and an overlay entry
+  // REPLACES the file's base entry — so a rename, a removed symbol or a deletion
+  // shows up too, not only an addition (#926).
+
   /**
    * verify_suggestion({ code }) → string
    *
@@ -30441,7 +30511,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
     return `Knowledge map: schema v${map.schema} · ${map.nodes.length} nodes · ${map.edges.length} edges. Pass { library } for upgrade impact, { file } for neighbors, or { env } for readers of an environment variable.`;
   }
 
-  module.exports = { readContext, searchSignatures, getMap, createCheckpoint, getRouting, explainFile, listModules, queryContext, getMethodImpact, getImpact, getLines, readMemory, getCalleeSignatures, notifyFileCreated, notifySymbolAdded, notifyFileDeleted, getDiffContext, getArchitectureOverview, verifySuggestion, squeezeOutput, getBudget, queryKnowledgeMap, logSessionUsage };
+  module.exports = { getBudget, getCalleeSignatures, getLines, queryKnowledgeMap, readMemory, squeezeOutput, verifySuggestion };
   
 };
 
@@ -33263,38 +33333,14 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
    *   const results = rank(query, sigIndex, { topK: 10 });
    *   // results: [{ file, score, sigs, tokens }]
    */
-
   const path = require('path');
   const { loadWeights } = __require('./src/learning/weights');
   const { tokenize, STOP_WORDS } = __require('./src/retrieval/tokenizer');
   const { bm25rank, MODULE_DOC_RE, stem } = __require('./src/retrieval/bm25');
-  const { isTestFile, isMockFile, isGeneratedDir, isDocsFile, isCiFile } = __require('./src/util/file-class');
 
-  // ---------------------------------------------------------------------------
-  // Default weights
-  // ---------------------------------------------------------------------------
-  const DEFAULT_WEIGHTS = {
-    exactToken: 1.0,       // query token exactly in sig tokens
-    // symbolMatch ABOVE pathMatch: defining the thing beats mentioning it.
-    // Inverted (0.5 vs 0.8) until #808 — a test file naming the behaviour
-    // repeatedly, or a path that merely contains the token, outscored the
-    // implementation. Raising symbolMatch is the half that carries the fix;
-    // pathMatch stays at 0.8 because a well-organised path is genuinely
-    // informative, and cutting it too (to 0.45) on top of the IDF scaling below
-    // double-suppressed it and cost 4.5pp of hit@5 on the hard corpus.
-    symbolMatch: 0.9,      // bonus if token appears in a function/class name line
-    prefixMatch: 0.3,      // partial prefix hit (query token ≥ 4 chars)
-    pathMatch: 0.8,        // query token appears in the file path (scaled by path IDF)
-    recencyBoost: 1.5,     // multiplier applied when file is in recencySet
-    graphBoost: 0.4,       // additive bonus for 1-hop import neighbors of matching files
-  };
-
-  // Graph boost amounts for 2-hop traversal with decay (v6.7)
-  const GRAPH_BOOST_AMOUNTS = {
-    hop1: 0.40,   // direct import neighbor of a file with score > 0
-    hop2: 0.15,   // 2 hops away (transitive), with decay
-    callHop: 0.30, // call-graph file neighbor (opt-in retrieval.callGraphBoost)
-  };
+  const { detectIntent, detectIntents, formatExplainTable, formatRankJSON, formatRankTable } = __require('./src/retrieval/ranker-format');
+  const { buildSigIndex } = __require('./src/retrieval/ranker-index');
+  const { DEFAULT_WEIGHTS, GRAPH_BOOST_AMOUNTS, SIGNAL_BLEND, _computeHubs, _graphGet, _hop1Bonus, _isDataHolder, _isHub, _pathIdf, _queryWants, _registerKeys, _tokenCoverage, scoreFile } = __require('./src/retrieval/ranker-signals');
 
   // Max additive prior for import-graph centrality (opt-in retrieval.centralityBlend)
   const CENTRALITY_BLEND_WEIGHT = 0.3;
@@ -33307,321 +33353,6 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
   // DEFAULT_WEIGHTS at every blend value — so they earn nothing and are gone.
   // `detectIntent` is retained: it is still reported to the user and is the right
   // hook for shaping OUTPUT depth later.
-
-  // How much the weighted keyword/symbol/path signal modulates the BM25 base.
-  // Multiplicative and bounded, so it can only reorder files that already match —
-  // it can never lift a zero-BM25 file into the results. Tuned on the leak-free
-  // corpus: 0.5 gave hit@5 50.0% -> 56.7% and MRR 0.419 -> 0.447; higher values
-  // held hit@5 but degraded MRR.
-  const SIGNAL_BLEND = 0.5;
-
-  // TRIED AND REJECTED: a same-line co-occurrence bonus, on the theory that a file
-  // declaring `parseAuthToken` should outrank one mentioning `parseAuth` and
-  // `token` on separate lines. Swept 0.15-1.0: hit@5 did not move on either the
-  // 90-task authored corpus or the 32-task mined one, and MRR degraded
-  // monotonically as the weight rose. Signatures are short and dense enough that
-  // BM25's bag already captures this. Not reinstated without new evidence.
-
-  // Penalty multipliers for negative signals
-  const PENALTY_SIGNALS = {
-    testFile:      0.4,    // every test convention, via util/file-class
-    mockFile:      0.3,    // mocks/stubs/fakes/fixtures: test scaffolding
-    generatedCode: 0.3,    // dist/build/.next in path
-    docsFile:      0.2,    // docs/ dirs AND the root README/CHANGELOG family
-    ciFile:        0.15,   // .github/workflows & friends: indexed, rarely the answer
-    nodeModules:   0.0,    // node_modules (zero score)
-    dataHolder:    0.3,    // generated POJO/entity: almost entirely accessors
-  };
-
-  // A file whose members are overwhelmingly trivial accessors is a data holder,
-  // not logic. Path-based detection cannot see these: generated JPA/MyBatis
-  // entities live in ordinary source trees. They match a query on any column
-  // name they happen to carry (`getNote`/`setNote` matches "note" as strongly as
-  // the service that actually implements order notes), so on an entity-heavy
-  // repo they crowd real code out of the top results.
-  const ACCESSOR_RE = /^\s*(get|set|is)[A-Z]\w*\s*\(/;
-  const DATA_HOLDER_RATIO = 0.8;
-  const DATA_HOLDER_MIN_MEMBERS = 6;
-
-  // Query terms that mean the penalised category IS the target. Read from the
-  // query tokens directly, NOT via detectIntent: that classifier is first-match-
-  // wins over its pattern object, and `debug` precedes `test`, so "fix the failing
-  // test" classifies as debug and never reaches the test branch.
-  const WANTS_TESTS = new Set(['test', 'tests', 'spec', 'specs', 'unit', 'integration', 'e2e', 'assertion', 'assert', 'mock', 'fixture', 'coverage', 'testing']);
-  const WANTS_DOCS = new Set(['doc', 'docs', 'documentation', 'readme', 'changelog', 'guide', 'tutorial']);
-  const WANTS_CI = new Set(['ci', 'cd', 'pipeline', 'pipelines', 'workflow', 'workflows', 'actions', 'jenkins', 'travis', 'circleci', 'buildkite', 'deploy', 'deployment', 'release', 'publish']);
-  const WANTS_MODELS = new Set(['entity', 'entities', 'model', 'models', 'pojo', 'dto', 'bean', 'getter', 'getters', 'setter', 'setters', 'accessor', 'accessors', 'field', 'fields', 'column', 'columns', 'schema']);
-
-  /** Which penalised categories the query is explicitly asking for. */
-  function _queryWants(queryTokens) {
-    const wants = { tests: false, docs: false, models: false, ci: false };
-    for (const t of queryTokens || []) {
-      if (WANTS_TESTS.has(t)) wants.tests = true;
-      if (WANTS_DOCS.has(t)) wants.docs = true;
-      if (WANTS_MODELS.has(t)) wants.models = true;
-      if (WANTS_CI.has(t)) wants.ci = true;
-    }
-    return wants;
-  }
-
-  /**
-   * True when a file's members are overwhelmingly trivial accessors — a generated
-   * entity or POJO rather than logic. Type declarations are excluded from the
-   * ratio so a small class is not misjudged by its own `class X` line.
-   */
-  function _isDataHolder(sigs) {
-    if (!Array.isArray(sigs)) return false;
-    const members = sigs.filter((line) => /^\s/.test(line) || !/^(class|interface|enum|struct|function|module\.exports)\b/.test(line));
-    if (members.length < DATA_HOLDER_MIN_MEMBERS) return false;
-    const accessors = members.filter((line) => ACCESSOR_RE.test(line)).length;
-    return accessors / members.length >= DATA_HOLDER_RATIO;
-  }
-
-  function _computePenalty(filePath, wants, sigs) {
-    const pathLower = filePath.toLowerCase();
-    if (pathLower.includes('node_modules')) return PENALTY_SIGNALS.nodeModules;
-    // Every path category below is classified by `src/util/file-class.js`, the
-    // same predicates the token-budget drop order uses. The ranker previously
-    // inlined weaker copies that recognised only `foo.test.js` and `test/`, so
-    // `routes_test.go` was never penalised (#808).
-    //
-    // A penalty must never fire on the very thing the user asked for. Before
-    // this, "write tests for the ranker" multiplied every test file by 0.4 —
-    // the query and the penalty were pulling in opposite directions.
-    if (isTestFile(filePath)) {
-      return (wants && wants.tests) ? 1.0 : PENALTY_SIGNALS.testFile;
-    }
-    if (isMockFile(filePath)) {
-      return (wants && wants.tests) ? 1.0 : PENALTY_SIGNALS.mockFile;
-    }
-    if (isGeneratedDir(filePath)) return PENALTY_SIGNALS.generatedCode;
-    if (isCiFile(filePath)) {
-      return (wants && wants.ci) ? 1.0 : PENALTY_SIGNALS.ciFile;
-    }
-    if (isDocsFile(filePath)) {
-      return (wants && wants.docs) ? 1.0 : PENALTY_SIGNALS.docsFile;
-    }
-    // Content-based, and last: a data holder is still a real source file, so it
-    // is only demoted once the path-based categories have had their say.
-    if (_isDataHolder(sigs)) {
-      return (wants && wants.models) ? 1.0 : PENALTY_SIGNALS.dataHolder;
-    }
-    return 1.0;
-  }
-
-  // Detect hub files: those with fanout > 20% of all files in the graph
-  function _computeHubs(graph) {
-    if (!graph || !graph.reverse) return new Set();
-    const fileCount = Math.max(1, graph.reverse.size);
-    const threshold = Math.ceil(fileCount * 0.2);
-    const hubs = new Set();
-    for (const [file, deps] of graph.reverse) {
-      if ((deps && deps.size >= threshold) || (Array.isArray(deps) && deps.length >= threshold)) {
-        hubs.add(file);
-      }
-    }
-    return hubs;
-  }
-
-  /**
-   * The hop-1 bonus a file takes for its (count + 1)-th importing seed (#935).
-   *
-   * Undamped it is `GRAPH_BOOST_AMOUNTS.hop1` every time — the behaviour that was
-   * calibrated on graphs of a few hundred files and that grows with a complete
-   * graph. A damping rule bounds the ACCUMULATION only: the first bonus is the
-   * designed lift for a direct neighbour of a match and is never damped, so a
-   * rule can reorder files that matched on their own but never hide a neighbour.
-   *
-   * @param {{maxBonuses?:number, maxShare?:number, decay?:number}|null} damping
-   * @param {number} base the file's score before any graph boost
-   * @param {number} count hop-1 bonuses the file has already taken
-   * @returns {number} the bonus to add; 0 means the seed adds nothing
-   */
-  function _hop1Bonus(damping, base, count) {
-    const amount = GRAPH_BOOST_AMOUNTS.hop1;
-    if (!damping || count === 0) return amount;
-    if (damping.maxBonuses !== undefined && count >= damping.maxBonuses) return 0;
-    if (damping.maxShare !== undefined && (count + 1) * amount > damping.maxShare * base) return 0;
-    if (damping.decay !== undefined) return amount * Math.pow(damping.decay, count);
-    return amount;
-  }
-
-  // Common utility paths that should be treated as hubs regardless of fanout
-  // The graph builders disagree on key case: src/graph/builder.js lowercases every
-  // node (normalizePath), while src/graph/call-graph.js keys by a case-preserving
-  // path.resolve. Assuming either one breaks the other, so every graph lookup in
-  // this file probes both forms — the same thing the centrality blend already does.
-  function _graphKeys(p) {
-    const norm = require('path').normalize(p);
-    const lower = norm.toLowerCase();
-    return lower === norm ? [norm] : [norm, lower];
-  }
-  function _graphGet(map, absPath) {
-    for (const k of _graphKeys(absPath)) {
-      const hit = map.get(k);
-      if (hit !== undefined) return hit;
-    }
-    return undefined;
-  }
-  function _registerKeys(map, absPath, value) {
-    for (const k of _graphKeys(absPath)) if (!map.has(k)) map.set(k, value);
-  }
-
-  function _isHub(filePath) {
-    return /\/(utils|helpers|shared|common|constants|types|interfaces|index|zzz|globals)\.(ts|tsx|js|jsx|r|R)$/.test(filePath)
-        || filePath.endsWith('/index.ts') || filePath.endsWith('/index.js')
-        || filePath.endsWith('/R/utils.R') || filePath.endsWith('/R/zzz.R') || filePath.endsWith('/R/globals.R');
-  }
-
-  /**
-   * Per-token corpus coverage: how many indexed files carry each query token in
-   * their signatures, and how many carry it in their path.
-   *
-   * This is the diagnostic that answers "why did my query miss" — a token
-   * matching zero files is the single most useful thing to show, and `ask` had
-   * no way to surface it (#813). Computed only under `opts.explain`, so the
-   * default ranking path pays nothing for it.
-   *
-   * @param {Map<string,string[]>} sigIndex
-   * @param {string[]} queryTokens
-   * @returns {Array<{token: string, sigFiles: number, pathFiles: number}>}
-   */
-  function _tokenCoverage(sigIndex, queryTokens) {
-    const uniq = [...new Set(queryTokens)].filter((t) => !STOP_WORDS.has(t));
-    const sigDf = new Map();
-    const pathDf = new Map();
-    // Counted over STEMS, because BM25 — which supplies the base score every
-    // other signal multiplies — matches on stems. Counting raw tokens made this
-    // table report "users matched nothing" on a query BM25 scored 1.24 via
-    // `loginUser`: precisely the confidently-wrong reporting this view exists
-    // to eliminate.
-    const stems = new Map(uniq.map((t) => [t, stem(t)]));
-    for (const [file, sigs] of sigIndex.entries()) {
-      const sigTokens = new Set(tokenize((sigs || []).filter((l) => !MODULE_DOC_RE.test(l)).join(' ')).map(stem));
-      const pathTokens = new Set(tokenize(file).map(stem));
-      for (const t of uniq) {
-        const st = stems.get(t);
-        if (sigTokens.has(st)) sigDf.set(t, (sigDf.get(t) || 0) + 1);
-        if (pathTokens.has(st)) pathDf.set(t, (pathDf.get(t) || 0) + 1);
-      }
-    }
-    return uniq.map((t) => ({ token: t, sigFiles: sigDf.get(t) || 0, pathFiles: pathDf.get(t) || 0 }));
-  }
-
-  /**
-   * Inverse document frequency of each query token across the corpus's PATH
-   * tokens.
-   *
-   * `pathMatch` was a flat bonus, so a token that happens to equal the project
-   * name lifted every file whose path contains it. On `gin`, "gin" matched the
-   * repo name and pushed `ginS/gins.go` and `.github/workflows/gin.yml` over the
-   * real source (#807). A token present in a large share of paths carries no
-   * discriminating power, which is exactly what IDF encodes — the same intuition
-   * the ranker already applies to signature tokens via BM25, now applied to
-   * paths.
-   *
-   * Normalised to (0, 1] so a maximally rare token earns the full `pathMatch`
-   * weight and a token present in every path earns ~0.
-   *
-   * @param {Map<string,string[]>} sigIndex
-   * @param {string[]} queryTokens
-   * @returns {Map<string, number>} token -> idf multiplier in (0, 1]
-   */
-  function _pathIdf(sigIndex, queryTokens) {
-    const idf = new Map();
-    const n = sigIndex.size;
-    if (n === 0) return idf;
-    const uniq = [...new Set(queryTokens)].filter((t) => !STOP_WORDS.has(t));
-    if (uniq.length === 0) return idf;
-
-    const df = new Map();
-    for (const file of sigIndex.keys()) {
-      const pathTokens = new Set(tokenize(file));
-      for (const t of uniq) if (pathTokens.has(t)) df.set(t, (df.get(t) || 0) + 1);
-    }
-    const denom = Math.log(1 + n);
-    for (const t of uniq) {
-      const d = df.get(t) || 0;
-      idf.set(t, denom > 0 ? Math.log(1 + (n - d) / (1 + d)) / denom : 1);
-    }
-    return idf;
-  }
-
-  /**
-   * Score a single file against a query, returning detailed signal breakdown.
-   *
-   * @param {string}   filePath   - relative file path (e.g. 'src/extractors/python.js')
-   * @param {string[]} sigs       - signature strings for this file
-   * @param {string[]} queryTokens - pre-tokenized query
-   * @param {Record<string, any>}   weights
-   * @returns {{ score: number, signals: { exactToken: number, symbolMatch: number, prefixMatch: number, pathMatch: number, penalty: number } }}
-   */
-  function scoreFile(filePath, sigs, queryTokens, weights, wants, pathIdf) {
-    if (!sigs || sigs.length === 0) return { score: 0, signals: { exactToken: 0, symbolMatch: 0, prefixMatch: 0, pathMatch: 0, penalty: 1.0 } };
-
-    const w = weights || DEFAULT_WEIGHTS;
-    const signals = { exactToken: 0, symbolMatch: 0, prefixMatch: 0, pathMatch: 0, penalty: _computePenalty(filePath, wants, sigs) };
-
-    // Module-doc prose is excluded here on purpose. This signal measures overlap
-    // with DECLARED IDENTIFIERS; prose relevance is BM25's job, where it is scored
-    // as its own weighted field. Letting descriptive text inflate the identifier
-    // signal double-counts it and measurably degraded MRR.
-    const codeSigs = sigs.filter((line) => !MODULE_DOC_RE.test(line));
-    const sigText = codeSigs.join(' ');
-    const sigTokenSet = new Set(tokenize(sigText));
-
-    // Build token set from the file path
-    const pathTokenSet = new Set(tokenize(filePath));
-
-    let score = 0;
-
-    for (const qt of queryTokens) {
-      if (STOP_WORDS.has(qt)) continue;
-
-      // Exact token match in sigs
-      if (sigTokenSet.has(qt)) {
-        const bonus = w.exactToken;
-        score += bonus;
-        signals.exactToken += bonus;
-
-        // Bonus: appears directly in a function/class/method name line
-        const nameLineMatch = codeSigs.some((sig) => {
-          const nt = tokenize(sig.replace(/[^a-zA-Z0-9_\s]/g, ' '));
-          return nt.includes(qt);
-        });
-        if (nameLineMatch) {
-          score += w.symbolMatch;
-          signals.symbolMatch += w.symbolMatch;
-        }
-      }
-
-      // Prefix match (e.g. query "python" matches "pythonDeps")
-      if (qt.length >= 4) {
-        for (const st of sigTokenSet) {
-          if (st !== qt && st.startsWith(qt)) {
-            score += w.prefixMatch;
-            signals.prefixMatch += w.prefixMatch;
-            break; // one bonus per query token
-          }
-        }
-      }
-
-      // Path token match, scaled by how discriminating the token is across all
-      // indexed paths. A direct caller that passes no index (tests, external
-      // consumers of the exported scoreFile) keeps the unscaled behaviour.
-      if (pathTokenSet.has(qt)) {
-        const scale = pathIdf && pathIdf.has(qt) ? pathIdf.get(qt) : 1;
-        const bonus = w.pathMatch * scale;
-        score += bonus;
-        signals.pathMatch += bonus;
-      }
-    }
-
-    // Apply penalty multiplier
-    score *= signals.penalty;
-
-    return { score, signals };
-  }
 
   /**
    * Rank all files in a signature index against a query.
@@ -33931,6 +33662,241 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
     return out;
   }
 
+  module.exports = { rank, buildSigIndex, scoreFile, _queryWants, _isDataHolder, detectIntents, formatRankTable, formatRankJSON, formatExplainTable, DEFAULT_WEIGHTS, GRAPH_BOOST_AMOUNTS, CENTRALITY_BLEND_WEIGHT, detectIntent };
+  
+};
+
+// ── ./src/retrieval/ranker-format ──
+__factories["./src/retrieval/ranker-format"] = function(module, exports) {
+  
+  // @ts-check
+  'use strict';
+
+  const path = require('path');
+  const { isTestFile, isMockFile, isGeneratedDir, isDocsFile, isCiFile } = __require('./src/util/file-class');
+
+  /**
+   * Format ranked results as a markdown table string.
+   *
+   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }[]} results
+   * @param {string} query
+   * @returns {string}
+   */
+  function formatRankTable(results, query) {
+    if (!results || results.length === 0) {
+      return `No matching files found for query: "${query}"\n`;
+    }
+
+    const intent = (results[0] && results[0].intent) || 'search';
+    const lines = [
+      `## Query: ${query}`,
+      `Intent: ${intent}`,
+      '',
+      '| Rank | File | Score | Sigs | Penalty |',
+      '|------|------|-------|------|---------|',
+      ...results.map((r, i) => {
+        const penalty = r.signals && r.signals.penalty ? r.signals.penalty.toFixed(2) : '1.00';
+        return `| ${i + 1} | ${r.file} | ${r.score.toFixed(2)} | ${r.sigs.length} | ${penalty} |`;
+      }),
+      '',
+    ];
+
+    // Add signature details for top results
+    for (const r of results.slice(0, 3)) {
+      if (r.sigs.length > 0) {
+        lines.push(`### ${r.file}`);
+        if (r.signals) {
+          const sig = r.signals;
+          lines.push(`Signals: exactToken=${(sig.exactToken || 0).toFixed(2)} symbolMatch=${(sig.symbolMatch || 0).toFixed(2)} prefixMatch=${(sig.prefixMatch || 0).toFixed(2)} pathMatch=${(sig.pathMatch || 0).toFixed(2)} penalty=${(sig.penalty || 1).toFixed(2)}`);
+        }
+        lines.push('```');
+        lines.push(...r.sigs.slice(0, 10));
+        if (r.sigs.length > 10) lines.push(`... (${r.sigs.length - 10} more)`);
+        lines.push('```');
+        lines.push('');
+      }
+    }
+
+    return lines.join('\n');
+  }
+
+  /**
+   * Format ranked results as a structured JSON-serialisable object.
+   *
+   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }[]} results
+   * @param {string} query
+   * @returns {object}
+   */
+  function formatRankJSON(results, query) {
+    const intent = (results && results[0] && results[0].intent) || 'search';
+    return {
+      query,
+      intent,
+      results: (results || []).map((r, i) => ({
+        rank: i + 1,
+        file: r.file,
+        score: r.score,
+        sigs: r.sigs,
+        tokens: r.tokens,
+        signals: r.signals || {},
+      })),
+      totalResults: (results || []).length,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Intent detection — 7 intents
+  // ---------------------------------------------------------------------------
+  // Nouns carry an optional plural: `\btest\b` does not match "tests", so
+  // "write unit tests for the ranker" matched NO intent at all and fell through
+  // to the 'search' default.
+  /**
+   * Human-readable reason a file was demoted, or '' when it was not.
+   * Derived from the same predicates that set the multiplier, so the explain
+   * output can never disagree with the score it is explaining.
+   */
+  function _penaltyReason(filePath, penalty) {
+    if (!(penalty < 1)) return '';
+    if (String(filePath).toLowerCase().includes('node_modules')) return 'node_modules';
+    if (isTestFile(filePath)) return 'test file';
+    if (isMockFile(filePath)) return 'mock/fixture';
+    if (isGeneratedDir(filePath)) return 'build output';
+    if (isCiFile(filePath)) return 'CI definition';
+    if (isDocsFile(filePath)) return 'documentation';
+    return 'data holder (accessors only)';
+  }
+
+  /**
+   * Render the `--explain` diagnostic view (#813).
+   *
+   * Three sections, in the order a miss is actually diagnosed:
+   *   1. per-token corpus coverage — a token matching zero files is the answer
+   *      to "why did my query miss" far more often than anything else;
+   *   2. the selected files with every contributing signal and, when demoted,
+   *      the reason;
+   *   3. near-miss candidates that scored above zero but below the cutoff.
+   *
+   * Opt-in: `rank()` only attaches these surfaces under `opts.explain`, so
+   * default output is untouched.
+   *
+   * @param {any} results - the array returned by rank(query, index, { explain: true })
+   * @param {string} query
+   * @returns {string}
+   */
+  function formatExplainTable(results, query) {
+    const lines = [`## Explain: ${query}`, ''];
+    const coverage = (results && results.tokenCoverage) || [];
+    const idf = (results && results.pathIdf) || new Map();
+
+    if (coverage.length > 0) {
+      const dead = coverage.filter((c) => c.sigFiles === 0 && c.pathFiles === 0);
+      lines.push(`Index: ${results.indexSize || 0} files · ${results.totalCandidates || 0} scored above zero`);
+      lines.push('');
+      lines.push('| Query token | Files w/ token in sigs | in path | Path IDF |');
+      lines.push('|-------------|------------------------|---------|----------|');
+      for (const c of coverage) {
+        const v = idf.has(c.token) ? idf.get(c.token).toFixed(2) : '1.00';
+        lines.push(`| ${c.token} | ${c.sigFiles} | ${c.pathFiles} | ${v} |`);
+      }
+      lines.push('');
+      if (dead.length > 0) {
+        lines.push(`Matched nothing: ${dead.map((d) => d.token).join(', ')} — these tokens contributed no score.`);
+        lines.push('');
+      }
+    }
+
+    if (!results || results.length === 0) {
+      lines.push('No file scored above zero for this query.');
+      lines.push('');
+      return lines.join('\n');
+    }
+
+    lines.push('### Selected');
+    lines.push('');
+    lines.push('| Rank | File | Score | exact | symbol | prefix | path | bm25 | graph | call | central | learned | penalty | demoted for |');
+    lines.push('|------|------|-------|-------|--------|--------|------|------|-------|------|---------|---------|---------|-------------|');
+    results.forEach((r, i) => {
+      const g = r.signals || {};
+      const n = (v, d) => (typeof v === 'number' ? v : (d === undefined ? 0 : d)).toFixed(2);
+      lines.push(`| ${i + 1} | ${r.file} | ${r.score.toFixed(2)} | ${n(g.exactToken)} | ${n(g.symbolMatch)} | ${n(g.prefixMatch)} | ${n(g.pathMatch)} | ${n(g.bm25)} | ${n(g.graphBoost)} | ${n(g.callGraphBoost)} | ${n(g.centrality)} | ${n(g.learnedWeights, 1)} | ${n(g.penalty, 1)} | ${_penaltyReason(r.file, g.penalty === undefined ? 1 : g.penalty) || '—'} |`);
+    });
+    lines.push('');
+
+    const nearMiss = (results && results.nearMiss) || [];
+    if (nearMiss.length > 0) {
+      const cutoff = results[results.length - 1].score;
+      lines.push(`### Near misses (below the cutoff of ${cutoff.toFixed(2)})`);
+      lines.push('');
+      lines.push('| File | Score | penalty | demoted for |');
+      lines.push('|------|-------|---------|-------------|');
+      for (const r of nearMiss) {
+        const pen = r.signals && r.signals.penalty !== undefined ? r.signals.penalty : 1;
+        lines.push(`| ${r.file} | ${r.score.toFixed(2)} | ${pen.toFixed(2)} | ${_penaltyReason(r.file, pen) || '—'} |`);
+      }
+      lines.push('');
+    }
+
+    return lines.join('\n');
+  }
+
+  const INTENT_PATTERNS = {
+    debug:    /\b(bugs?|fix(es|ed)?|errors?|crash(es)?|exceptions?|broken|failing|failures?|issues?|problems?|regressions?)\b/i,
+    explain:  /\b(explain|how does|what is|understand|overview|architecture|describe|walk me|teach)\b/i,
+    refactor: /\b(refactor|restructure|redesign|clean up|extract|move|rename|simplify|optimi[sz]e)\b/i,
+    review:   /\b(review|check|audit|security|pr|pull request|assess|validate)\b/i,
+    test:     /\b(tests?|unit tests?|integration tests?|testing|specs?|assert(ion)?s?|mocks?|fixtures?)\b/i,
+    integrate:/\b(imports?|integrate|connect|wire|bind|requires?|exports?|depends?|dependenc(y|ies)|graph)\b/i,
+    navigate: /\b(find|locate|where|search|look for|show me|navigate|browse|list)\b/i,
+  };
+
+  /**
+   * Every intent whose pattern matches, strongest first.
+   *
+   * A real request is routinely multi-intent — "fix the failing test" is both a
+   * debug task and a test task — and reporting one label discards that. Worse,
+   * the single-label version returned the FIRST key in INTENT_PATTERNS order, so
+   * `debug` permanently shadowed `test`: no query containing "fix" or "failing"
+   * could ever be labelled a test, no matter how test-shaped it was.
+   *
+   * Ranked by how many distinct terms each pattern matched, so the dominant
+   * intent leads; ties fall back to declaration order for determinism.
+   *
+   * @param {string} query
+   * @returns {string[]} matched intents, never empty (defaults to ['search'])
+   */
+  function detectIntents(query) {
+    if (!query || typeof query !== 'string') return ['search'];
+    const scored = [];
+    let order = 0;
+    for (const [intent, re] of Object.entries(INTENT_PATTERNS)) {
+      const hits = query.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'));
+      if (hits && hits.length) {
+        scored.push({ intent, hits: new Set(hits.map((h) => h.toLowerCase())).size, order: order });
+      }
+      order++;
+    }
+    if (scored.length === 0) return ['search'];
+    scored.sort((a, b) => (b.hits - a.hits) || (a.order - b.order));
+    return scored.map((s) => s.intent);
+  }
+
+  /** Primary intent. Kept for callers that want a single label. */
+  function detectIntent(query) {
+    return detectIntents(query)[0];
+  }
+
+  module.exports = { detectIntent, detectIntents, formatExplainTable, formatRankJSON, formatRankTable };
+  
+};
+
+// ── ./src/retrieval/ranker-index ──
+__factories["./src/retrieval/ranker-index"] = function(module, exports) {
+  
+  // @ts-check
+  'use strict';
+
+  const path = require('path');
+
   /**
    * All paths where sigmap adapters write their context files, in probe order.
    * The first existing file with a non-empty index wins when no explicit path
@@ -34187,217 +34153,370 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
     return _enrichSigIndexFromStrategy(cwd, fallback, opts);
   }
 
-  /**
-   * Format ranked results as a markdown table string.
-   *
-   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }[]} results
-   * @param {string} query
-   * @returns {string}
-   */
-  function formatRankTable(results, query) {
-    if (!results || results.length === 0) {
-      return `No matching files found for query: "${query}"\n`;
-    }
+  module.exports = { buildSigIndex };
+  
+};
 
-    const intent = (results[0] && results[0].intent) || 'search';
-    const lines = [
-      `## Query: ${query}`,
-      `Intent: ${intent}`,
-      '',
-      '| Rank | File | Score | Sigs | Penalty |',
-      '|------|------|-------|------|---------|',
-      ...results.map((r, i) => {
-        const penalty = r.signals && r.signals.penalty ? r.signals.penalty.toFixed(2) : '1.00';
-        return `| ${i + 1} | ${r.file} | ${r.score.toFixed(2)} | ${r.sigs.length} | ${penalty} |`;
-      }),
-      '',
-    ];
+// ── ./src/retrieval/ranker-signals ──
+__factories["./src/retrieval/ranker-signals"] = function(module, exports) {
+  
+  // @ts-check
+  'use strict';
 
-    // Add signature details for top results
-    for (const r of results.slice(0, 3)) {
-      if (r.sigs.length > 0) {
-        lines.push(`### ${r.file}`);
-        if (r.signals) {
-          const sig = r.signals;
-          lines.push(`Signals: exactToken=${(sig.exactToken || 0).toFixed(2)} symbolMatch=${(sig.symbolMatch || 0).toFixed(2)} prefixMatch=${(sig.prefixMatch || 0).toFixed(2)} pathMatch=${(sig.pathMatch || 0).toFixed(2)} penalty=${(sig.penalty || 1).toFixed(2)}`);
-        }
-        lines.push('```');
-        lines.push(...r.sigs.slice(0, 10));
-        if (r.sigs.length > 10) lines.push(`... (${r.sigs.length - 10} more)`);
-        lines.push('```');
-        lines.push('');
-      }
-    }
-
-    return lines.join('\n');
-  }
-
-  /**
-   * Format ranked results as a structured JSON-serialisable object.
-   *
-   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }[]} results
-   * @param {string} query
-   * @returns {object}
-   */
-  function formatRankJSON(results, query) {
-    const intent = (results && results[0] && results[0].intent) || 'search';
-    return {
-      query,
-      intent,
-      results: (results || []).map((r, i) => ({
-        rank: i + 1,
-        file: r.file,
-        score: r.score,
-        sigs: r.sigs,
-        tokens: r.tokens,
-        signals: r.signals || {},
-      })),
-      totalResults: (results || []).length,
-    };
-  }
+  const path = require('path');
+  const { bm25rank, MODULE_DOC_RE, stem } = __require('./src/retrieval/bm25');
+  const { isTestFile, isMockFile, isGeneratedDir, isDocsFile, isCiFile } = __require('./src/util/file-class');
+  const { tokenize, STOP_WORDS } = __require('./src/retrieval/tokenizer');
 
   // ---------------------------------------------------------------------------
-  // Intent detection — 7 intents
+  // Default weights
   // ---------------------------------------------------------------------------
-  // Nouns carry an optional plural: `\btest\b` does not match "tests", so
-  // "write unit tests for the ranker" matched NO intent at all and fell through
-  // to the 'search' default.
-  /**
-   * Human-readable reason a file was demoted, or '' when it was not.
-   * Derived from the same predicates that set the multiplier, so the explain
-   * output can never disagree with the score it is explaining.
-   */
-  function _penaltyReason(filePath, penalty) {
-    if (!(penalty < 1)) return '';
-    if (String(filePath).toLowerCase().includes('node_modules')) return 'node_modules';
-    if (isTestFile(filePath)) return 'test file';
-    if (isMockFile(filePath)) return 'mock/fixture';
-    if (isGeneratedDir(filePath)) return 'build output';
-    if (isCiFile(filePath)) return 'CI definition';
-    if (isDocsFile(filePath)) return 'documentation';
-    return 'data holder (accessors only)';
-  }
-
-  /**
-   * Render the `--explain` diagnostic view (#813).
-   *
-   * Three sections, in the order a miss is actually diagnosed:
-   *   1. per-token corpus coverage — a token matching zero files is the answer
-   *      to "why did my query miss" far more often than anything else;
-   *   2. the selected files with every contributing signal and, when demoted,
-   *      the reason;
-   *   3. near-miss candidates that scored above zero but below the cutoff.
-   *
-   * Opt-in: `rank()` only attaches these surfaces under `opts.explain`, so
-   * default output is untouched.
-   *
-   * @param {any} results - the array returned by rank(query, index, { explain: true })
-   * @param {string} query
-   * @returns {string}
-   */
-  function formatExplainTable(results, query) {
-    const lines = [`## Explain: ${query}`, ''];
-    const coverage = (results && results.tokenCoverage) || [];
-    const idf = (results && results.pathIdf) || new Map();
-
-    if (coverage.length > 0) {
-      const dead = coverage.filter((c) => c.sigFiles === 0 && c.pathFiles === 0);
-      lines.push(`Index: ${results.indexSize || 0} files · ${results.totalCandidates || 0} scored above zero`);
-      lines.push('');
-      lines.push('| Query token | Files w/ token in sigs | in path | Path IDF |');
-      lines.push('|-------------|------------------------|---------|----------|');
-      for (const c of coverage) {
-        const v = idf.has(c.token) ? idf.get(c.token).toFixed(2) : '1.00';
-        lines.push(`| ${c.token} | ${c.sigFiles} | ${c.pathFiles} | ${v} |`);
-      }
-      lines.push('');
-      if (dead.length > 0) {
-        lines.push(`Matched nothing: ${dead.map((d) => d.token).join(', ')} — these tokens contributed no score.`);
-        lines.push('');
-      }
-    }
-
-    if (!results || results.length === 0) {
-      lines.push('No file scored above zero for this query.');
-      lines.push('');
-      return lines.join('\n');
-    }
-
-    lines.push('### Selected');
-    lines.push('');
-    lines.push('| Rank | File | Score | exact | symbol | prefix | path | bm25 | graph | call | central | learned | penalty | demoted for |');
-    lines.push('|------|------|-------|-------|--------|--------|------|------|-------|------|---------|---------|---------|-------------|');
-    results.forEach((r, i) => {
-      const g = r.signals || {};
-      const n = (v, d) => (typeof v === 'number' ? v : (d === undefined ? 0 : d)).toFixed(2);
-      lines.push(`| ${i + 1} | ${r.file} | ${r.score.toFixed(2)} | ${n(g.exactToken)} | ${n(g.symbolMatch)} | ${n(g.prefixMatch)} | ${n(g.pathMatch)} | ${n(g.bm25)} | ${n(g.graphBoost)} | ${n(g.callGraphBoost)} | ${n(g.centrality)} | ${n(g.learnedWeights, 1)} | ${n(g.penalty, 1)} | ${_penaltyReason(r.file, g.penalty === undefined ? 1 : g.penalty) || '—'} |`);
-    });
-    lines.push('');
-
-    const nearMiss = (results && results.nearMiss) || [];
-    if (nearMiss.length > 0) {
-      const cutoff = results[results.length - 1].score;
-      lines.push(`### Near misses (below the cutoff of ${cutoff.toFixed(2)})`);
-      lines.push('');
-      lines.push('| File | Score | penalty | demoted for |');
-      lines.push('|------|-------|---------|-------------|');
-      for (const r of nearMiss) {
-        const pen = r.signals && r.signals.penalty !== undefined ? r.signals.penalty : 1;
-        lines.push(`| ${r.file} | ${r.score.toFixed(2)} | ${pen.toFixed(2)} | ${_penaltyReason(r.file, pen) || '—'} |`);
-      }
-      lines.push('');
-    }
-
-    return lines.join('\n');
-  }
-
-  const INTENT_PATTERNS = {
-    debug:    /\b(bugs?|fix(es|ed)?|errors?|crash(es)?|exceptions?|broken|failing|failures?|issues?|problems?|regressions?)\b/i,
-    explain:  /\b(explain|how does|what is|understand|overview|architecture|describe|walk me|teach)\b/i,
-    refactor: /\b(refactor|restructure|redesign|clean up|extract|move|rename|simplify|optimi[sz]e)\b/i,
-    review:   /\b(review|check|audit|security|pr|pull request|assess|validate)\b/i,
-    test:     /\b(tests?|unit tests?|integration tests?|testing|specs?|assert(ion)?s?|mocks?|fixtures?)\b/i,
-    integrate:/\b(imports?|integrate|connect|wire|bind|requires?|exports?|depends?|dependenc(y|ies)|graph)\b/i,
-    navigate: /\b(find|locate|where|search|look for|show me|navigate|browse|list)\b/i,
+  const DEFAULT_WEIGHTS = {
+    exactToken: 1.0,       // query token exactly in sig tokens
+    // symbolMatch ABOVE pathMatch: defining the thing beats mentioning it.
+    // Inverted (0.5 vs 0.8) until #808 — a test file naming the behaviour
+    // repeatedly, or a path that merely contains the token, outscored the
+    // implementation. Raising symbolMatch is the half that carries the fix;
+    // pathMatch stays at 0.8 because a well-organised path is genuinely
+    // informative, and cutting it too (to 0.45) on top of the IDF scaling below
+    // double-suppressed it and cost 4.5pp of hit@5 on the hard corpus.
+    symbolMatch: 0.9,      // bonus if token appears in a function/class name line
+    prefixMatch: 0.3,      // partial prefix hit (query token ≥ 4 chars)
+    pathMatch: 0.8,        // query token appears in the file path (scaled by path IDF)
+    recencyBoost: 1.5,     // multiplier applied when file is in recencySet
+    graphBoost: 0.4,       // additive bonus for 1-hop import neighbors of matching files
   };
 
-  /**
-   * Every intent whose pattern matches, strongest first.
-   *
-   * A real request is routinely multi-intent — "fix the failing test" is both a
-   * debug task and a test task — and reporting one label discards that. Worse,
-   * the single-label version returned the FIRST key in INTENT_PATTERNS order, so
-   * `debug` permanently shadowed `test`: no query containing "fix" or "failing"
-   * could ever be labelled a test, no matter how test-shaped it was.
-   *
-   * Ranked by how many distinct terms each pattern matched, so the dominant
-   * intent leads; ties fall back to declaration order for determinism.
-   *
-   * @param {string} query
-   * @returns {string[]} matched intents, never empty (defaults to ['search'])
-   */
-  function detectIntents(query) {
-    if (!query || typeof query !== 'string') return ['search'];
-    const scored = [];
-    let order = 0;
-    for (const [intent, re] of Object.entries(INTENT_PATTERNS)) {
-      const hits = query.match(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'));
-      if (hits && hits.length) {
-        scored.push({ intent, hits: new Set(hits.map((h) => h.toLowerCase())).size, order: order });
-      }
-      order++;
+  // Graph boost amounts for 2-hop traversal with decay (v6.7)
+  const GRAPH_BOOST_AMOUNTS = {
+    hop1: 0.40,   // direct import neighbor of a file with score > 0
+    hop2: 0.15,   // 2 hops away (transitive), with decay
+    callHop: 0.30, // call-graph file neighbor (opt-in retrieval.callGraphBoost)
+  };
+
+  // How much the weighted keyword/symbol/path signal modulates the BM25 base.
+  // Multiplicative and bounded, so it can only reorder files that already match —
+  // it can never lift a zero-BM25 file into the results. Tuned on the leak-free
+  // corpus: 0.5 gave hit@5 50.0% -> 56.7% and MRR 0.419 -> 0.447; higher values
+  // held hit@5 but degraded MRR.
+  const SIGNAL_BLEND = 0.5;
+
+  // TRIED AND REJECTED: a same-line co-occurrence bonus, on the theory that a file
+  // declaring `parseAuthToken` should outrank one mentioning `parseAuth` and
+  // `token` on separate lines. Swept 0.15-1.0: hit@5 did not move on either the
+  // 90-task authored corpus or the 32-task mined one, and MRR degraded
+  // monotonically as the weight rose. Signatures are short and dense enough that
+  // BM25's bag already captures this. Not reinstated without new evidence.
+
+  // Penalty multipliers for negative signals
+  const PENALTY_SIGNALS = {
+    testFile:      0.4,    // every test convention, via util/file-class
+    mockFile:      0.3,    // mocks/stubs/fakes/fixtures: test scaffolding
+    generatedCode: 0.3,    // dist/build/.next in path
+    docsFile:      0.2,    // docs/ dirs AND the root README/CHANGELOG family
+    ciFile:        0.15,   // .github/workflows & friends: indexed, rarely the answer
+    nodeModules:   0.0,    // node_modules (zero score)
+    dataHolder:    0.3,    // generated POJO/entity: almost entirely accessors
+  };
+
+  // A file whose members are overwhelmingly trivial accessors is a data holder,
+  // not logic. Path-based detection cannot see these: generated JPA/MyBatis
+  // entities live in ordinary source trees. They match a query on any column
+  // name they happen to carry (`getNote`/`setNote` matches "note" as strongly as
+  // the service that actually implements order notes), so on an entity-heavy
+  // repo they crowd real code out of the top results.
+  const ACCESSOR_RE = /^\s*(get|set|is)[A-Z]\w*\s*\(/;
+
+  const DATA_HOLDER_RATIO = 0.8;
+
+  const DATA_HOLDER_MIN_MEMBERS = 6;
+
+  // Query terms that mean the penalised category IS the target. Read from the
+  // query tokens directly, NOT via detectIntent: that classifier is first-match-
+  // wins over its pattern object, and `debug` precedes `test`, so "fix the failing
+  // test" classifies as debug and never reaches the test branch.
+  const WANTS_TESTS = new Set(['test', 'tests', 'spec', 'specs', 'unit', 'integration', 'e2e', 'assertion', 'assert', 'mock', 'fixture', 'coverage', 'testing']);
+
+  const WANTS_DOCS = new Set(['doc', 'docs', 'documentation', 'readme', 'changelog', 'guide', 'tutorial']);
+
+  const WANTS_CI = new Set(['ci', 'cd', 'pipeline', 'pipelines', 'workflow', 'workflows', 'actions', 'jenkins', 'travis', 'circleci', 'buildkite', 'deploy', 'deployment', 'release', 'publish']);
+
+  const WANTS_MODELS = new Set(['entity', 'entities', 'model', 'models', 'pojo', 'dto', 'bean', 'getter', 'getters', 'setter', 'setters', 'accessor', 'accessors', 'field', 'fields', 'column', 'columns', 'schema']);
+
+  /** Which penalised categories the query is explicitly asking for. */
+  function _queryWants(queryTokens) {
+    const wants = { tests: false, docs: false, models: false, ci: false };
+    for (const t of queryTokens || []) {
+      if (WANTS_TESTS.has(t)) wants.tests = true;
+      if (WANTS_DOCS.has(t)) wants.docs = true;
+      if (WANTS_MODELS.has(t)) wants.models = true;
+      if (WANTS_CI.has(t)) wants.ci = true;
     }
-    if (scored.length === 0) return ['search'];
-    scored.sort((a, b) => (b.hits - a.hits) || (a.order - b.order));
-    return scored.map((s) => s.intent);
+    return wants;
   }
 
-  /** Primary intent. Kept for callers that want a single label. */
-  function detectIntent(query) {
-    return detectIntents(query)[0];
+  /**
+   * True when a file's members are overwhelmingly trivial accessors — a generated
+   * entity or POJO rather than logic. Type declarations are excluded from the
+   * ratio so a small class is not misjudged by its own `class X` line.
+   */
+  function _isDataHolder(sigs) {
+    if (!Array.isArray(sigs)) return false;
+    const members = sigs.filter((line) => /^\s/.test(line) || !/^(class|interface|enum|struct|function|module\.exports)\b/.test(line));
+    if (members.length < DATA_HOLDER_MIN_MEMBERS) return false;
+    const accessors = members.filter((line) => ACCESSOR_RE.test(line)).length;
+    return accessors / members.length >= DATA_HOLDER_RATIO;
   }
 
-  module.exports = { rank, buildSigIndex, scoreFile, _queryWants, _isDataHolder, detectIntents, formatRankTable, formatRankJSON, formatExplainTable, DEFAULT_WEIGHTS, GRAPH_BOOST_AMOUNTS, CENTRALITY_BLEND_WEIGHT, detectIntent };
+  function _computePenalty(filePath, wants, sigs) {
+    const pathLower = filePath.toLowerCase();
+    if (pathLower.includes('node_modules')) return PENALTY_SIGNALS.nodeModules;
+    // Every path category below is classified by `src/util/file-class.js`, the
+    // same predicates the token-budget drop order uses. The ranker previously
+    // inlined weaker copies that recognised only `foo.test.js` and `test/`, so
+    // `routes_test.go` was never penalised (#808).
+    //
+    // A penalty must never fire on the very thing the user asked for. Before
+    // this, "write tests for the ranker" multiplied every test file by 0.4 —
+    // the query and the penalty were pulling in opposite directions.
+    if (isTestFile(filePath)) {
+      return (wants && wants.tests) ? 1.0 : PENALTY_SIGNALS.testFile;
+    }
+    if (isMockFile(filePath)) {
+      return (wants && wants.tests) ? 1.0 : PENALTY_SIGNALS.mockFile;
+    }
+    if (isGeneratedDir(filePath)) return PENALTY_SIGNALS.generatedCode;
+    if (isCiFile(filePath)) {
+      return (wants && wants.ci) ? 1.0 : PENALTY_SIGNALS.ciFile;
+    }
+    if (isDocsFile(filePath)) {
+      return (wants && wants.docs) ? 1.0 : PENALTY_SIGNALS.docsFile;
+    }
+    // Content-based, and last: a data holder is still a real source file, so it
+    // is only demoted once the path-based categories have had their say.
+    if (_isDataHolder(sigs)) {
+      return (wants && wants.models) ? 1.0 : PENALTY_SIGNALS.dataHolder;
+    }
+    return 1.0;
+  }
+
+  // Detect hub files: those with fanout > 20% of all files in the graph
+  function _computeHubs(graph) {
+    if (!graph || !graph.reverse) return new Set();
+    const fileCount = Math.max(1, graph.reverse.size);
+    const threshold = Math.ceil(fileCount * 0.2);
+    const hubs = new Set();
+    for (const [file, deps] of graph.reverse) {
+      if ((deps && deps.size >= threshold) || (Array.isArray(deps) && deps.length >= threshold)) {
+        hubs.add(file);
+      }
+    }
+    return hubs;
+  }
+
+  /**
+   * The hop-1 bonus a file takes for its (count + 1)-th importing seed (#935).
+   *
+   * Undamped it is `GRAPH_BOOST_AMOUNTS.hop1` every time — the behaviour that was
+   * calibrated on graphs of a few hundred files and that grows with a complete
+   * graph. A damping rule bounds the ACCUMULATION only: the first bonus is the
+   * designed lift for a direct neighbour of a match and is never damped, so a
+   * rule can reorder files that matched on their own but never hide a neighbour.
+   *
+   * @param {{maxBonuses?:number, maxShare?:number, decay?:number}|null} damping
+   * @param {number} base the file's score before any graph boost
+   * @param {number} count hop-1 bonuses the file has already taken
+   * @returns {number} the bonus to add; 0 means the seed adds nothing
+   */
+  function _hop1Bonus(damping, base, count) {
+    const amount = GRAPH_BOOST_AMOUNTS.hop1;
+    if (!damping || count === 0) return amount;
+    if (damping.maxBonuses !== undefined && count >= damping.maxBonuses) return 0;
+    if (damping.maxShare !== undefined && (count + 1) * amount > damping.maxShare * base) return 0;
+    if (damping.decay !== undefined) return amount * Math.pow(damping.decay, count);
+    return amount;
+  }
+
+  // Common utility paths that should be treated as hubs regardless of fanout
+  // The graph builders disagree on key case: src/graph/builder.js lowercases every
+  // node (normalizePath), while src/graph/call-graph.js keys by a case-preserving
+  // path.resolve. Assuming either one breaks the other, so every graph lookup in
+  // this file probes both forms — the same thing the centrality blend already does.
+  function _graphKeys(p) {
+    const norm = require('path').normalize(p);
+    const lower = norm.toLowerCase();
+    return lower === norm ? [norm] : [norm, lower];
+  }
+
+  function _graphGet(map, absPath) {
+    for (const k of _graphKeys(absPath)) {
+      const hit = map.get(k);
+      if (hit !== undefined) return hit;
+    }
+    return undefined;
+  }
+
+  function _registerKeys(map, absPath, value) {
+    for (const k of _graphKeys(absPath)) if (!map.has(k)) map.set(k, value);
+  }
+
+  function _isHub(filePath) {
+    return /\/(utils|helpers|shared|common|constants|types|interfaces|index|zzz|globals)\.(ts|tsx|js|jsx|r|R)$/.test(filePath)
+        || filePath.endsWith('/index.ts') || filePath.endsWith('/index.js')
+        || filePath.endsWith('/R/utils.R') || filePath.endsWith('/R/zzz.R') || filePath.endsWith('/R/globals.R');
+  }
+
+  /**
+   * Per-token corpus coverage: how many indexed files carry each query token in
+   * their signatures, and how many carry it in their path.
+   *
+   * This is the diagnostic that answers "why did my query miss" — a token
+   * matching zero files is the single most useful thing to show, and `ask` had
+   * no way to surface it (#813). Computed only under `opts.explain`, so the
+   * default ranking path pays nothing for it.
+   *
+   * @param {Map<string,string[]>} sigIndex
+   * @param {string[]} queryTokens
+   * @returns {Array<{token: string, sigFiles: number, pathFiles: number}>}
+   */
+  function _tokenCoverage(sigIndex, queryTokens) {
+    const uniq = [...new Set(queryTokens)].filter((t) => !STOP_WORDS.has(t));
+    const sigDf = new Map();
+    const pathDf = new Map();
+    // Counted over STEMS, because BM25 — which supplies the base score every
+    // other signal multiplies — matches on stems. Counting raw tokens made this
+    // table report "users matched nothing" on a query BM25 scored 1.24 via
+    // `loginUser`: precisely the confidently-wrong reporting this view exists
+    // to eliminate.
+    const stems = new Map(uniq.map((t) => [t, stem(t)]));
+    for (const [file, sigs] of sigIndex.entries()) {
+      const sigTokens = new Set(tokenize((sigs || []).filter((l) => !MODULE_DOC_RE.test(l)).join(' ')).map(stem));
+      const pathTokens = new Set(tokenize(file).map(stem));
+      for (const t of uniq) {
+        const st = stems.get(t);
+        if (sigTokens.has(st)) sigDf.set(t, (sigDf.get(t) || 0) + 1);
+        if (pathTokens.has(st)) pathDf.set(t, (pathDf.get(t) || 0) + 1);
+      }
+    }
+    return uniq.map((t) => ({ token: t, sigFiles: sigDf.get(t) || 0, pathFiles: pathDf.get(t) || 0 }));
+  }
+
+  /**
+   * Inverse document frequency of each query token across the corpus's PATH
+   * tokens.
+   *
+   * `pathMatch` was a flat bonus, so a token that happens to equal the project
+   * name lifted every file whose path contains it. On `gin`, "gin" matched the
+   * repo name and pushed `ginS/gins.go` and `.github/workflows/gin.yml` over the
+   * real source (#807). A token present in a large share of paths carries no
+   * discriminating power, which is exactly what IDF encodes — the same intuition
+   * the ranker already applies to signature tokens via BM25, now applied to
+   * paths.
+   *
+   * Normalised to (0, 1] so a maximally rare token earns the full `pathMatch`
+   * weight and a token present in every path earns ~0.
+   *
+   * @param {Map<string,string[]>} sigIndex
+   * @param {string[]} queryTokens
+   * @returns {Map<string, number>} token -> idf multiplier in (0, 1]
+   */
+  function _pathIdf(sigIndex, queryTokens) {
+    const idf = new Map();
+    const n = sigIndex.size;
+    if (n === 0) return idf;
+    const uniq = [...new Set(queryTokens)].filter((t) => !STOP_WORDS.has(t));
+    if (uniq.length === 0) return idf;
+
+    const df = new Map();
+    for (const file of sigIndex.keys()) {
+      const pathTokens = new Set(tokenize(file));
+      for (const t of uniq) if (pathTokens.has(t)) df.set(t, (df.get(t) || 0) + 1);
+    }
+    const denom = Math.log(1 + n);
+    for (const t of uniq) {
+      const d = df.get(t) || 0;
+      idf.set(t, denom > 0 ? Math.log(1 + (n - d) / (1 + d)) / denom : 1);
+    }
+    return idf;
+  }
+
+  /**
+   * Score a single file against a query, returning detailed signal breakdown.
+   *
+   * @param {string}   filePath   - relative file path (e.g. 'src/extractors/python.js')
+   * @param {string[]} sigs       - signature strings for this file
+   * @param {string[]} queryTokens - pre-tokenized query
+   * @param {Record<string, any>}   weights
+   * @returns {{ score: number, signals: { exactToken: number, symbolMatch: number, prefixMatch: number, pathMatch: number, penalty: number } }}
+   */
+  function scoreFile(filePath, sigs, queryTokens, weights, wants, pathIdf) {
+    if (!sigs || sigs.length === 0) return { score: 0, signals: { exactToken: 0, symbolMatch: 0, prefixMatch: 0, pathMatch: 0, penalty: 1.0 } };
+
+    const w = weights || DEFAULT_WEIGHTS;
+    const signals = { exactToken: 0, symbolMatch: 0, prefixMatch: 0, pathMatch: 0, penalty: _computePenalty(filePath, wants, sigs) };
+
+    // Module-doc prose is excluded here on purpose. This signal measures overlap
+    // with DECLARED IDENTIFIERS; prose relevance is BM25's job, where it is scored
+    // as its own weighted field. Letting descriptive text inflate the identifier
+    // signal double-counts it and measurably degraded MRR.
+    const codeSigs = sigs.filter((line) => !MODULE_DOC_RE.test(line));
+    const sigText = codeSigs.join(' ');
+    const sigTokenSet = new Set(tokenize(sigText));
+
+    // Build token set from the file path
+    const pathTokenSet = new Set(tokenize(filePath));
+
+    let score = 0;
+
+    for (const qt of queryTokens) {
+      if (STOP_WORDS.has(qt)) continue;
+
+      // Exact token match in sigs
+      if (sigTokenSet.has(qt)) {
+        const bonus = w.exactToken;
+        score += bonus;
+        signals.exactToken += bonus;
+
+        // Bonus: appears directly in a function/class/method name line
+        const nameLineMatch = codeSigs.some((sig) => {
+          const nt = tokenize(sig.replace(/[^a-zA-Z0-9_\s]/g, ' '));
+          return nt.includes(qt);
+        });
+        if (nameLineMatch) {
+          score += w.symbolMatch;
+          signals.symbolMatch += w.symbolMatch;
+        }
+      }
+
+      // Prefix match (e.g. query "python" matches "pythonDeps")
+      if (qt.length >= 4) {
+        for (const st of sigTokenSet) {
+          if (st !== qt && st.startsWith(qt)) {
+            score += w.prefixMatch;
+            signals.prefixMatch += w.prefixMatch;
+            break; // one bonus per query token
+          }
+        }
+      }
+
+      // Path token match, scaled by how discriminating the token is across all
+      // indexed paths. A direct caller that passes no index (tests, external
+      // consumers of the exported scoreFile) keeps the unscaled behaviour.
+      if (pathTokenSet.has(qt)) {
+        const scale = pathIdf && pathIdf.has(qt) ? pathIdf.get(qt) : 1;
+        const bonus = w.pathMatch * scale;
+        score += bonus;
+        signals.pathMatch += bonus;
+      }
+    }
+
+    // Apply penalty multiplier
+    score *= signals.penalty;
+
+    return { score, signals };
+  }
+
+  module.exports = { DEFAULT_WEIGHTS, GRAPH_BOOST_AMOUNTS, SIGNAL_BLEND, _computeHubs, _graphGet, _hop1Bonus, _isDataHolder, _isHub, _pathIdf, _queryWants, _registerKeys, _tokenCoverage, scoreFile };
   
 };
 

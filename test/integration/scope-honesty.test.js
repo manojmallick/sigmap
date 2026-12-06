@@ -126,7 +126,9 @@ test('an invalid ref is refused rather than passed to git', () => {
 
 test('the diff ranges have one owner, not one per surface', () => {
   const gen = fs.readFileSync(GEN, 'utf8');
-  const handlers = fs.readFileSync(path.join(ROOT, 'src', 'mcp', 'handlers.js'), 'utf8');
+  // the MCP handlers are one surface split over handlers*.js (#1115): read them together
+  const handlers = fs.readdirSync(path.join(ROOT, 'src', 'mcp')).filter((n) => /^handlers.*\.js$/.test(n))
+    .map((n) => fs.readFileSync(path.join(ROOT, 'src', 'mcp', n), 'utf8')).join('\n');
   const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   assert.ok(!/\$\{[A-Za-z.]*base[A-Za-z]*\}\.\.HEAD/.test(code(gen)),
     'gen-context.js must not build a <ref>..HEAD range');
