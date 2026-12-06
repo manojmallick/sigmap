@@ -5,6 +5,7 @@
  * Exercises the bundled MCP server via `gen-context.js --mcp`.
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -13,19 +14,6 @@ const { execSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../../gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function mcpCall(messages, cwd) {
   const input = (Array.isArray(messages) ? messages : [messages])
@@ -108,6 +96,3 @@ test('get_lines redaction-scans the returned lines', () => {
     assert.ok(out.includes('REDACTED'), 'redaction marker should appear');
   });
 });
-
-console.log(`\n${passed} passed, ${failed} failed\n`);
-if (failed > 0) process.exit(1);

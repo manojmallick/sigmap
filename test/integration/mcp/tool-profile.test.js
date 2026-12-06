@@ -20,6 +20,7 @@
  * Run: node test/integration/mcp/tool-profile.test.js
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -33,15 +34,6 @@ const { TOOLS, LOG_SESSION_USAGE } = require(path.join(ROOT, 'src', 'mcp', 'tool
 const profile = require(path.join(ROOT, 'src', 'mcp', 'profile.js'));
 const { DEFAULTS } = require(path.join(ROOT, 'src', 'config', 'defaults.js'));
 
-let pass = 0;
-let fail = 0;
-const later = [];
-
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
-function testAsync(name, fn) { later.push([name, fn]); }
 
 const tokens = (o) => Math.ceil(JSON.stringify(o).length / 4);
 const names = (tools) => tools.map((t) => t.name);
@@ -362,7 +354,7 @@ test('server/discover: the default text is unchanged and "core" names only what 
   });
 });
 
-testAsync('the profile is read once, on first use, and held for the life of the server (as the docs say)', async () => {
+test('the profile is read once, on first use, and held for the life of the server (as the docs say)', async () => {
   await withProjectAsync({ mcp: { tools: 'core' } }, async (dir) => {
     const s = openSession(dir);
     try {
@@ -630,12 +622,3 @@ function openSession(dir) {
     close() { child.stdin.end(); child.kill(); },
   };
 }
-
-(async () => {
-  for (const [name, fn] of later) {
-    try { await fn(); console.log(`  PASS  ${name}`); pass++; }
-    catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-  }
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail === 0 ? 0 : 1);
-})();
