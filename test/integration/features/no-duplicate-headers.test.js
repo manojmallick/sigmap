@@ -27,23 +27,11 @@ const path = require('path');
 const os   = require('os');
 const { spawnSync } = require('child_process');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const ROOT = path.resolve(__dirname, '../../..');
 const GEN  = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-hdr-'));
@@ -250,7 +238,3 @@ test('12. stripFormatHeader passthrough for empty / falsy input', () => {
   assert.strictEqual(stripFormatHeader(undefined), undefined, 'undefined');
 });
 
-// ── Summary ───────────────────────────────────────────────────────────────────
-console.log('\n--- no-duplicate-headers ---');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

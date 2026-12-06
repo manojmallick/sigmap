@@ -17,6 +17,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -32,19 +33,6 @@ const {
   importWeights,
 } = require('../../../src/learning/weights');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-v610-'));
@@ -224,7 +212,3 @@ test('12. importWeights sanitizes and clamps incoming multipliers', () => {
   });
 });
 
-// ── Summary ──────────────────────────────────────────────────────────────────
-console.log('\n--- coverage-flag-weights-export-import ---');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

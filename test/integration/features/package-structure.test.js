@@ -10,24 +10,12 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../../../');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ─────────────────────────────────────────────────────────────
 // npm package integrity
@@ -128,6 +116,3 @@ test('docs search uses no external service', () => {
 // Summary
 // ─────────────────────────────────────────────────────────────
 
-console.log(`\n${'─'.repeat(50)}`);
-console.log(`v1.5: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

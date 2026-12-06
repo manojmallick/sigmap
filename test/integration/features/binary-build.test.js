@@ -8,26 +8,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs     = require('fs');
 const path   = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT    = path.resolve(__dirname, '../../..');
 const GC      = path.join(ROOT, 'gen-context.js');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function readRoot(file) {
   return fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -223,8 +210,3 @@ test('gen-context.js: bench --submit --json stays exit 0 — the payload says lo
   assert.strictEqual(res.status, 0, 'json mode must stay exit 0');
   assert.strictEqual(JSON.parse(res.stdout).local, null, 'json must state the missing local metric');
 });
-
-// ── Summary ───────────────────────────────────────────────────────────────────
-
-console.log(`\n  ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

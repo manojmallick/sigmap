@@ -15,28 +15,11 @@
 const fs     = require('fs');
 const path   = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 const os     = require('os');
 const { spawnSync } = require('child_process');
 
 const GEN = path.resolve(__dirname, '../../../gen-context.js');
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-let passCount = 0;
-let failCount = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  ✓ ${name}`);
-    passCount++;
-  } catch (err) {
-    console.error(`  ✗ ${name}`);
-    console.error(`    ${err.message}`);
-    failCount++;
-  }
-}
 
 function mkTmp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'cf-each-test-'));
@@ -350,11 +333,3 @@ test('--each --adapter with unknown adapter name exits non-zero', () => {
     rmdir(parent);
   }
 });
-
-// ---------------------------------------------------------------------------
-// Results
-// ---------------------------------------------------------------------------
-const total = passCount + failCount;
-console.log(`\n${passCount}/${total} --each tests passed\n`);
-
-if (failCount > 0) process.exit(1);

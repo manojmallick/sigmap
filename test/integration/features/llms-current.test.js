@@ -7,17 +7,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../../..');
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 test('llms.txt + llms-full.txt exist at repo root and docs-vp/public', () => {
   for (const rel of ['llms.txt', 'llms-full.txt', 'docs-vp/public/llms.txt', 'docs-vp/public/llms-full.txt']) {
@@ -38,5 +34,3 @@ test('llms-full.txt reflects current MCP tool count + metrics from version.json'
   assert.ok(!full.includes('<!-- sigmap-tools -->'), 'unexpected stale tools-json marker');
 });
 
-console.log(`\nllms-current: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

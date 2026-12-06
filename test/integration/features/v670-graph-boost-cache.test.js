@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -9,19 +10,6 @@ const { execSync } = require('child_process');
 const { GRAPH_BOOST_AMOUNTS } = require('../../../src/retrieval/ranker');
 const { loadCache, saveCache } = require('../../../src/cache/sig-cache');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 console.log('\nv6.7.0: 2-hop graph boost + hub suppression + sigCache\n');
 
@@ -171,6 +159,3 @@ test('--health --json should include cache stats if cache exists', () => {
 // Summary
 // ---------------------------------------------------------------------------
 
-console.log('');
-console.log(`Results: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

@@ -35,23 +35,11 @@ const path   = require('path');
 const fs     = require('fs');
 const os     = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const ROOT  = path.resolve(__dirname, '../../..');
 const codex = require(path.join(ROOT, 'packages', 'adapters', 'codex'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-codex-'));
@@ -217,7 +205,3 @@ test('20. module exports name === "codex"', () => {
   assert.strictEqual(codex.name, 'codex');
 });
 
-// ── Summary ───────────────────────────────────────────────────────────────────
-console.log('\n--- codex-adapter-format ---');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

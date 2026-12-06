@@ -12,6 +12,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path   = require('path');
 const fs     = require('fs');
 const os     = require('os');
@@ -20,19 +21,6 @@ const { spawnSync } = require('child_process');
 const ROOT   = path.resolve(__dirname, '../../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 console.log('[v510-features.test.js] v5.1 benchmark history tracking + sigmap history trends');
 console.log('');
@@ -181,7 +169,3 @@ test('readBenchmarkTrend: returns empty array when no history files exist', () =
   fs.rmSync(tmpDir, { recursive: true });
 });
 
-// ── Summary ───────────────────────────────────────────────────────────────────
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

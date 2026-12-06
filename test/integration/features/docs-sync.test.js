@@ -8,25 +8,12 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs     = require('fs');
 const path   = require('path');
 
 const ROOT      = path.resolve(__dirname, '../../..');
 const GUIDE_DIR = path.join(ROOT, 'docs-vp', 'guide');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function readGuide(file) {
   return fs.readFileSync(path.join(GUIDE_DIR, file), 'utf8');
@@ -124,8 +111,3 @@ test('troubleshooting.md: has Issue 16 (coverage grade vs health grade)', () => 
   assert.ok(src.includes('Issue 16'), 'missing Issue 16 in troubleshooting.md');
   assert.ok(src.includes('v5.5'), 'missing v5.5 reference in Issue 16 context');
 });
-
-// ── Summary ───────────────────────────────────────────────────────────────────
-
-console.log(`\n${passed} passed, ${failed} failed\n`);
-if (failed > 0) process.exit(1);

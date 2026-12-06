@@ -17,6 +17,7 @@
  */
 
 const assert = require('assert');
+const { test, after } = require('node:test');
 const path   = require('path');
 const fs     = require('fs');
 const os     = require('os');
@@ -24,20 +25,6 @@ const { spawnSync } = require('child_process');
 
 const ROOT   = path.resolve(__dirname, '../../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 console.log('[v500-features.test.js] v5.0 judge engine, config extends, history sparklines');
 console.log('');
@@ -675,14 +662,10 @@ try {
   fs.rmSync(cliDir, { recursive: true, force: true });
 } catch (_) {}
 
-// Cleanup
-try {
-  fs.rmSync(tmpDir, { recursive: true });
-  fs.rmSync(extendsTmpDir, { recursive: true });
-  fs.rmSync(dirS, { recursive: true });
-} catch (_) {}
-
-// ── Summary ───────────────────────────────────────────────────────────────────
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+after(() => {
+  try {
+    fs.rmSync(tmpDir, { recursive: true });
+    fs.rmSync(extendsTmpDir, { recursive: true });
+    fs.rmSync(dirS, { recursive: true });
+  } catch (_) {}
+});

@@ -18,25 +18,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path   = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT   = path.resolve(__dirname, '../../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Helper — load extractQuerySymbols from the main script indirectly by
@@ -186,9 +174,9 @@ function measuredCoverage() {
 }
 
 // 11. --ci gate fails when the threshold exceeds achievable coverage → exits 1
-test('sigmap --ci with a threshold above measured coverage → exits 1', () => {
+test('sigmap --ci with a threshold above measured coverage → exits 1', (t) => {
   const cov = measuredCoverage();
-  if (cov >= 100) { console.log('  SKIP  coverage is 100% — no higher threshold to test'); return; }
+  if (cov >= 100) { t.skip('coverage is 100% — no higher threshold to test'); return; }
   const threshold = Math.min(100, cov + 1);
   const r = spawnSync(process.execPath, [SCRIPT, '--ci', '--min-coverage', String(threshold)], {
     encoding: 'utf8', cwd: ROOT, timeout: 120000,
@@ -197,9 +185,9 @@ test('sigmap --ci with a threshold above measured coverage → exits 1', () => {
 });
 
 // 12. same, --json → pass:false with the requested threshold echoed back
-test('sigmap --ci --json with a threshold above measured coverage → pass:false', () => {
+test('sigmap --ci --json with a threshold above measured coverage → pass:false', (t) => {
   const cov = measuredCoverage();
-  if (cov >= 100) { console.log('  SKIP  coverage is 100% — no higher threshold to test'); return; }
+  if (cov >= 100) { t.skip('coverage is 100% — no higher threshold to test'); return; }
   const threshold = Math.min(100, cov + 1);
   const r = spawnSync(process.execPath, [SCRIPT, '--ci', '--min-coverage', String(threshold), '--json'], {
     encoding: 'utf8', cwd: ROOT, timeout: 120000,
@@ -220,6 +208,3 @@ test('sigmap ask --json → exits 0 with coverage in output', () => {
 });
 
 // ---------------------------------------------------------------------------
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

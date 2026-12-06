@@ -13,6 +13,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -21,11 +22,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 function makeRepo() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-gennudge-'));
@@ -92,5 +88,3 @@ test('generation: monorepo counts once at the root, not per package', () => {
     'no per-package usage.json should be written');
 });
 
-console.log(`\nnudge-generation: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

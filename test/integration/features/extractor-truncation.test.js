@@ -6,15 +6,11 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const { capWithNotice, capMembersWithNotice } = require('../../../src/util/truncate');
 const jsExtract = require('../../../src/extractors/javascript').extract;
 const tsExtract = require('../../../src/extractors/typescript').extract;
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}: ${e.message}`); failed++; }
-}
 
 console.log('[extractor-truncation.test.js] visible caps\n');
 
@@ -61,5 +57,3 @@ test('TS extractor: a class with >120 methods discloses the drop', () => {
   assert.ok(sigs.some((s) => /\+\d+ more methods/.test(s)), `expected a methods marker, got:\n${sigs.join('\n')}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
