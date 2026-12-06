@@ -4,7 +4,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 const INTEGRATION_DIR = path.join(ROOT, 'test', 'integration');
@@ -62,24 +62,33 @@ function runNodeTestChunk(files) {
   const rels = files.map((f) => path.relative(ROOT, f));
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  const res = spawnSync(process.execPath, ['--test', ...rels], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    env,
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, ['--test', ...rels], { cwd: ROOT, env });
+    let out = '';
+    child.stdout.on('data', (chunk) => {
+      const text = chunk.toString('utf8');
+      out += text;
+      process.stdout.write(chunk);
+    });
+    child.stderr.on('data', (chunk) => {
+      process.stderr.write(chunk);
+    });
+    child.on('error', (err) => {
+      console.error(`[integration] spawn error: ${err.message}`);
+      resolve({ ok: false, counts: { tests: 0, pass: 0, fail: 1, skipped: 0 } });
+    });
+    child.on('close', (code) => {
+      const counts = parseNodeTestSummary(out);
+      resolve({ ok: code === 0 && counts.fail === 0, counts });
+    });
   });
-  if (res.stdout) process.stdout.write(res.stdout);
-  if (res.stderr) process.stderr.write(res.stderr);
-  if (res.error) console.error(`[integration] spawn error: ${res.error.message}`);
-  const counts = parseNodeTestSummary(res.stdout || '');
-  return { ok: res.status === 0 && counts.fail === 0, counts };
 }
 
-function main() {
+async function main() {
   const tests = listTests(INTEGRATION_DIR);
   if (tests.length === 0) {
     console.log('[integration] no integration tests found');
-    process.exit(0);
+    return;
   }
 
   buildRepoIndex();
@@ -96,7 +105,7 @@ function main() {
 
   for (const chunk of chunkFiles(tests)) {
     console.log(`[integration] running node --test (${chunk.length} files)`);
-    const r = runNodeTestChunk(chunk);
+    const r = await runNodeTestChunk(chunk);
     addCases(r.counts);
     if (r.ok) passed += chunk.length;
     else failed += chunk.length;
@@ -105,7 +114,7 @@ function main() {
   console.log('');
   console.log(`[integration] results: ${passed} passed, ${failed} failed`);
   console.log(`[integration] cases: ${totalCases.tests} total (${totalCases.pass} passed, ${totalCases.fail} failed, ${totalCases.skipped} skipped)`);
-  if (failed > 0 || totalCases.fail > 0) process.exit(1);
+  if (failed > 0 || totalCases.fail > 0) process.exitCode = 1;
 }
 
 if (require.main === module) main();

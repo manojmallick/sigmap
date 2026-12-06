@@ -27,12 +27,12 @@ test('chunkFiles splits arrays into bounded chunks without dropping elements', (
   assert.deepStrictEqual(chunkFiles([], 40), []);
 });
 
-test('runNodeTestChunk reports ok: false when a test case fails', () => {
+test('runNodeTestChunk reports ok: false when a test case fails', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-runner-fail-'));
   const file = path.join(dir, 'fail.test.js');
   fs.writeFileSync(file, "const { test } = require('node:test'); const assert = require('node:assert'); test('boom', () => assert.strictEqual(1, 2));\n");
   try {
-    const r = runNodeTestChunk([file]);
+    const r = await runNodeTestChunk([file]);
     assert.strictEqual(r.ok, false);
     assert.strictEqual(r.counts.fail, 1);
   } finally {

@@ -23,7 +23,7 @@ test('resolvePythonAstScript finds python_ast.py in the repo', () => {
   assert.ok(fs.existsSync(script), script);
 });
 
-test('dispatch.extractFile extracts compute_totals via AST when python3 exists', () => {
+test('dispatch.extractFile extracts compute_totals via AST when python3 exists', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-py-'));
   const appPath = path.join(tmp, 'src', 'app.py');
   fs.mkdirSync(path.dirname(appPath), { recursive: true });
@@ -54,8 +54,7 @@ test('dispatch.extractFile extracts compute_totals via AST when python3 exists',
   })();
 
   if (!hasPython3) {
-    console.log('  SKIP  dispatch AST (no python3 on PATH)');
-    passed++;
+    t.skip('no python3 on PATH');
     return;
   }
 
