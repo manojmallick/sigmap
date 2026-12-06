@@ -2296,7 +2296,7 @@ sigmap compare --json
 ────────────────────────────────────────────
  SigMap vs grep agent
 ────────────────────────────────────────────
- hit@5         92.8% vs 40.0%   (2.32× lift)
+ hit@5         92.8% vs 45.6%   (2.04× lift)
  Corpus        125 tasks · 19 repos (honest split)
  Token cut     95.2% average (saved benchmark, 21 repos)
 ────────────────────────────────────────────
@@ -2323,7 +2323,7 @@ sigmap share
 
 ```
 Generated with SigMap — the deterministic, verifiable grounding layer for AI code work
-95.2% fewer tokens · 78% retrieval accuracy (this repo) · 2.32× vs a grep agent (published)
+95.2% fewer tokens · 78% retrieval accuracy (this repo) · 2.04× vs a grep agent (published)
 https://sigmap.io
 [sigmap] Copied to clipboard.
 ```
@@ -2333,7 +2333,7 @@ On a repo that has never been benchmarked there are no local numbers to print, a
 
 ```
 Generated with SigMap — the deterministic, verifiable grounding layer for AI code work
-not benchmarked locally yet — run `sigmap compare` · 2.32× vs a grep agent (published)
+not benchmarked locally yet — run `sigmap compare` · 2.04× vs a grep agent (published)
 https://sigmap.io
 ```
 

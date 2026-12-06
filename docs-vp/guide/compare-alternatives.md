@@ -131,7 +131,7 @@ Some teams maintain a hand-written `AGENTS.md` or instructions file. SigMap gene
 |---|---|---|
 | Keeps up with code changes | **Yes** — regenerates on every commit | Manual update required |
 | Structured by module | **Yes** — per-module signature blocks | Usually flat text |
-| Benchmark-tested accuracy | **80.4% hit@5** (retrieval corpus); **2.32× vs grep** on the honest corpus (92.8% vs 40.0%) | Not measured |
+| Benchmark-tested accuracy | **80.4% hit@5** (retrieval corpus); **2.04× vs grep** on the honest corpus (92.8% vs 45.6%; 1.27× over a grep that weights rare terms and paths) | Not measured |
 | Time to set up | **30 seconds** | Hours |
 
 *Right-hand column: typical figures for the category, not measurements of a named product.*

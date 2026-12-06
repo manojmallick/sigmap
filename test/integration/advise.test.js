@@ -208,7 +208,7 @@ test('the grep scan is the benchmark scan: identical rankings on the fixture, wi
   const script = `import(${JSON.stringify(path.join(ROOT, 'scripts/lib/grep-baseline.mjs'))}).then((m) => {
     const tasks = ${JSON.stringify(tasks)};
     const f = ${JSON.stringify(repo)};
-    const skip = m.grepRank(f, tasks, { skipFile: m.sigmapOutputs(f) }); const none = m.grepRank(f, tasks);
+    const skip = m.grepRank(f, tasks); const none = m.grepRank(f, tasks, { countSigmapFiles: true });
     console.log(JSON.stringify({ skip: [[...skip.ranked], skip.filesScanned], none: [[...none.ranked], none.filesScanned] }));
   });`;
   const r = spawnSync(process.execPath, ['-e', script], { encoding: 'utf8', env: ENV });

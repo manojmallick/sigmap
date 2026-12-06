@@ -102,9 +102,12 @@ nodeTest("retrieval-diagnosis-guide", async (t) => {
     const polluted = match(/\*\*(\d+) of the (\d+)\*\* top-5 places/, 'the places SigMap\'s own files took');
     assert.deepStrictEqual([Number(polluted[1]), Number(polluted[2])], [au.sigmapFilesInGrepTop5.polluted, au.sigmapFilesInGrepTop5.places]);
     const g = table('| grep scan');
-    assert.deepStrictEqual(g[0], ['as published', `${pct(au.grepHits.published, au.tasks)} (${au.grepHits.published} / ${au.tasks})`, `${(au.sigmapHits / au.grepHits.published).toFixed(2)}×`]);
-    assert.deepStrictEqual(g[1], ["SigMap's own files left out", `${pct(au.grepHits.withoutSigmapFiles, au.tasks)} (${au.grepHits.withoutSigmapFiles} / ${au.tasks})`, `${(au.sigmapHits / au.grepHits.withoutSigmapFiles).toFixed(2)}×`]);
-    // the published report's own figures are the "as published" row: the autopsy is on the same basis as the headline it qualifies
+    const row = (n) => [`${pct(n, au.tasks)} (${n} / ${au.tasks})`, `${(au.sigmapHits / n).toFixed(2)}×`];
+    assert.deepStrictEqual(g[0], ["counting SigMap's own files (published until #1103)", ...row(au.grepHits.countingSigmapFiles)]);
+    assert.deepStrictEqual(g[1], ["SigMap's own files left out (published since #1103)", ...row(au.grepHits.published)]);
+    const rarityHits = Math.round(hb.summary.rarityBaseline.hitAt5 * hb.summary.tasks);
+    assert.deepStrictEqual(g[2], ['the same, ranked by term rarity plus path', `${pct(rarityHits, au.tasks)} (${rarityHits} / ${au.tasks})`, `${hb.summary.liftOverRarity.toFixed(2)}×`]);
+    // the published report's own figures are the "published since" row: the autopsy is on the same basis as the headline it qualifies
     assert.strictEqual(au.grepHits.published, Math.round(hb.summary.grepBaseline.hitAt5 * hb.summary.tasks), 'recorded in the layout the published report uses');
     assert.strictEqual(au.sigmapHits, Math.round(hb.summary.sigmap.hitAt5 * hb.summary.tasks));
     assert.strictEqual(au.tasks, hb.summary.tasks);

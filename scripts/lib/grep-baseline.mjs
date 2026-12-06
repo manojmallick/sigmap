@@ -28,14 +28,14 @@ const SKIP_DIRS = new Set([
 const MAX_FILE_BYTES = 1024 * 1024; // grep-realistic cap; skips lockfile giants
 
 /**
- * The one SigMap-written file the published scan does not count: the extraction cache (#971).
+ * The one SigMap-written file even the old scan did not count: the extraction cache (#971).
  *
- * The published scan counts SigMap's own files on purpose (the autopsy reports what that costs
- * grep: `.context/sig-index.json` and the context files take about a fifth of the top-5 places),
- * so that its figure stays comparable from release to release. The extraction cache did not exist
- * before v8.81.0 and sits in every indexed clone; counting it would have moved the published grep
- * baseline from 39.2% to 34.4% (lift 2.37x to 2.70x) with no change to SigMap's 92.8%. Leaving it out keeps
- * the series what it was. Every other file SigMap writes is counted exactly as before.
+ * Until #1103 the published scan counted every other file SigMap writes (`.context/sig-index.json`,
+ * the instruction files). Those hold every identifier in the repository, so they took about a fifth
+ * of grep's top-5 places and pushed real answers out: 49 or 50 of 125 hits as published (it moved with
+ * the repository's own output), 57 without them.
+ * The published scan now leaves all of SigMap's output out (`sigmapOutputs`); `countSigmapFiles: true`
+ * still runs the old scan, so the autopsy can report what it used to count. The cache stays out of both.
  */
 const NOT_COUNTED = new Set(['.context/extract-cache.json']);
 
@@ -73,15 +73,30 @@ function countOccurrences(haystack, needle) {
 }
 
 /**
- * Scan a repo once and rank files for every task's term set. `skipFile(relPath)` leaves a file
- * out of the scan (default: none — what the published baseline does).
- * @returns {{ ranked: Map<string, string[]>, filesScanned: number }}
- *   ranked: task id → top-10 relative file paths; filesScanned: repo size
+ * Scan a repo once and rank files for every task's term set, two ways.
+ *
+ * `ranked` is the single-shot grep agent: distinct query terms held, then occurrences.
+ * `rarityRanked` is a stronger one-shot baseline over the same walk (#1103, #1073): each term a file
+ * holds scores its inverse document frequency, ln(1 + N/df) over the files scanned, and each term
+ * in the file's path scores it again, even one the content lacks; occurrences break ties. A rare
+ * identifier outweighs a common word, which is most of what a person refining a grep does by hand.
+ *
+ * SigMap's own output is left out of both (`sigmapOutputs`): a person grepping their code does not
+ * see it, and it holds every identifier in the repository. `countSigmapFiles: true` counts it, as
+ * the scan did before #1103. `skipFile(relPath)` leaves further files out.
+ *
+ * @param {string} repoPath
+ * @param {Array<{id:string, query:string}>} tasks
+ * @param {{ skipFile?: ((relPath:string)=>boolean)|null, countSigmapFiles?: boolean }} [opts]
+ * @returns {{ ranked: Map<string, string[]>, rarityRanked: Map<string, string[]>, filesScanned: number }}
+ *   ranked / rarityRanked: task id → top-10 relative file paths; filesScanned: repo size
  *   basis for the A3 bucket (files the scan visited — NOT the budget-capped
  *   context index, which measures maxTokens rather than the repo).
  */
-function grepRank(repoPath, tasks, { skipFile = null } = {}) {
-  const perTask = new Map(tasks.map((t) => [t.id, new Map()])); // id → file → {cover, occ}
+function grepRank(repoPath, tasks, { skipFile = null, countSigmapFiles = false } = {}) {
+  const isSigmapFile = countSigmapFiles ? null : sigmapOutputs(repoPath);
+  const perTask = new Map(tasks.map((t) => [t.id, new Map()])); // id → file → {cover, occ, held}
+  const docFreq = new Map(); // term → files holding it
   const termSets = tasks.map((t) => ({ id: t.id, terms: terms(t.query) }));
   const ignored = gitignoreDirs(repoPath);
   let filesScanned = 0;
@@ -99,6 +114,7 @@ function grepRank(repoPath, tasks, { skipFile = null } = {}) {
       }
       if (!e.isFile()) continue;
       if (NOT_COUNTED.has(norm(path.relative(repoPath, full)))) continue;
+      if (isSigmapFile && isSigmapFile(norm(path.relative(repoPath, full)))) continue;
       if (skipFile && skipFile(norm(path.relative(repoPath, full)))) continue;
       filesScanned++;
       let buf;
@@ -110,28 +126,46 @@ function grepRank(repoPath, tasks, { skipFile = null } = {}) {
       const text = buf.toString('utf8').toLowerCase();
       const rel = norm(path.relative(repoPath, full));
 
+      const lowerPath = rel.toLowerCase();
       const termCount = new Map(); // term → occurrences in this file (shared across tasks)
       for (const { id, terms: ts } of termSets) {
         let cover = 0, occ = 0;
+        const held = [];
+        const inPath = [];
         for (const t of ts) {
           if (!termCount.has(t)) termCount.set(t, countOccurrences(text, t));
           const c = termCount.get(t);
-          if (c > 0) { cover++; occ += c; }
+          if (c > 0) { cover++; occ += c; held.push(t); }
+          if (lowerPath.includes(t)) inPath.push(t);
         }
-        if (cover > 0) perTask.get(id).set(rel, { cover, occ });
+        if (cover > 0 || inPath.length) perTask.get(id).set(rel, { cover, occ, held, inPath });
       }
+      for (const [t, c] of termCount) if (c > 0) docFreq.set(t, (docFreq.get(t) || 0) + 1);
     }
   };
   walk(repoPath);
 
+  const idf = (t) => Math.log(1 + filesScanned / (docFreq.get(t) || 1));
   const ranked = new Map();
+  const rarityRanked = new Map();
   for (const [id, fileScores] of perTask) {
-    ranked.set(id, [...fileScores.entries()]
+    const entries = [...fileScores.entries()];
+    ranked.set(id, entries.filter(([, v]) => v.cover > 0) // the single-shot scan reads content only
       .sort((a, b) => b[1].cover - a[1].cover || b[1].occ - a[1].occ || a[0].localeCompare(b[0]))
       .slice(0, 10)
       .map(([file]) => file));
+    const rarity = entries.map(([file, v]) => {
+      let score = 0;
+      for (const t of v.held) score += idf(t);
+      for (const t of v.inPath) score += idf(t);
+      return { file, score, occ: v.occ };
+    });
+    rarityRanked.set(id, rarity
+      .sort((a, b) => b.score - a.score || b.occ - a.occ || a.file.localeCompare(b.file))
+      .slice(0, 10)
+      .map((r) => r.file));
   }
-  return { ranked, filesScanned };
+  return { ranked, rarityRanked, filesScanned };
 }
 
 export { SKIP_DIRS, MAX_FILE_BYTES, NOT_COUNTED, terms, gitignoreDirs, grepRank };

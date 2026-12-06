@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 /**
@@ -39,9 +40,9 @@ function indexPath(cwd) {
  * Persist the complete signature index.
  *
  * @param {string} cwd
- * @param {Array<{filePath: string, sigs: string[]}>} fileEntries - every
+ * @param {Array<{filePath: string, sigs: string[], more?: string[]}>} fileEntries - every
  *        extracted entry, BEFORE applyTokenBudget has dropped or collapsed any.
- * @param {{ version?: string, bare?: string[] }} [opts] `bare`: project-relative paths of
+ * @param {{ version?: string, bare?: string[], startedAt?: number }} [opts] `bare`: project-relative paths of
  *        source files the extractors read nothing from (src/retrieval/bare-files.js). They are
  *        kept in a field of their own, so `files` stays exactly what it was.
  * @returns {{ path: string, files: number }}

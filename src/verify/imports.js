@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 /**
@@ -145,7 +146,10 @@ function pyIndex(ctx) {
   return ctx._py;
 }
 
-/** `import a.b.c` / `from a.b import x` — the module path, absolute. */
+/**
+ * `import a.b.c` / `from a.b import x` — the module path, absolute.
+ * @returns {{ status: 'resolved'|'unresolved'|'unknown', via?: string, file?: string }}
+ */
 function resolvePyModule(ctx, dotted) {
   const py = pyIndex(ctx);
   const segs = dotted.split('.');
@@ -166,7 +170,10 @@ function resolvePyModule(ctx, dotted) {
   return { status: 'unresolved' };
 }
 
-/** `from .x.y import z` / `from ..x import z` — relative to a file we cannot know. */
+/**
+ * `from .x.y import z` / `from ..x import z` — relative to a file we cannot know.
+ * @returns {{ status: 'resolved'|'unresolved'|'unknown', via?: string, file?: string }}
+ */
 function resolvePyRelative(ctx, module) {
   const rest = module.replace(/^\.+/, '');
   if (!rest) return { status: 'resolved', via: 'package' };
@@ -264,7 +271,10 @@ function dirHasGo(ctx, dir) {
   }
 }
 
-/** A Go import path: local to a module, standard library, required, or unknown. */
+/**
+ * A Go import path: local to a module, standard library, required, or unknown.
+ * @returns {{ status: 'resolved'|'unresolved'|'unknown', via?: string, file?: string }}
+ */
 function resolveGoImport(ctx, importPath) {
   let best = null;
   for (const m of goModules(ctx)) {

@@ -267,18 +267,19 @@ nodeTest("retrieval-attribution", async (t) => {
   }
   const TASKS = [{ id: 't1', query: 'webhook delivery retries' }];
 
-  await test('the scan as published ranks the files SigMap wrote above the answer', () => {
+  await test('the scan as published before #1103, counting SigMap\'s files, ranks them above the answer', () => {
     const dir = indexedRepo();
-    const { ranked } = grep.grepRank(dir, TASKS);
+    const { ranked } = grep.grepRank(dir, TASKS, { countSigmapFiles: true });
     const top = ranked.get('t1');
     assert.ok(top.includes('.context/sig-index.json') && top.includes('.github/copilot-instructions.md'), top.join(','));
     assert.ok(top.indexOf('src/answer.js') > 0, 'the answer is pushed down by files that are not answers');
   });
 
-  await test('with SigMap\'s own output left out, the answer leads and fewer files are scanned', () => {
+  await test('the published scan leaves SigMap\'s own output out: the answer leads and fewer files are scanned (#1103)', () => {
     const dir = indexedRepo();
-    const base = grep.grepRank(dir, TASKS);
-    const clean = grep.grepRank(dir, TASKS, { skipFile: grep.sigmapOutputs(dir) });
+    const base = grep.grepRank(dir, TASKS, { countSigmapFiles: true });
+    const clean = grep.grepRank(dir, TASKS);
+    assert.deepStrictEqual([...clean.ranked], [...grep.grepRank(dir, TASKS, { skipFile: grep.sigmapOutputs(dir) }).ranked], 'the default is the scan with SigMap\'s files skipped');
     assert.strictEqual(clean.ranked.get('t1')[0], 'src/answer.js');
     assert.ok(!clean.ranked.get('t1').some((f) => f.startsWith('.context/') || f === 'CLAUDE.md' || f.startsWith('.github/copilot')));
     assert.strictEqual(base.filesScanned - clean.filesScanned, 3, 'sig-index.json, copilot-instructions.md and CLAUDE.md, and nothing else');

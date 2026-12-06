@@ -108,6 +108,12 @@ export function computeLatest(root = ROOT) {
       tasks: honest.summary.tasks,
       repos: honest.summary.repos,
     };
+    // The stronger one-shot baseline (term rarity + path, #1103) travels with the single-shot one,
+    // so no surface can quote the larger lift without the smaller one beside it.
+    if (honest.summary.rarityBaseline) {
+      out.honest.rarity_baseline_hit_at_5 = round(honest.summary.rarityBaseline.hitAt5, 3);
+      out.honest.lift_over_rarity = round(honest.summary.liftOverRarity, 2);
+    }
   }
 
   // Third-party corpus (xrepo, #892/#984) — labelled questions over repositories
