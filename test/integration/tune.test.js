@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -15,11 +16,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN_CONTEXT = path.join(ROOT, 'gen-context.js');
 const { buildTuneProposal, applyTuneProposal } = require(path.join(ROOT, 'src/config/tune.js'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 /** TS workspace fixture: src/ code, workspaces marker, client files, junk dir. */
 function fixture(opts = {}) {
@@ -144,6 +140,3 @@ test('CLI: --help documents tune', () => {
   assert.ok(/tune\s+Recommend config from repo detection/.test(help), '--help missing tune');
   assert.ok(help.includes('tune --apply'), '--help missing tune --apply');
 });
-
-console.log(`\n  tune: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

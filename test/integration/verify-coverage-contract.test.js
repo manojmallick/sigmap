@@ -20,6 +20,7 @@
  */
 
 const assert = require('assert');
+const { test, after } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -31,20 +32,6 @@ const { verify, treeFileNames } = require(path.join(ROOT, 'src', 'verify', 'hall
 const { coverageOf } = require(path.join(ROOT, 'src', 'verify', 'coverage'));
 const { verifySuggestion } = require(path.join(ROOT, 'src', 'mcp', 'handlers'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`  FAIL  ${name}`);
-    console.error(`        ${err.message}`);
-    failed++;
-  }
-}
 
 const made = [];
 
@@ -288,7 +275,6 @@ test('README, docs and the tool description state the scope, not "every" fabrica
   assert.ok(/not\b.*\bmember|member calls|library APIs/i.test(surfaces['verify_suggestion description']), 'the tool description names what it does not check');
 });
 
-for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
-
-console.log(`\nverify-coverage-contract: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+after(() => {
+  for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
+});

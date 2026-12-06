@@ -6,25 +6,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
 const { generateDashboardHtml } = require('../../src/format/dashboard');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-tokpanel-'));
@@ -80,6 +68,3 @@ test('panel degrades gracefully when no benchmark report exists', () => {
     assert.ok(html.includes('No token-reduction benchmark found'), 'placeholder message present');
   });
 });
-
-console.log(`\n${passed} passed, ${failed} failed\n`);
-if (failed > 0) process.exit(1);

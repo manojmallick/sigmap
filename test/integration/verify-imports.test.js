@@ -26,6 +26,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -39,19 +40,6 @@ const { verify } = require(path.join(ROOT, 'src', 'verify', 'hallucination-guard
 const { claimGrounding, hasStrongEvidence } = require(path.join(ROOT, 'src', 'judge', 'judge-engine'));
 const report = require(path.join(ROOT, 'src', 'format', 'verify-report'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`  FAIL  ${name}`);
-    console.error(`        ${err.message}`);
-    failed++;
-  }
-}
 
 /** Write `{ 'rel/path': 'content' }` into a fresh temp repo. */
 function makeRepo(files) {
@@ -546,6 +534,3 @@ test('CLI: `verify` names fake-import-name in its summary line and exits 1', () 
 for (const d of cleanup) {
   try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {}
 }
-
-console.log(`\nverify-imports: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

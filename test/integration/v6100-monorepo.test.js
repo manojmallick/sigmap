@@ -5,20 +5,8 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function makeMono(packages) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-mono-'));
@@ -221,8 +209,3 @@ test('detectWorkspaces returns empty for malformed workspaces field', () => {
   const dirs = detectWorkspaces(cwd);
   assert.deepStrictEqual(dirs, [], 'should handle null workspaces gracefully');
 });
-
-console.log('');
-console.log(`Passed: ${passed}`);
-console.log(`Failed: ${failed}`);
-if (failed > 0) process.exit(1);

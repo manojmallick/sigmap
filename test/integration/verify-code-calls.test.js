@@ -11,6 +11,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -20,12 +21,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 const guard = require(path.join(ROOT, 'src', 'verify', 'hallucination-guard'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-codecalls-'));
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-codecalls-home-'));
@@ -192,5 +187,3 @@ test('verify_suggestion reads a snippet with no fence as code, and leaves prose 
 
 fs.rmSync(repo, { recursive: true, force: true });
 fs.rmSync(home, { recursive: true, force: true });
-console.log(`\nverify-code-calls: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

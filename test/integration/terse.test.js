@@ -13,25 +13,13 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { spawnSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 const { encodeTerseSig, encodeTerseSigs, measureTerse, splitAnchor } = require('../../src/format/terse');
 const { extractName } = require('../../src/extractors/prdiff');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-terse-'));
@@ -178,6 +166,3 @@ test('--help documents --terse', () => {
   const res = spawnSync(process.execPath, [GEN_CONTEXT, '--help'], { encoding: 'utf8' });
   assert.ok((res.stdout || '').includes('--terse'), 'missing --terse in help');
 });
-
-console.log(`\nterse: ${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

@@ -3,6 +3,7 @@
 // xrepo gate: decision rules, and an end-to-end run on a throwaway pinned repo (#892).
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -11,15 +12,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const GATE = path.join(ROOT, 'scripts/run-xrepo-gate.mjs');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 const tmpDirs = [];
 function tmp(prefix) {
@@ -93,7 +85,8 @@ function gate(data, args = []) {
 
 const baselinePath = (data) => path.join(data, 'benchmarks/xrepo-baseline.json');
 
-(async () => {
+nodeTest("xrepo-gate", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const gateLib = await import('../../scripts/lib/xrepo-gate.mjs');
   const bandLib = await import('../../scripts/lib/band.mjs');
   const { decide, totals, rankOf } = gateLib;
@@ -400,6 +393,4 @@ const baselinePath = (data) => path.join(data, 'benchmarks/xrepo-baseline.json')
   });
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

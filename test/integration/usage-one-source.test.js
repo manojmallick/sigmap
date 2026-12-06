@@ -25,6 +25,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -34,11 +35,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 const SRC = require(path.join(ROOT, 'src', 'tracking', 'usage-source'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 /** A repo with a gain log only — the default shape, tracking off. */
 function repo({ gain = [], usage = null } = {}) {
@@ -169,6 +165,3 @@ test('both stores merge, and a run logged to both is counted once', () => {
     assert.deepStrictEqual(d.stores, ['usage.ndjson', 'gain.ndjson'], 'both stores should be reported');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-
-console.log(`\n  usage-one-source: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

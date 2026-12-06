@@ -24,6 +24,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -36,11 +37,6 @@ const dirListing = require(path.join(ROOT, 'src/util/dir-listing.js'));
 const { _walkNames } = require(path.join(ROOT, 'src/discovery/framework-detector.js'));
 const { DEFAULTS } = require(path.join(ROOT, 'src/config/defaults.js'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; } catch (e) { console.log(`  FAIL  ${name}\n        ${e.stack.split('\n').slice(0, 4).join('\n        ')}`); failed++; }
-}
 const tmpDirs = [];
 const mk = (prefix) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix))); tmpDirs.push(d); return d; };
 
@@ -813,5 +809,3 @@ test('every default is documented (the cache setting included)', () => {
 });
 
 for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-console.log(`\nwarm-cache: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

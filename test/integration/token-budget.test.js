@@ -4,23 +4,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { execSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-budget-'));
@@ -231,7 +219,3 @@ test('Project with no matching files produces valid output file', () => {
     assert.ok(fs.existsSync(outPath), 'Output file should still be created');
   });
 });
-
-console.log('');
-console.log(`token-budget: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

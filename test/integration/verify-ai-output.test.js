@@ -22,6 +22,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -35,20 +36,6 @@ const guard = require(path.join(ROOT, 'src', 'verify', 'hallucination-guard'));
 const closest = require(path.join(ROOT, 'src', 'verify', 'closest-match'));
 const report = require(path.join(ROOT, 'src', 'format', 'verify-report'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`  FAIL  ${name}`);
-    console.error(`        ${err.message}`);
-    failed++;
-  }
-}
 
 // --------------------------------------------------------------------------
 // Parsers
@@ -547,6 +534,3 @@ test('CLI: --json issues include confidence + suggestion fields', () => {
 
 // Cleanup
 try { fs.rmSync(fixtureDir, { recursive: true, force: true }); } catch (_) {}
-
-console.log(`\nverify-ai-output: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

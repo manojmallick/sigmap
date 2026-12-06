@@ -10,6 +10,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -19,12 +20,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 const { isVendoredName, isEnvironmentRoot, VENDORED_NAMES } = require('../../src/util/vendored-dir');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const tmpDirs = [];
 function repo(files, config) {
@@ -105,5 +100,3 @@ test('the retrieval index holds none of it either, so `ask` cannot rank a vendor
 });
 
 for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* best effort */ } }
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

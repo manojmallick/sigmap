@@ -7,6 +7,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -16,11 +17,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const { extractTodos } = require(path.join(ROOT, 'src/extractors/todos.js'));
 const { maskStrings, maskCode, stripComments } = require(path.join(ROOT, 'src/extractors/scan.js'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const src = (...lines) => lines.join('\n');
 const texts = (list) => JSON.stringify(list.map((t) => `${t.tag}:${t.text}`));
@@ -151,7 +147,3 @@ test('SigMap-generated `## todos` section keeps string literals out', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-
-console.log(`\ntodos comment markers (#877):`);
-console.log(`  ${pass} passed, ${fail} failed`);
-if (fail > 0) process.exit(1);

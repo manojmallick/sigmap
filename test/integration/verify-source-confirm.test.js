@@ -27,6 +27,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -40,19 +41,6 @@ const { verifyPlan } = require(path.join(ROOT, 'src', 'plan', 'verify-plan'));
 const { claimGrounding } = require(path.join(ROOT, 'src', 'judge', 'judge-engine'));
 const { resolveContextFile } = require(path.join(ROOT, 'src', 'judge', 'context-source'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`  FAIL  ${name}`);
-    console.error(`        ${err.message}`);
-    failed++;
-  }
-}
 
 const cleanup = [];
 /** Write `{ 'rel/path': 'content' }` into a fresh temp repo. */
@@ -392,6 +380,3 @@ test('CLI: `verify` exits 0 for a real symbol past the cut and 1 for an invented
 });
 
 for (const d of cleanup) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
-
-console.log(`\nverify-source-confirm: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

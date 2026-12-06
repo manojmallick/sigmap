@@ -3,6 +3,7 @@
 // xrepo corpus invariants: manifest pins, labelled tasks, baseline and CI wiring (#892).
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
@@ -12,20 +13,12 @@ const manifest = JSON.parse(read('benchmarks/xrepo-repos.json'));
 const tasks = read('benchmarks/tasks/retrieval-xrepo.jsonl').split('\n').filter(Boolean).map((l, i) => Object.assign(JSON.parse(l), { _line: i + 1 }));
 const { LANGUAGES } = require(path.join(ROOT, 'src/extractors/dispatch'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 const names = new Set(manifest.repos.map((r) => r.name));
 const byRepo = (n) => tasks.filter((t) => t.repo === n);
 
-(async () => {
+nodeTest("xrepo-corpus", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const { staticProblems } = await import('../../scripts/lib/xrepo-hygiene.mjs');
   const { totals } = await import('../../scripts/lib/xrepo-gate.mjs');
 
@@ -351,7 +344,4 @@ const byRepo = (n) => tasks.filter((t) => t.repo === n);
     assert.strictEqual(counts[0], Object.values(b.repos).reduce((n, e) => n + (e.unreachable || []).length, 0));
     assert.ok(doc.includes(`behind the ${t.hits}/${t.tasks} above`), 'the --why table names the headline it explains');
   });
-
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

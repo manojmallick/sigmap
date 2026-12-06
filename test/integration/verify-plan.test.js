@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -15,11 +16,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 const { verifyPlan, extractIntroductions } = require(path.join(ROOT, 'src/plan/verify-plan'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 // A small repo with an import chain so blast radius is measurable.
 function withRepo(fn) {
@@ -221,6 +217,3 @@ test('CLI: verify-plan with no arg exits 1 with usage', () => {
   assert.strictEqual(res.status, 1);
   assert.ok(/Usage/.test(res.stderr));
 });
-
-console.log(`\nverify-plan: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

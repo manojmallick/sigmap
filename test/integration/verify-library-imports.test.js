@@ -12,6 +12,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -22,12 +23,6 @@ const { buildLibraryIndex } = require(path.join(ROOT, 'src', 'verify', 'lib-inde
 const { verify } = require(path.join(ROOT, 'src', 'verify', 'hallucination-guard'));
 const { coverageOf } = require(path.join(ROOT, 'src', 'verify', 'coverage'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const made = [];
 /** A project whose node_modules holds the given packages: { name: { file: text|object } }. */
@@ -211,5 +206,3 @@ test('the CLI names each imported library with the names read, and fails on the 
 });
 
 for (const dir of made) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
-console.log(`\nverify-library-imports: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

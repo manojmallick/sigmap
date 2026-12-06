@@ -18,33 +18,12 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { spawn, spawnSync } = require('child_process');
+const { test, after } = require('node:test');
 
 const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 const PIPE_LIMIT = 65536;
-
-let passed = 0;
-let failed = 0;
-const pending = [];
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`  FAIL  ${name}`);
-    console.error(`        ${err.message}`);
-    failed++;
-  }
-}
-
-function testAsync(name, fn) {
-  pending.push(fn().then(
-    () => { console.log(`  PASS  ${name}`); passed++; },
-    (err) => { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-  ));
-}
+const testAsync = test;
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-verify-contract-'));
 
@@ -196,8 +175,6 @@ test('CLI core never ends a run on a bare process.stdout.write (use writeAll)', 
   assert.ok(core.some((l) => /^function writeAll\(fd, text\)/.test(l)), 'writeAll is defined in the CLI core');
 });
 
-Promise.all(pending).then(() => {
+after(() => {
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {}
-  console.log(`\nverify-output-contract: ${passed} passed, ${failed} failed`);
-  if (failed > 0) process.exit(1);
 });

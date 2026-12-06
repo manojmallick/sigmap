@@ -18,6 +18,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -26,14 +27,7 @@ const { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..');
 const CLI = path.join(ROOT, 'gen-context.js');
 const native = require(path.join(ROOT, 'src/extractors/typescript_native'));
-
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
-function skip(name, why) { console.log(`  SKIP  ${name} — ${why}`); }
+const skip = (name, why) => test(name, { skip: why }, () => {});
 
 const TS_SRC = [
   'export interface Point { x: number; y: number; }',
@@ -124,6 +118,3 @@ if (!resolved) {
       `expected exact multiline signature, got ${JSON.stringify(sigs)}`);
   });
 }
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

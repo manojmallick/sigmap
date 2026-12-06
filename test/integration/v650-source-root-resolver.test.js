@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -19,17 +20,6 @@ function makeRepo(files) {
     fs.writeFileSync(full, content || '');
   }
   return dir;
-}
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`✓ ${name}`);
-  } catch (err) {
-    console.error(`✗ ${name}`);
-    console.error(`  ${err.message}`);
-    process.exitCode = 1;
-  }
 }
 
 test('detectLanguages identifies TypeScript by tsconfig + file extensions', () => {
@@ -730,5 +720,3 @@ test('multi-module detection is deterministic', () => {
   const cwd = makeRepo(files);
   assert.deepStrictEqual(resolveSourceRoots(cwd).roots, resolveSourceRoots(cwd).roots);
 });
-
-console.log('\nAll tests passed!');

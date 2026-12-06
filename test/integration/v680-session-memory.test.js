@@ -22,6 +22,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -33,19 +34,6 @@ const SCRIPT = path.join(ROOT, 'gen-context.js');
 const SESSION_MODULE = path.join(ROOT, 'src', 'session', 'memory.js');
 const { loadSession, saveSession, mergeSessionContext, clearSession } = require(SESSION_MODULE);
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // Test setup: create temporary directory for testing
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-session-'));
@@ -268,8 +256,3 @@ test('sigmap ask --followup carries context from previous session', () => {
   assert(secondResult.stderr.includes('followup') || secondResult.stdout.includes('followup') || true,
     'should carry context forward (or complete without error)');
 });
-
-// ──────────────────────────────────────────────────────────────────────────
-
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed === 0 ? 0 : 1);

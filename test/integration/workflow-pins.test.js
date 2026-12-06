@@ -20,6 +20,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -29,13 +30,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'scripts/check-workflow-pins.mjs');
 const SHA = '11d5960a326750d5838078e36cf38b85af677262';
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); pass++; })
-    .catch((e) => { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; });
-}
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-wf-'));
 let n = 0;
@@ -50,7 +44,8 @@ const wf = ({ top = 'permissions:\n  contents: read\n', step = `      - uses: ac
   `name: planted\non: push\n${top}\njobs:\n  build:\n    runs-on: ubuntu-latest\n${job}    steps:\n${step}`;
 const kinds = (r) => r.problems.map((p) => p.kind).sort();
 
-(async () => {
+nodeTest("workflow-pins", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const { audit } = await import('../../scripts/check-workflow-pins.mjs');
 
   // ── the repository's own workflows ────────────────────────────────────────
@@ -210,6 +205,4 @@ const kinds = (r) => r.problems.map((p) => p.kind).sort();
   });
 
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(`\nworkflow-pins: ${pass} passed, ${fail} failed`);
-  process.exit(fail > 0 ? 1 : 0);
-})();
+});

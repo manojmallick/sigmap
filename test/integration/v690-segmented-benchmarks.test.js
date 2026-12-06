@@ -13,24 +13,12 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../..');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -157,8 +145,3 @@ test('computeUsefulnessStats aggregates correctly', () => {
   assert.strictEqual(stats.not_useful, 1);
   assert.strictEqual(stats.fully_useful_pct, '50.0');
 });
-
-// ──────────────────────────────────────────────────────────────────────────
-
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed === 0 ? 0 : 1);

@@ -5,6 +5,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -16,7 +17,7 @@ def hello(): pass
 \`\`\`
 `;
 
-async function main() {
+test('write() calls knowledge_ingest with content field', async () => {
   const calls = [];
   const original = global.fetch;
   global.fetch = async (url, opts) => {
@@ -36,12 +37,4 @@ async function main() {
   assert.ok(args.content.includes('def hello'), 'content must include signatures');
   assert.strictEqual(args.domain, 'code');
   assert.ok(args.tags.includes('sigmap'));
-  console.log('  PASS  write() calls knowledge_ingest with content field');
-  console.log('\nwillow-adapter-ingest: 1 passed, 0 failed');
-}
-
-main().catch((e) => {
-  console.log(`  FAIL  ${e.message}`);
-  console.log('\nwillow-adapter-ingest: 0 passed, 1 failed');
-  process.exit(1);
 });

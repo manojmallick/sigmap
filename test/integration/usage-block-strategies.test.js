@@ -25,6 +25,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -33,11 +34,6 @@ const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const STRATEGIES = ['full', 'per-module', 'index', 'hot-cold'];
 
@@ -219,6 +215,3 @@ test('the reserve actually covers the preamble the tool emits', () => {
       'raise PREAMBLE_CHROME_TOKENS; a maxTokens run will overflow by the difference');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-
-console.log(`\n  usage-block-strategies: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
