@@ -13,6 +13,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -21,19 +22,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..', '..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 /** Temp project with enough distinct files that --top can bite. */
 function fixture(config) {
@@ -274,7 +262,3 @@ test('#776 pathsIn extracts repo paths and ignores prose', () => {
 
 // Cleanup
 try { fs.rmSync(askDir, { recursive: true, force: true }); } catch (_) {}
-
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

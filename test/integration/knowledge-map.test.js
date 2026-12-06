@@ -8,6 +8,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,12 +19,6 @@ const CLI = path.join(ROOT, 'gen-context.js');
 const km = require(path.join(ROOT, 'src/map/knowledge-map'));
 const { queryKnowledgeMap, getImpact, getArchitectureOverview } = require(path.join(ROOT, 'src/mcp/handlers'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /**
  * Fixture: a declared+installed dep (leftpad, faked in node_modules), a file
@@ -287,6 +282,3 @@ test('the store persists to .context and cache-hits on unchanged context', () =>
   const second = km.loadOrBuild(dir);
   assert.strictEqual(JSON.stringify(first), JSON.stringify(second));
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

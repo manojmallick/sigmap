@@ -16,17 +16,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-lines-'));
 const rm = (d) => fs.rmSync(d, { recursive: true, force: true });
@@ -123,7 +118,3 @@ test('--help documents the command', () => {
   assert.ok(/lines <file> <start>-<end>/.test(r.stdout), 'help must list the range form');
   assert.ok(/--context/.test(r.stdout), 'help must mention the anchor window');
 });
-
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

@@ -29,6 +29,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -38,19 +39,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 const hl = require(path.join(ROOT, 'src', 'util', 'host-limits'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`  FAIL  ${name}`);
-    console.error(`        ${err.message}`);
-    failed++;
-  }
-}
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-hostlimits-'));
 const EMPTY_CODEX_HOME = path.join(tmpRoot, 'codex-home-empty');
@@ -280,6 +268,3 @@ test('a fresh `mcp install` writes no config key, advertises the tool count the 
 });
 
 try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
-
-console.log(`\nhost-readable-defaults: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

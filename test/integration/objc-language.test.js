@@ -6,23 +6,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const objc = require('../../src/extractors/objc');
 const generic = require('../../src/extractors/generic');
 const dispatch = require('../../src/extractors/dispatch');
 const { lineAt } = require('../../src/extractors/line-anchor');
 const { stripComments, maskCode } = require('../../src/extractors/scan');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    pass++;
-  } catch (e) {
-    console.log(`  FAIL  ${name}\n        ${e.message}`);
-    fail++;
-  }
-}
 
 test('extract returns empty array on empty or non-string input', () => {
   assert.deepStrictEqual(objc.extract(''), []);
@@ -527,6 +517,3 @@ int add(int a, int b);
   assert.ok(sigs.includes('struct Vec  :2-2'), `struct kept: ${JSON.stringify(sigs)}`);
   assert.ok(sigs.includes('int add(int a, int b)  :3-3'));
 });
-
-console.log(`\nobjc-language tests: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

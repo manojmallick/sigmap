@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -9,19 +10,6 @@ const { execSync } = require('child_process');
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 const { logRun, readLog, summarize } = require('../../src/tracking/logger');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-obs-'));
@@ -486,11 +474,3 @@ test('score() never returns score outside 0-100', () => {
     assert.ok(result.score <= 100, 'score should not exceed 100');
   });
 });
-
-// ---------------------------------------------------------------------------
-// Summary
-// ---------------------------------------------------------------------------
-
-console.log(`\n${'─'.repeat(50)}`);
-console.log(`observability: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

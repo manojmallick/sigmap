@@ -21,6 +21,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -32,13 +33,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = process.env.GUARD_SCRIPT || path.join(ROOT, 'scripts/check-npm-names.mjs');
 const WORKFLOW = process.env.GUARD_WORKFLOW || path.join(ROOT, '.github/workflows/npm-name-guard.yml');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); pass++; })
-    .catch((e) => { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; });
-}
 
 const OWNED = ['sigmap', 'sigmap-cli', 'sigmap-core', 'sigmap-mcp', 'sigmap-mcp-server', 'gen-project-map'];
 const doc = (maint = ['manojmallick'], latest = '1.0.0') =>
@@ -90,7 +84,8 @@ async function against(opts, env) {
 
 const row = (out, name, status) => new RegExp('\\| `' + name.replace(/[.*+?^${}()|[\]\\/@-]/g, '\\$&') + '` \\| ' + status + ' \\|').test(out);
 
-(async () => {
+nodeTest("npm-name-guard", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   console.log('\nnpm name guard\n');
 
   await test('every name owned: exit 0, and it asks for no name the maintainer does not hold', async () => {
@@ -240,7 +235,4 @@ const row = (out, name, status) => new RegExp('\\| `' + name.replace(/[.*+?^${}(
     const list = /'(sigmap-cli,[^']+)'\)\.split/.exec(src)[1].split(',');
     assert.deepStrictEqual(list, ['sigmap-cli', 'sigmap-core', 'sigmap-mcp', 'sigmap-mcp-server', 'gen-project-map']);
   });
-
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
-})();
+});

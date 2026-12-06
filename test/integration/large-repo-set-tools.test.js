@@ -14,6 +14,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -54,11 +55,8 @@ function checkout(out, name, files) {
   return dir;
 }
 
-(async () => {
-  let passed = 0; let failed = 0;
-  const test = async (name, fn) => {
-    try { await fn(); passed++; console.log(`  PASS  ${name}`); } catch (e) { failed++; console.log(`  FAIL  ${name}\n        ${String(e.message).split('\n').join('\n        ')}`); }
-  };
+nodeTest('large-repo-set-tools', async (t) => {
+  const test = (name, fn) => t.test(name, fn);
 
   await test('select: the default star and size windows are the first two rounds\'; --stars and --size-kb change them and nothing else', () => {
     const old = search([]);
@@ -196,6 +194,4 @@ function checkout(out, name, files) {
   });
 
   for (const d of tmp) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ } }
-  console.log(`\nlarge-repo-set-tools: ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

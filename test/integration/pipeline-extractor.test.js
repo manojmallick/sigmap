@@ -12,6 +12,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -22,12 +23,6 @@ const pipeline = require(path.join(ROOT, 'src/extractors/pipeline'));
 const dispatch = require(path.join(ROOT, 'src/extractors/dispatch'));
 const yamlExtractor = require(path.join(ROOT, 'src/extractors/yaml'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const joined = (sigs) => sigs.join('\n');
 function hasLine(sigs, substr) {
@@ -617,7 +612,3 @@ test('a repo with no CI files generates cleanly', () => {
     assert.ok(files.some((f) => f.endsWith('src/app.js')));
   });
 });
-
-console.log('');
-console.log(`pipeline-extractor: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

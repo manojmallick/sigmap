@@ -17,6 +17,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -60,15 +61,12 @@ function project(config) {
   return dir;
 }
 
-(async () => {
-  let passed = 0; let failed = 0; let skipped = 0;
+nodeTest('new-install-default-guard', async (t) => {
   // A test that cannot be evaluated yet returns a string, which is counted and printed as a skip, never as a pass.
-  const test = async (name, fn) => {
-    try {
-      const r = await fn();
-      if (typeof r === 'string') { skipped++; console.log(`  SKIP  ${name}\n        ${r}`); } else { passed++; console.log(`  PASS  ${name}`); }
-    } catch (e) { failed++; console.log(`  FAIL  ${name}\n        ${String(e.message).split('\n').join('\n        ')}`); }
-  };
+  const test = (name, fn) => t.test(name, async (st) => {
+    const r = await fn();
+    if (typeof r === 'string') st.skip(r);
+  });
   const arms = await import('../../scripts/lib/agent-ab-arms.mjs');
 
   // The premise of everything below: these tests read the config code in `src/`, while the CLI a user runs (`gen-context.js`) is a bundle
@@ -230,6 +228,4 @@ function project(config) {
   });
 
   for (const d of tmp) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ } }
-  console.log(`\nnew-install-default-guard: ${passed} passed, ${failed} failed, ${skipped} skipped`);
-  process.exit(failed ? 1 : 0);
-})();
+});

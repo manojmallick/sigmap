@@ -18,6 +18,7 @@
  */
 
 const assert = require('assert');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -27,12 +28,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const CLI = path.join(ROOT, 'gen-context.js');
 const { DEFAULTS } = require('../../src/config/defaults');
 const { entryConfig, indexLimit, capForIndex, splitForIndex } = require('../../src/cache/entry');
-
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; } catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const tmpDirs = [];
 function project(files, config) {
@@ -477,9 +472,9 @@ if (havePython) {
     assert.ok(/X\s*=\s*1/.test(sigs[1]) && /def m0/.test(sigs[2]) && /def m22/.test(sigs[24]), JSON.stringify(sigs.slice(0, 3)));
   });
 } else {
-  console.log('  SKIP  python AST tier cases (python3 is not installed)');
+  test('python AST tier cases', { skip: 'python3 is not installed' }, () => {});
 }
 
-for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-console.log(`\nindex-limit: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+after(() => {
+  for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
+});

@@ -12,24 +12,12 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../..');
 const { extract } = require(path.join(ROOT, 'src', 'extractors', 'java'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    passed++;
-    console.log(`  PASS  ${name}`);
-  } catch (err) {
-    failed++;
-    console.log(`  FAIL  ${name}: ${err.message}`);
-  }
-}
 
 /**
  * A POJO with `count` getter/setter pairs, mimicking a generated entity.
@@ -126,7 +114,3 @@ test('non-Java / empty input still returns an empty array', () => {
   assert.deepStrictEqual(extract(''), []);
   assert.deepStrictEqual(extract(null), []);
 });
-
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

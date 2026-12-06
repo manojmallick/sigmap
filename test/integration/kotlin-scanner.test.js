@@ -18,6 +18,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
@@ -25,11 +26,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const { extract } = require(path.join(ROOT, 'src', 'extractors', 'kotlin'));
 const { extractFile } = require(path.join(ROOT, 'src', 'extractors', 'dispatch'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const names = (sigs) => sigs.map((s) => s.replace(/\s+:\d+-\d+$/, ''));
 
@@ -127,6 +123,3 @@ test('the extractor routes through dispatch for .kt', () => {
   const out = extractFile('a.kt', 'fun f(a: Int = g(1, 2)): Int {\n    return a\n}\n');
   assert.deepStrictEqual(names(out), ['fun f(a) → Int']);
 });
-
-console.log(`\n  kotlin-scanner: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

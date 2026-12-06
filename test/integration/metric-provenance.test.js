@@ -20,6 +20,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -29,11 +30,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'scripts', 'gen-benchmark-latest.mjs');
 const REPORTS = path.join(ROOT, 'benchmarks', 'reports');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const pkg = require(path.join(ROOT, 'package.json'));
 const latest = require(path.join(ROOT, 'benchmarks', 'latest.json'));
@@ -207,7 +203,3 @@ test('no surface presents the map size as a per-call cost saving', () => {
   assert.ok(!/\*\*\$\{pct\(m\.overall_token_reduction_pct\)\} token reduction\*\* — average across/.test(sync),
     'the bare "token reduction — average across N repos" wording reads as a cost claim');
 });
-
-console.log('');
-console.log(`  metric-provenance: ${pass} passed, ${fail} failed`);
-if (fail > 0) process.exit(1);

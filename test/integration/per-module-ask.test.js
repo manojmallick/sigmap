@@ -7,6 +7,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -16,11 +17,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN_CONTEXT = path.join(ROOT, 'gen-context.js');
 const { buildSigIndex, rank } = require(path.join(ROOT, 'src/retrieval/ranker.js'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 /** Two-module per-module repo, generated for real. */
 function perModuleRepo() {
@@ -85,6 +81,3 @@ test('hot-cold and full strategies unchanged (cold file still merged; full still
   assert.ok([...enriched.keys()].some((k) => k.includes('legacy.js')), 'cold merge regressed');
   rm(dir);
 });
-
-console.log(`\n  per-module-ask: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

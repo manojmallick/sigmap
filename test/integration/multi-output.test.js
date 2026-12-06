@@ -4,23 +4,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { execSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-multi-'));
@@ -349,7 +337,3 @@ test('summary Output line: a custom copilot path and --output are what is named'
     assert.strictEqual(withCopy, 'CLAUDE.md, out/ctx.md');
   });
 });
-
-console.log('');
-console.log(`multi-output: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

@@ -26,6 +26,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -33,19 +34,6 @@ const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`  FAIL  ${name}`);
-    console.error(`        ${err.message}`);
-    failed++;
-  }
-}
 
 const HISTORY = new Set(['roadmap.md', 'changelog.md']);
 
@@ -825,6 +813,3 @@ test('19. every link to the MCP guide\'s tool-profile and live-loop sections use
   const badLoop = loopLinks.filter((h) => [...h.line.matchAll(/#(your-agent[a-z-]*)/g)].some((m) => m[1] !== loop));
   assert.deepStrictEqual(badLoop.map((h) => h.where), [], `the heading's slug is #${loop}:\n${where(badLoop)}`);
 });
-
-console.log(`\npublished-claims: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

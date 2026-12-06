@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -16,11 +17,6 @@ const SCRIPT = path.join(ROOT, 'scripts', 'run-llm-ablation.mjs');
 const { buildGrounding, scoreAnswer, scoreAnswerDetail, runAblation, aggregateRuns } = require(path.join(ROOT, 'src/eval/llm-ablation'));
 const { resolvePrice, listModels } = require(path.join(ROOT, 'src/tracking/pricing'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 // A repo with one real symbol + a generated index, so verify() can flag fakes.
 function withRepo(fn) {
@@ -244,6 +240,3 @@ test('script: exits 0 with guidance when no API key is set', () => {
   assert.ok(/GEMINI_API_KEY/.test(res.stdout), 'mentions the Gemini provider');
   assert.ok(/MINIMAX_API_KEY/.test(res.stdout), 'mentions the MiniMax provider');
 });
-
-console.log(`\nllm-ablation: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

@@ -15,6 +15,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -22,19 +23,6 @@ const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 const corpus = require(path.join(ROOT, 'src', 'eval', 'corpus'));
 const { stem } = require(path.join(ROOT, 'src', 'retrieval', 'bm25'));
@@ -104,10 +92,3 @@ test('validate-task-corpus.mjs exits 0 on committed corpus', () => {
   assert.strictEqual(r.status, 0, `stderr: ${r.stderr}`);
   assert.ok(/0 hard violation/.test(r.stdout), r.stdout);
 });
-
-// ---------------------------------------------------------------------------
-// Summary
-// ---------------------------------------------------------------------------
-console.log('');
-console.log(`[hard-corpus.test.js] ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

@@ -15,19 +15,13 @@
  */
 
 const assert = require('assert');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const { findOnPath, resolveProgram, notFoundError, notFoundResult } = require(path.join(ROOT, 'src', 'util', 'resolve-program.js'));
-
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const made = [];
 const tmp = (name) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `sigmap-prog-${name}-`))); made.push(d); return d; };
@@ -138,6 +132,6 @@ test('no shipped file starts a program by a literal bare name', () => {
   assert.deepStrictEqual(found, [], `resolve these with resolveProgram():\n  ${found.join('\n  ')}`);
 });
 
-for (const dir of made) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
-console.log(`\nprogram-resolution: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+after(() => {
+  for (const dir of made) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
+});

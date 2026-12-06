@@ -10,29 +10,12 @@
 const fs     = require('fs');
 const path   = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 const os     = require('os');
 const { spawnSync } = require('child_process');
 
 const GEN_MAP  = path.resolve(__dirname, '../../gen-project-map.js');
 const FIXTURES = path.join(__dirname, '../fixtures');
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-let passCount = 0;
-let failCount = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  ✓ ${name}`);
-    passCount++;
-  } catch (err) {
-    console.error(`  ✗ ${name}`);
-    console.error(`    ${err.message}`);
-    failCount++;
-  }
-}
 
 function mkTmp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'cf-map-test-'));
@@ -346,11 +329,3 @@ test('MCP get_map: ### sections are correctly delimited for extraction', () => {
     rmdir(tmp);
   }
 });
-
-// ---------------------------------------------------------------------------
-// Results
-// ---------------------------------------------------------------------------
-const total = passCount + failCount;
-console.log(`\n${passCount}/${total} project-map tests passed\n`);
-
-if (failCount > 0) process.exit(1);

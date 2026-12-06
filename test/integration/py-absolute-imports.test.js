@@ -8,6 +8,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -16,11 +17,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const { buildFromCwd } = require(path.join(ROOT, 'src/graph/builder.js'));
 const { analyzeImpact } = require(path.join(ROOT, 'src/graph/impact.js'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 function repo(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-py532-'));
@@ -86,6 +82,3 @@ test('get_impact no longer reports zero importers for the repro layout', () => {
   assert.ok(direct.some((f) => String(f).includes('consumer.py')), `consumer.py missing from impact: ${JSON.stringify(res[0] && res[0].impact)}`);
   rm(dir);
 });
-
-console.log(`\n  py-absolute-imports: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

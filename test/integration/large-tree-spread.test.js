@@ -17,6 +17,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -28,12 +29,6 @@ const GEN = path.join(ROOT, 'gen-context.js');
 // Comfortably past the ~125k argument limit of a default-size stack.
 const N = 150000;
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 function tmpDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -171,6 +166,3 @@ test(`formatAnalysisTable survives ${N} rows and keeps its column width`, () => 
   const small = formatAnalysisTable([{ file: 'a', extractor: 'javascript', sigs: 1, tokens: 1, covered: true }], false);
   assert.ok(small.startsWith('| File |'), small.slice(0, 20));
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

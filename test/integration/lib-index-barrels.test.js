@@ -18,6 +18,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -27,20 +28,6 @@ const { buildLibraryIndex } = require(path.join(ROOT, 'src', 'verify', 'lib-inde
 const { verify } = require(path.join(ROOT, 'src', 'verify', 'hallucination-guard'));
 const { libraryLines } = require(path.join(ROOT, 'src', 'verify', 'coverage'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`  FAIL  ${name}`);
-    console.error(`        ${err.message}`);
-    failed++;
-  }
-}
 
 const made = [];
 
@@ -278,6 +265,3 @@ test('the result is deterministic for a fixed tree', () => {
 });
 
 for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
-
-console.log(`\nlib-index-barrels: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

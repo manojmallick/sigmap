@@ -25,6 +25,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -34,11 +35,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 const STATE = path.join(ROOT, 'src', 'analysis', 'index-state.js');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 /** stdout only — machine surfaces. */
 const runOut = (dir, args) => {
@@ -314,8 +310,3 @@ test('the classifier calls a capitalised Tests/ entry a test, not stale', () => 
   assert.strictEqual(v.staleEntries, 0, `expected 0 stale, got ${v.staleEntries}`);
   assert.deepStrictEqual(v.augmentedByReason.test, 1);
 });
-
-// ---------------------------------------------------------------------------
-
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail === 0 ? 0 : 1);

@@ -25,6 +25,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
@@ -32,13 +33,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const exists = (p) => fs.existsSync(path.join(ROOT, p));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); pass++; })
-    .catch((e) => { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; });
-}
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'cache', '.git']);
 function walk(rel, out = []) {
@@ -69,7 +63,8 @@ const LEGACY_URLS = {
   start: 'quick-start',
 };
 
-(async () => {
+nodeTest("legacy-docs-retired", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   // ── A. docs/ carries no site ────────────────────────────────────────────────
 
   await test('docs/ holds no HTML page', () => {
@@ -157,7 +152,4 @@ const LEGACY_URLS = {
     const stale = files.filter((f) => /\b(29|21) languages\b|\b21 extractors\b|\b29-language\b/.test(read(f)) && !HISTORICAL_FILES.has(f));
     assert.deepStrictEqual(stale, [], `stale counts outside dated history: ${stale.join(', ')}`);
   });
-
-  console.log(`\nlegacy-docs-retired: ${pass} passed, ${fail} failed`);
-  process.exit(fail > 0 ? 1 : 0);
-})();
+});

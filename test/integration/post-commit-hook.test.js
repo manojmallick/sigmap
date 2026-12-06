@@ -14,6 +14,7 @@
  */
 
 const assert = require('assert');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -23,10 +24,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 const hook = require(path.join(ROOT, 'src/util/post-commit-hook'));
 const { diagnose } = require(path.join(ROOT, 'src/doctor/diagnose'));
-
-let passed = 0, failed = 0;
-const queue = [];
-function test(name, fn) { queue.push({ name, fn }); }
 
 const tmpDirs = [];
 function tmpRepo({ git = true } = {}) {
@@ -270,12 +267,6 @@ test('CLI: --setup warns when core.hooksPath would bypass the hook it just wrote
   assert.ok(/warning: core\.hooksPath is set to \.husky/.test(out), out);
 });
 
-(async () => {
-  for (const { name, fn } of queue) {
-    try { await fn(); console.log(`  PASS  ${name}`); passed++; }
-    catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-  }
+after(() => {
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
-  console.log(`\npost-commit-hook: ${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

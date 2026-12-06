@@ -18,6 +18,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs     = require('fs');
 const path   = require('path');
 const { spawnSync } = require('child_process');
@@ -26,19 +27,6 @@ const ROOT   = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 const CLI_MD = path.join(ROOT, 'docs-vp', 'guide', 'cli.md');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 const source = fs.readFileSync(SCRIPT, 'utf8');
 
@@ -113,11 +101,3 @@ test('no doc advertises the bogus `sigmap impact <file>` form', () => {
   assert.doesNotMatch(doc, /sigmap impact\s/, 'the real form is `sigmap --impact <file>`');
   assert.doesNotMatch(helpText, /sigmap impact\s/, 'the real form is `sigmap --impact <file>`');
 });
-
-// ---------------------------------------------------------------------------
-// Results
-// ---------------------------------------------------------------------------
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-
-if (failed > 0) process.exit(1);

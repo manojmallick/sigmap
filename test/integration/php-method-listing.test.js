@@ -8,16 +8,10 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 
 const { extract } = require(path.resolve(__dirname, '../../src/extractors/php.js'));
-
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const php = (...lines) => ['<?php', ...lines].join('\n') + '\n';
 const names = (sigs) => sigs.map((s) => (s.match(/function (\w+)\(/) || [])[1]).filter(Boolean);
@@ -120,6 +114,3 @@ test('an XML declaration is not an opening tag', () => {
   assert.deepStrictEqual(names(out), ['go']);
   assert.ok(sig(out, 'class Real'), out.join('\n'));
 });
-
-console.log(`\nphp-method-listing: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

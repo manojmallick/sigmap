@@ -23,6 +23,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -32,11 +33,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 const CLI_MD = path.join(ROOT, 'docs-vp', 'guide', 'cli.md');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 /** Run a command and parse the last JSON object on stdout (stderr may carry warnings). */
 function runJson(dir, args) {
@@ -219,8 +215,3 @@ test('the guard fails when a key is documented but not emitted', () => {
     'a documented-but-absent key must fail the assertion, not pass quietly'
   );
 });
-
-// ---------------------------------------------------------------------------
-
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail === 0 ? 0 : 1);

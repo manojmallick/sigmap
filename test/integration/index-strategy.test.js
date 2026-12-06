@@ -22,6 +22,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -30,12 +31,6 @@ const { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..');
 const CLI = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /** A throwaway repo with a few source files and a chosen strategy. */
 function withRepo(strategy, fn, extraConfig = {}) {
@@ -357,7 +352,3 @@ test('a repo where one ask outweighs the per-turn saving is told so', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-
-console.log('');
-console.log(`index-strategy: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

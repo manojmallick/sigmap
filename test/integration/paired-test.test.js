@@ -4,6 +4,7 @@
 // gate's "against the baseline" report on a throwaway pinned repository.
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -12,14 +13,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const XREPO = path.join(ROOT, 'scripts/run-xrepo-gate.mjs');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 const tmpDirs = [];
 const tmp = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); tmpDirs.push(d); return d; };
@@ -39,7 +32,8 @@ function oracle(won, lost) {
   return Math.min(1, num / Number(2n ** BigInt(n)));
 }
 
-(async () => {
+nodeTest("paired-test", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const pt = await import(path.join(ROOT, 'scripts/lib/paired-test.mjs'));
 
   // ── the arithmetic ─────────────────────────────────────────────────────────
@@ -280,6 +274,4 @@ function oracle(won, lost) {
   });
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\npaired-test: ${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

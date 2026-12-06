@@ -27,25 +27,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path   = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT   = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -420,11 +408,3 @@ test('getImpact: works with normalized paths on case-sensitive systems', () => {
   assert.ok('totalImpact' in impact, 'impact should have totalImpact');
   assert.ok(typeof impact.totalImpact === 'number', 'totalImpact should be number');
 });
-
-// ---------------------------------------------------------------------------
-// Results
-// ---------------------------------------------------------------------------
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-
-if (failed > 0) process.exit(1);

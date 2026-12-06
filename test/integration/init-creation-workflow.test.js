@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -16,11 +17,6 @@ const SCRIPT = path.join(ROOT, 'gen-context.js');
 const { renderCreationWorkflowBlock, injectCreationWorkflow, START, END } =
   require(path.join(ROOT, 'src/init/creation-workflow'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 function withRepo(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'init-cw-'));
@@ -88,6 +84,3 @@ test('CLI: --init is idempotent (second run byte-identical)', () => {
     assert.strictEqual(first, second, 'CLAUDE.md stable across --init runs');
   });
 });
-
-console.log(`\ninit-creation-workflow: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

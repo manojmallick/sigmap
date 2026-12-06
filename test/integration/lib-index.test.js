@@ -13,6 +13,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -21,12 +22,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const lib = require(path.join(ROOT, 'src', 'verify', 'lib-index'));
 const { verify } = require(path.join(ROOT, 'src', 'verify', 'hallucination-guard'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 /** Build a temp project: package.json deps + an installed node_modules/<dep>. */
 function withProject(deps, installed, fn) {
@@ -300,6 +295,3 @@ test('collectVersionPins is empty when nothing is installed', () => {
     assert.strictEqual(total, 0);
   });
 });
-
-console.log(`\nlib-index: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

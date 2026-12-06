@@ -38,6 +38,7 @@
  */
 
 const assert = require('assert');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -49,11 +50,6 @@ const hi = require(path.join(ROOT, 'src/session/hooks-install'));
 const pf = require(path.join(ROOT, 'src/session/prefetch'));
 const qf = require(path.join(ROOT, 'src/session/query-focus'));
 const { handleHook } = require(path.join(ROOT, 'src/session/capture'));
-
-let passed = 0;
-let failed = 0;
-const later = [];
-function test(name, fn) { later.push([name, fn]); }
 
 const dirs = [];
 const mk = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); dirs.push(d); return d; };
@@ -411,12 +407,6 @@ test('the guard: a prompt the ranker mostly cannot read is not ranked, one it ca
   assert.strictEqual(r.stdout, '', 'nothing printed for a prompt it cannot read');
 });
 
-(async () => {
-  for (const [name, fn] of later) {
-    try { await fn(); console.log(`  PASS  ${name}`); passed++; }
-    catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-  }
+after(() => {
   for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* best effort */ } }
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

@@ -23,18 +23,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const js = require(path.join(ROOT, 'src/extractors/javascript'));
 const ts = require(path.join(ROOT, 'src/extractors/typescript'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const joined = (sigs) => sigs.join('\n');
 function hasLine(sigs, substr) {
@@ -235,7 +230,3 @@ test('extraction is deterministic', () => {
   assert.deepStrictEqual(js.extract(LION_COMPONENT), js.extract(LION_COMPONENT));
   assert.deepStrictEqual(ts.extract(LION_COMPONENT), ts.extract(LION_COMPONENT));
 });
-
-console.log('');
-console.log(`mixin-class-extraction: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

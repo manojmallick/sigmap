@@ -8,6 +8,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
@@ -17,11 +18,6 @@ const DOC = fs.existsSync(path.join(ROOT, 'KNOWN_LIMITATIONS.md'))
 const README = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 const versionJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 test('KNOWN_LIMITATIONS.md exists and names all three tiers', () => {
   assert.ok(DOC.length > 0, 'KNOWN_LIMITATIONS.md missing');
@@ -76,6 +72,3 @@ test('README carries the tier label and links KNOWN_LIMITATIONS.md', () => {
   assert.ok(/25 signatures\/file/.test(README), 'README caps summary missing');
   assert.ok(/up to 200 in the retrieval index/.test(README) && /120 members\/class/.test(README), 'README caps summary is stale');
 });
-
-console.log(`\n  known-limitations: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

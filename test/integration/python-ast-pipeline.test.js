@@ -7,6 +7,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -15,12 +16,6 @@ const ROOT = path.join(__dirname, '..', '..');
 const dispatch = require(path.join(ROOT, 'src/extractors/dispatch'));
 const python = require(path.join(ROOT, 'src/extractors/python'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 test('resolvePythonAstScript finds python_ast.py in the repo', () => {
   const script = python.resolvePythonAstScript();
@@ -73,6 +68,3 @@ test('dispatch.extractFile extracts compute_totals via AST when python3 exists',
     `expected compute_totals in dispatch output, got:\n${joined}`,
   );
 });
-
-console.log(`\npython-ast-pipeline: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

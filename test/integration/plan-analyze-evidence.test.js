@@ -18,6 +18,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -33,12 +34,6 @@ const { createPlan, isChangeCandidate, matchReason, CHANGE_CONFIDENCE } = requir
 const { buildSigIndex, rank } = require(path.join(ROOT, 'src/retrieval/ranker'));
 const fileClass = require(path.join(ROOT, 'src/util/file-class'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 function tmpRepo(prefix, files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -274,6 +269,3 @@ test('plan --json keeps likelyToChange as strings and adds the evidence beside i
   assert.deepStrictEqual(Object.keys(json.likelyToChangeEvidence[0]).sort(), ['file', 'reason', 'score']);
   assert.deepStrictEqual(json.relatedTests['lib/security/patterns.js'], ['test/security/patterns.test.js']);
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

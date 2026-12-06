@@ -13,6 +13,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -21,12 +22,6 @@ const ROOT = path.join(__dirname, '..', '..');
 const { loadConfig } = require(path.join(ROOT, 'src/config/loader'));
 const { DEFAULTS } = require(path.join(ROOT, 'src/config/defaults'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 function tmpRepo(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-depth-'));
@@ -135,6 +130,3 @@ test('deep JVM package files are reachable at the resolved depth', () => {
   assert.ok(cfg.maxDepth >= depth,
     `resolved depth ${cfg.maxDepth} cannot reach a file ${depth} directories down`);
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

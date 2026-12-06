@@ -7,6 +7,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -15,12 +16,6 @@ const ROOT = path.join(__dirname, '..', '..');
 const me = require(path.join(ROOT, 'src/retrieval/mined-expansions'));
 const { expandQuery, bm25rank, EXPANSION_WEIGHT } = require(path.join(ROOT, 'src/retrieval/bm25'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /**
  * 12-file fixture index (maxDf = floor(12 × 0.25) = 3):
@@ -135,6 +130,3 @@ test('loadOrMine caches in .context keyed by context mtime', () => {
     assert.notStrictEqual(third.builtFor, first.builtFor, 'moved context mtime must rebuild the cache');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-
-console.log(`\nmined-expansions: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

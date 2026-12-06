@@ -20,6 +20,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -28,20 +29,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`  FAIL  ${name}`);
-    console.error(`        ${err.message}`);
-    failed++;
-  }
-}
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-pathind-'));
 
@@ -180,6 +167,3 @@ test('the wall-clock is one trailing line, so nothing else can differ between ru
 });
 
 try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
-
-console.log(`\nmap-path-independence: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

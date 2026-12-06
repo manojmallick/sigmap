@@ -15,6 +15,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -25,15 +26,11 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const imp = (rel) => import(pathToFileURL(path.join(ROOT, rel)).href);
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${String(e.stack).split('\n').slice(0, 3).join('\n        ')}`); fail++; }
-}
 const tmp = [];
 const mk = (p) => { const d = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), p))); tmp.push(d); return d; };
 
-(async () => {
+nodeTest("head-to-head", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const H = await imp('scripts/lib/head-to-head.mjs');
   const A = await imp('scripts/lib/rivals/adapters.mjs');
   const F = await imp('scripts/lib/rivals/fetch.mjs');
@@ -372,6 +369,4 @@ esac`);
   });
 
   for (const d of tmp) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\nhead-to-head: ${pass} passed, ${fail} failed`);
-  process.exit(fail > 0 ? 1 : 0);
-})();
+});

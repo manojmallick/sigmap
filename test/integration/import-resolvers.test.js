@@ -15,6 +15,7 @@
  */
 
 const assert = require('assert');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -23,13 +24,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 const { buildFromCwd, buildRankingGraph, GRAPH_FAMILIES, GRAPH_EXTS, LEGACY_EXTS } = require('../../src/graph/builder');
-
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const made = [];
 /** A temp repository holding `files` ({ rel: text }). */
@@ -524,6 +518,6 @@ test('the support list agrees with the walk: PHP is read, Swift is not', () => {
   assert.ok(graphLanguageList().endsWith('Lua and GDScript'), graphLanguageList());
 });
 
-for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* best effort */ } }
-console.log(`\nimport-resolvers: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+after(() => {
+  for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* best effort */ } }
+});

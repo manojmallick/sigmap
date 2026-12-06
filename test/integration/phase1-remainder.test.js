@@ -8,6 +8,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -17,12 +18,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 const PB = path.join(ROOT, 'public-benchmarks');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 function tmpRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-p1-'));
@@ -142,6 +137,3 @@ test('G1: score.mjs runs, prints hit@5, and exits 1 with no repos cloned', () =>
   assert.ok(/hit@5/.test(r.stdout), 'must print a hit@5 column');
   assert.ok(/AGGREGATE/.test(r.stdout), 'must print an aggregate row');
 });
-
-console.log(`\nPhase 1 remainder: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

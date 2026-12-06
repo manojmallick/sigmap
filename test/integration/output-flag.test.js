@@ -26,6 +26,7 @@
  */
 
 const assert      = require('assert');
+const { test } = require('node:test');
 const fs          = require('fs');
 const os          = require('os');
 const path        = require('path');
@@ -36,19 +37,6 @@ const SCRIPT = path.join(ROOT, 'gen-context.js');
 
 const { buildSigIndex } = require(path.join(ROOT, 'src', 'retrieval', 'ranker'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -343,11 +331,3 @@ test('CLI --output overrides --adapter during --query', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-
-// ---------------------------------------------------------------------------
-// Results
-// ---------------------------------------------------------------------------
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-
-if (failed > 0) process.exit(1);

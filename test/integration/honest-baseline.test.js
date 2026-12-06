@@ -9,18 +9,15 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../..');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
-(async () => {
+nodeTest("honest-baseline", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const report = JSON.parse(fs.readFileSync(path.join(ROOT, 'benchmarks/reports/honest-baseline.json'), 'utf8'));
   const latest = JSON.parse(fs.readFileSync(path.join(ROOT, 'benchmarks/latest.json'), 'utf8'));
   const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
@@ -95,7 +92,4 @@ function test(name, fn) {
     assert.ok(!/child_process|execSync|execFileSync|spawnSync|shell:\s*true/.test(src),
       'honest benchmark must not spawn processes');
   });
-
-  console.log(`\n  honest-baseline: ${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
-})();
+});

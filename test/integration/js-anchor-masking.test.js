@@ -19,6 +19,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -28,11 +29,6 @@ const { maskCode, stripComments, readBalanced } = require(path.join(ROOT, 'src/e
 const { extractFile } = require(path.join(ROOT, 'src/extractors/dispatch.js'));
 const { maskJs } = require(path.join(ROOT, 'src/graph/call-graph.js'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const JS = { js: true };
 /** The braces left in `src` after masking — structure only. */
@@ -318,6 +314,3 @@ test('the oracle can fail: a deliberately wrong anchor is reported', () => {
     assert.ok(!/^\}\s*$/.test(lines[endLine - 1]) || endLine > 3, 'and the oracle would reject it');
   } finally { fs.rmSync(tmp, { force: true }); }
 });
-
-console.log(`\njs-anchor-masking: ${pass} passed, ${fail} failed`);
-process.exit(fail > 0 ? 1 : 0);

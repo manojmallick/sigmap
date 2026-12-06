@@ -20,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test: nodeTest, afterEach, after } = require('node:test');
 const { spawn, spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -35,13 +36,16 @@ const { diagnose } = require('../../src/doctor/diagnose');
 const ctxSource = require('../../src/judge/context-source');
 
 const RECURSIVE_WATCH = !(process.platform === 'linux' && Number(process.versions.node.split('.')[0]) < 20);
+const only = process.env.LIVE_OVERLAY_ONLY;
 
-let passed = 0;
-let failed = 0;
-let skipped = 0;
-const queue = [];
-
-function test(name, fn, opts = {}) { queue.push({ name, fn, opts }); }
+function test(name, fn, opts = {}) {
+  const skip = (only && !name.includes(only))
+    ? 'LIVE_OVERLAY_ONLY'
+    : (opts.needsWatch && !RECURSIVE_WATCH)
+      ? 'no recursive fs.watch on this platform'
+      : false;
+  return nodeTest(name, { skip }, fn);
+}
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -935,28 +939,9 @@ function cleanupAll() {
 process.on('exit', cleanupAll);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { cleanupAll(); process.exit(130); });
 
-(async () => {
-  // LIVE_OVERLAY_ONLY=<substring> runs just the matching tests (debugging aid).
-  const only = process.env.LIVE_OVERLAY_ONLY;
-  for (const t of queue) {
-    if (only && !t.name.includes(only)) continue;
-    if (t.opts.needsWatch && !RECURSIVE_WATCH) {
-      console.log(`  SKIP  ${t.name} (no recursive fs.watch on this platform)`);
-      skipped++;
-      continue;
-    }
-    try {
-      await t.fn();
-      console.log(`  PASS  ${t.name}`);
-      passed++;
-    } catch (err) {
-      console.log(`  FAIL  ${t.name}: ${err && err.message}`);
-      failed++;
-    } finally {
-      for (const w of watchers.splice(0)) stopWatcher(w);
-    }
-  }
+afterEach(() => {
+  for (const w of watchers.splice(0)) stopWatcher(w);
+});
+after(() => {
   for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
-  console.log(`\nlive-overlay: ${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

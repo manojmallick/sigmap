@@ -18,23 +18,12 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const { extract, maskPs } = require(path.join(ROOT, 'src/extractors/powershell'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (e) {
-    console.log(`  FAIL  ${name}\n        ${e.message}`);
-    failed++;
-  }
-}
 
 // ── 1. maskPs Scanner Invariants ──────────────────────────────────────────
 
@@ -304,6 +293,3 @@ test('extracts .psd1 manifest metadata', () => {
   assert.ok(sigs.some((s) => s.startsWith('FunctionsToExport = @(\'Get-Data\', \'Set-Data\')')), 'FunctionsToExport missing');
   assert.ok(!sigs.some((s) => s.includes('Author')), 'untracked manifest key Author must be ignored');
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

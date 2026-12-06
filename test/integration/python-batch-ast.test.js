@@ -15,6 +15,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -23,14 +24,7 @@ const { spawnSync, execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..');
 const PY_MODULE = path.join(ROOT, 'src/extractors/python.js');
 const POSIX = process.platform !== 'win32';
-
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
-function skip(name, why) { console.log(`  SKIP  ${name} (${why})`); passed++; }
+const skip = (name, why) => test(name, { skip: why }, () => {});
 
 /** A fresh copy of the extractor: its batch map and version live at module scope. */
 function freshPython() {
@@ -438,6 +432,3 @@ if (REAL) {
   skip('batch vs single-file equivalence', 'no python3 on PATH');
   skip('python_ast.py --batch protocol', 'no python3 on PATH');
 }
-
-console.log(`\npython-batch-ast: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

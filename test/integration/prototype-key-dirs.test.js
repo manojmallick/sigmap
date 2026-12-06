@@ -10,6 +10,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,12 +19,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'proto-dirs-'));
 const DIRS = { constructor: 'build', toString: 'show', hasOwnProperty: 'own', valueOf: 'val', src: 'ok' };
@@ -60,5 +55,3 @@ test('the architecture view counts them with real numbers', () => {
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

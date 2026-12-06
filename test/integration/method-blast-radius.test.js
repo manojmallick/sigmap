@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const { methodBlastRadius, tierFor } = require('../../src/graph/blast-radius');
 const { reviewPr } = require('../../src/review/review-pr');
@@ -20,19 +21,6 @@ const { buildPrEvidence, formatPrEvidenceMarkdown } = require('../../src/review/
 const { getMethodImpact } = require('../../src/mcp/handlers');
 const { TOOLS } = require('../../src/mcp/tools');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 /**
  * Fixture: src/util.js defines helper(); eight caller files each require it
@@ -182,6 +170,3 @@ test('get_method_impact is registered as the 20th MCP tool', () => {
   assert.ok(tool, 'tool definition missing');
   assert.deepStrictEqual(tool.inputSchema.required, ['symbol']);
 });
-
-console.log(`\nmethod-blast-radius: ${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

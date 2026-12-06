@@ -17,17 +17,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const {
   buildCallGraph, buildTypeMap, receiverCallsInRange, extractDefs, maskJs, DEFAULT_WALK_DEPTH,
 } = require('../../src/graph/call-graph');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-callgraph-'));
 const rm = (d) => fs.rmSync(d, { recursive: true, force: true });
@@ -159,7 +154,3 @@ test('JS edges are unchanged by receiver resolution', () => {
   assert.ok(edgesOf(g, 'a.js#run').some((t) => t.includes('b.js#helper')), 'JS call edge must still resolve');
   rm(root);
 });
-
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

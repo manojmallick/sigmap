@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -15,11 +16,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 const SCRIPT = path.join(ROOT, 'scripts', 'run-hallucination-benchmark.mjs');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 function withRepo(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gbench-'));
@@ -35,7 +31,8 @@ function withRepo(fn) {
   }
 }
 
-(async () => {
+nodeTest("hallucination-benchmark", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const { measureGrounding } = await import('url').then((u) => import(u.pathToFileURL(SCRIPT).href));
 
   test('baseline: no index → 0% coverage (every symbol dark)', () => {
@@ -154,7 +151,4 @@ function withRepo(fn) {
     assert.strictEqual(f.b, 0, 'a floor never goes negative');
     assert.ok(!('clap' in f), 'an unmeasured repo records no floor');
   });
-
-  console.log(`\nhallucination-benchmark: ${pass} passed, ${fail} failed`);
-  process.exit(fail > 0 ? 1 : 0);
-})();
+});

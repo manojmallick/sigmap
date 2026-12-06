@@ -9,6 +9,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -19,12 +20,6 @@ const SCRIPT = path.join(ROOT, 'gen-context.js');
 const notes = require(path.join(ROOT, 'src', 'session', 'notes'));
 const handlers = require(path.join(ROOT, 'src', 'mcp', 'handlers'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 function tmpRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-mem-'));
@@ -183,6 +178,3 @@ test('read_memory is registered as the 11th MCP tool (bundle path)', () => {
   assert.ok(/seed note/.test(text));
   fs.rmSync(dir, { recursive: true, force: true });
 });
-
-console.log(`\nmemory-tools: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

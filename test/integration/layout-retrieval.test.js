@@ -3,6 +3,7 @@
 // Retrieval on the project shapes that broke in the field: flat Go, Gradle multi-module Kotlin, SwiftPM Sources/ (#810).
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -13,13 +14,6 @@ const CLI = path.join(ROOT, 'gen-context.js');
 const { resolveSourceRoots } = require(path.join(ROOT, 'src/discovery/source-root-resolver'));
 const { rank, buildSigIndex } = require(path.join(ROOT, 'src/retrieval/ranker'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const dirs = [];
 function repo(files) {
@@ -202,5 +196,3 @@ test('Swift Sources/: the implementation outranks its XCTest file and the CI wor
 });
 
 for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
-console.log(`\n  ${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

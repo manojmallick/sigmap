@@ -12,6 +12,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -23,11 +24,6 @@ const ms = require(path.join(ROOT, 'src/util/managed-section.js'));
 const { injectSkillsBlock } = require(path.join(ROOT, 'src/skills/skills.js'));
 const { inContextFiles } = require(path.join(ROOT, 'src/analysis/coverage-score.js'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const HEADING = ms.HEADING;
 const STAMP = ms.STAMP;
@@ -335,6 +331,3 @@ test('no writer or reader keeps its own first-occurrence marker lookup', () => {
   assert.ok(!/indexOf\(\s*['"]## Auto-generated signatures['"]\s*\)/.test(tail), 'the CLI core writer still searches for the marker itself');
   assert.ok(/managed-section/.test(tail), 'the CLI core writer does not use the shared helper');
 });
-
-console.log(`\nmanaged-section: ${pass} passed, ${fail} failed`);
-process.exit(fail > 0 ? 1 : 0);

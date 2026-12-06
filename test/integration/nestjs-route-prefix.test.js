@@ -10,6 +10,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -17,12 +18,6 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const { collectRoutes } = require(path.join(ROOT, 'src/map/route-table'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /** Collect routes from one synthetic file. */
 function routesFor(source, name = 'ctrl.ts') {
@@ -109,6 +104,3 @@ export class CatsController {
   const paths = r.map((x) => x.path).sort();
   assert.deepStrictEqual(paths, ['/cats/:id', '/users/:id']);
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

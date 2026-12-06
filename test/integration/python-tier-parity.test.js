@@ -24,6 +24,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -31,12 +32,6 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const py = require(path.join(ROOT, 'src/extractors/python'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /** True when python3 is available, so the AST tier can actually run. */
 function hasPython3() {
@@ -151,7 +146,3 @@ test('defaults stay aligned after the receiver is dropped', () => {
   assert.ok(/\ba\b(?!=)/.test(m), `a wrongly gained a default: ${m}`);
   assert.ok(/b=/.test(m) && /c=/.test(m), `b/c lost their defaults: ${m}`);
 });
-
-console.log('');
-console.log(`python-tier-parity: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

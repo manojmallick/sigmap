@@ -14,20 +14,18 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const REPOS_DIR = process.env.SIGMAP_REPOS || path.join(ROOT, 'benchmarks', 'repos');
 
-(async () => {
-  let passed = 0; let failed = 0; let skipped = 0;
-  const test = async (name, fn) => {
-    try {
-      const r = await fn();
-      if (typeof r === 'string') { skipped++; console.log(`  SKIP  ${name}\n        ${r}`); } else { passed++; console.log(`  PASS  ${name}`); }
-    } catch (e) { failed++; console.log(`  FAIL  ${name}\n        ${String(e.message).split('\n').join('\n        ')}`); }
-  };
+nodeTest('instruction-footprint', async (t) => {
+  const test = (name, fn) => t.test(name, async (st) => {
+    const r = await fn();
+    if (typeof r === 'string') st.skip(r);
+  });
   const fp = await import('../../scripts/check-instruction-footprint.mjs');
 
   await test('the limits are the registered ones: 32 KiB for Codex, 200 lines for Claude Code', () => {
@@ -67,7 +65,4 @@ const REPOS_DIR = process.env.SIGMAP_REPOS || path.join(ROOT, 'benchmarks', 'rep
       }
     });
   }
-
-  console.log(`\ninstruction-footprint: ${passed} passed, ${failed} failed, ${skipped} skipped`);
-  process.exit(failed ? 1 : 0);
-})();
+});
