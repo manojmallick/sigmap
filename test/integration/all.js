@@ -52,7 +52,7 @@ function parseNodeTestSummary(output) {
   return counts;
 }
 
-function chunkFiles(files, size = 40) {
+function chunkFiles(files, size = 15) {
   const chunks = [];
   for (let i = 0; i < files.length; i += size) chunks.push(files.slice(i, i + size));
   return chunks;
@@ -65,10 +65,12 @@ function runNodeTestChunk(files) {
   const res = spawnSync(process.execPath, ['--test', ...rels], {
     cwd: ROOT,
     encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
     env,
   });
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
+  if (res.error) console.error(`[integration] spawn error: ${res.error.message}`);
   const counts = parseNodeTestSummary(res.stdout || '');
   return { ok: res.status === 0 && counts.fail === 0, counts };
 }
