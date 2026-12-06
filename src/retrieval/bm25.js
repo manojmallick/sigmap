@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 /**
@@ -268,7 +269,9 @@ function expandQuery(qToks, mined) {
  * @param {number} [opts.bodyWeight] with `own`: the field's weight (default BODY_WEIGHT)
  * @param {'count'|'ignore'} [opts.bodyLength] with `own`: whether body words lengthen the
  *        document for BM25's length normalisation (default BODY_LENGTH)
- * @returns {Array<object & { score: number }>}
+ * @param {number} [opts.docWeight] module-doc field weight (default DOC_WEIGHT)
+ * @param {Map<string, any>} [opts.expansions] repo-mined synonym map (retrieval.minedExpansions)
+ * @returns {Array<{ file: string, sigs: string[], score: number } & Record<string, any>>}
  */
 function bm25rank(query, candidates, opts) {
   if (!Array.isArray(candidates) || candidates.length === 0) return [];

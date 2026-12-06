@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 /**
@@ -287,7 +288,7 @@ const _unwritable = new Map();
  *
  * @param {string} cwd
  * @param {Map<string, string[]>} index
- * @param {object} [config] an already-loaded config; read from `cwd` when it names no `retrieval`
+ * @param {Record<string, any>} [config] an already-loaded config; read from `cwd` when it names no `retrieval`
  * @returns {Map<string, string>|null}
  */
 function forRepo(cwd, index, config) {

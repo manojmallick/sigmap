@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 /**
@@ -17,6 +18,7 @@
  *   // results: [{ file, score, sigs, tokens }]
  */
 
+const path = require('path');
 const { loadWeights } = require('../learning/weights');
 const { tokenize, STOP_WORDS } = require('./tokenizer');
 const { bm25rank, MODULE_DOC_RE, stem } = require('./bm25');
@@ -305,7 +307,7 @@ function _pathIdf(sigIndex, queryTokens) {
  * @param {string}   filePath   - relative file path (e.g. 'src/extractors/python.js')
  * @param {string[]} sigs       - signature strings for this file
  * @param {string[]} queryTokens - pre-tokenized query
- * @param {object}   weights
+ * @param {Record<string, any>}   weights
  * @returns {{ score: number, signals: { exactToken: number, symbolMatch: number, prefixMatch: number, pathMatch: number, penalty: number } }}
  */
 function scoreFile(filePath, sigs, queryTokens, weights, wants, pathIdf) {
@@ -384,7 +386,9 @@ function scoreFile(filePath, sigs, queryTokens, weights, wants, pathIdf) {
  * @param {number}  [opts.topK=10]               - max results to return
  * @param {number}  [opts.recencyBoost=1.5]       - multiplier for recent files
  * @param {Set<string>} [opts.recencySet]         - set of recently-changed file paths
- * @param {object}  [opts.weights]               - override scoring weights
+ * @param {Record<string, any>}  [opts.weights]               - override scoring weights
+ * @param {boolean} [opts.learned=true]          - apply local learned weights when false is not set
+ * @param {number}  [opts.nearMiss=5]            - number of near-miss items under opts.explain
  * @param {string}  [opts.cwd]                   - project root for learned ranking weights
  * @param {{ forward: Map<string,string[]> }} [opts.graph] - dependency graph for neighbor boost
  * @param {{ forward: Map<string,string[]> }} [opts.callGraph] - file-level call-graph edges
@@ -405,7 +409,7 @@ function scoreFile(filePath, sigs, queryTokens, weights, wants, pathIdf) {
  *        successive bonus scaled by `decay`. The first bonus is never damped. No rule is
  *        switched on by any config: the option exists so `run-graph-damping-sweep.mjs` can
  *        measure one, and the measured result is in docs-vp/guide/retrieval-benchmark.md.
- * @returns {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: object }[]}
+ * @returns {Array<{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }> & { nearMiss?: any[], tokenCoverage?: any[], pathIdf?: Map<string, number>, totalCandidates?: number, indexSize?: number }}
  */
 function rank(query, sigIndex, opts) {
   if (!query || typeof query !== 'string') return [];
@@ -501,7 +505,6 @@ function rank(query, sigIndex, opts) {
   // Hop 2: add hop2 amount to neighbors of hop1 files (with decay)
   // Hub suppression: files with high fanout (>20%) are not boosted
   if (graph && cwd) {
-    const path = require('path');
     // Every graph node is keyed by `path.normalize(p).toLowerCase()` (see
     // normalizePath in src/graph/builder.js and src/graph/call-graph.js).
     // Lookups MUST use the same key space: a bare path.resolve() preserves
@@ -589,7 +592,6 @@ function rank(query, sigIndex, opts) {
   // dispatch). Single hop; seeds snapshotted first so boosts never cascade.
   const callGraph = (opts && opts.callGraph && opts.callGraph.forward instanceof Map) ? opts.callGraph : null;
   if (callGraph && cwd) {
-    const path = require('path');
     // buildCallFileGraph keys by a CASE-PRESERVING path.resolve, unlike the
     // import graph builder which lowercases — hence the dual-form probe.
     const keyToIdx = new Map();
@@ -615,7 +617,6 @@ function rank(query, sigIndex, opts) {
   // files — a tie-breaker among matches, never a way to surface non-matches.
   const centrality = (opts && opts.centrality instanceof Map && opts.centrality.size > 0) ? opts.centrality : null;
   if (centrality && cwd) {
-    const path = require('path');
     for (const entry of scored) {
       if (entry.score <= 0) continue;
       const abs = path.resolve(cwd, entry.file);
@@ -667,6 +668,7 @@ function rank(query, sigIndex, opts) {
   // selection (#776). Those callers filter at their own selection boundary.
   const keepZero = !!(opts && opts.includeZeroScore);
   const ranked = keepZero ? scored : scored.filter((e) => e.score > 0);
+  /** @type {any} */
   const out = ranked.slice(0, topK);
 
   // Explain surfaces (#813), attached as ARRAY PROPERTIES so the return value
@@ -942,7 +944,7 @@ function buildSigIndex(cwd, opts) {
 /**
  * Format ranked results as a markdown table string.
  *
- * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: object }[]} results
+ * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }[]} results
  * @param {string} query
  * @returns {string}
  */
@@ -987,7 +989,7 @@ function formatRankTable(results, query) {
 /**
  * Format ranked results as a structured JSON-serialisable object.
  *
- * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: object }[]} results
+ * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }[]} results
  * @param {string} query
  * @returns {object}
  */
@@ -1043,7 +1045,7 @@ function _penaltyReason(filePath, penalty) {
  * Opt-in: `rank()` only attaches these surfaces under `opts.explain`, so
  * default output is untouched.
  *
- * @param {Array} results - the array returned by rank(query, index, { explain: true })
+ * @param {any} results - the array returned by rank(query, index, { explain: true })
  * @param {string} query
  * @returns {string}
  */

@@ -32146,6 +32146,9 @@ __factories["./src/plan/verify-plan"] = function(module, exports) {
 // ── ./src/retrieval/bare-files ──
 __factories["./src/retrieval/bare-files"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Path-only entries for source files the extractors read nothing from.
    *
@@ -32218,6 +32221,9 @@ __factories["./src/retrieval/bare-files"] = function(module, exports) {
 // ── ./src/retrieval/bm25 ──
 __factories["./src/retrieval/bm25"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * SigMap identifier-aware BM25 re-ranker (zero dependencies, deterministic).
    *
@@ -32486,7 +32492,9 @@ __factories["./src/retrieval/bm25"] = function(module, exports) {
    * @param {number} [opts.bodyWeight] with `own`: the field's weight (default BODY_WEIGHT)
    * @param {'count'|'ignore'} [opts.bodyLength] with `own`: whether body words lengthen the
    *        document for BM25's length normalisation (default BODY_LENGTH)
-   * @returns {Array<object & { score: number }>}
+   * @param {number} [opts.docWeight] module-doc field weight (default DOC_WEIGHT)
+   * @param {Map<string, any>} [opts.expansions] repo-mined synonym map (retrieval.minedExpansions)
+   * @returns {Array<{ file: string, sigs: string[], score: number } & Record<string, any>>}
    */
   function bm25rank(query, candidates, opts) {
     if (!Array.isArray(candidates) || candidates.length === 0) return [];
@@ -32585,6 +32593,9 @@ __factories["./src/retrieval/bm25"] = function(module, exports) {
 // ── ./src/retrieval/body-words ──
 __factories["./src/retrieval/body-words"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Body words (retrieval only, retrieval.bodyWords — on by default since v8.75.0): for each indexed file, the rare words of its source that its signature entry does not carry. Fed to BM25 in a field of their own (weight and length: BODY_WEIGHT and BODY_LENGTH in bm25.js) so a question in the words a file's body uses can reach a file whose signatures never say them. Zero-dependency, deterministic, bundle-safe.
    *
@@ -32872,7 +32883,7 @@ __factories["./src/retrieval/body-words"] = function(module, exports) {
    *
    * @param {string} cwd
    * @param {Map<string, string[]>} index
-   * @param {object} [config] an already-loaded config; read from `cwd` when it names no `retrieval`
+   * @param {Record<string, any>} [config] an already-loaded config; read from `cwd` when it names no `retrieval`
    * @returns {Map<string, string>|null}
    */
   function forRepo(cwd, index, config) {
@@ -32890,6 +32901,9 @@ __factories["./src/retrieval/body-words"] = function(module, exports) {
 // ── ./src/retrieval/enrich-from-maps ──
 __factories["./src/retrieval/enrich-from-maps"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Retrieval surface-enrichment (#488, §7.4 Retrieval ceiling — opt-in via
    * `retrieval.surfaceEnrichment`, measure-gated).
@@ -32949,6 +32963,9 @@ __factories["./src/retrieval/enrich-from-maps"] = function(module, exports) {
 // ── ./src/retrieval/mined-expansions ──
 __factories["./src/retrieval/mined-expansions"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   const fs = require('fs');
   const path = require('path');
   const { tokenize, EXPANSIONS, stripAnchor } = __require('./src/retrieval/bm25');
@@ -33100,6 +33117,9 @@ __factories["./src/retrieval/mined-expansions"] = function(module, exports) {
 // ── ./src/retrieval/module-doc ──
 __factories["./src/retrieval/module-doc"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Module-level documentation extractor (retrieval only).
    *
@@ -33224,6 +33244,9 @@ __factories["./src/retrieval/module-doc"] = function(module, exports) {
 // ── ./src/retrieval/ranker ──
 __factories["./src/retrieval/ranker"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * SigMap zero-dependency relevance ranker.
    *
@@ -33241,6 +33264,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
    *   // results: [{ file, score, sigs, tokens }]
    */
 
+  const path = require('path');
   const { loadWeights } = __require('./src/learning/weights');
   const { tokenize, STOP_WORDS } = __require('./src/retrieval/tokenizer');
   const { bm25rank, MODULE_DOC_RE, stem } = __require('./src/retrieval/bm25');
@@ -33529,7 +33553,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
    * @param {string}   filePath   - relative file path (e.g. 'src/extractors/python.js')
    * @param {string[]} sigs       - signature strings for this file
    * @param {string[]} queryTokens - pre-tokenized query
-   * @param {object}   weights
+   * @param {Record<string, any>}   weights
    * @returns {{ score: number, signals: { exactToken: number, symbolMatch: number, prefixMatch: number, pathMatch: number, penalty: number } }}
    */
   function scoreFile(filePath, sigs, queryTokens, weights, wants, pathIdf) {
@@ -33608,7 +33632,9 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
    * @param {number}  [opts.topK=10]               - max results to return
    * @param {number}  [opts.recencyBoost=1.5]       - multiplier for recent files
    * @param {Set<string>} [opts.recencySet]         - set of recently-changed file paths
-   * @param {object}  [opts.weights]               - override scoring weights
+   * @param {Record<string, any>}  [opts.weights]               - override scoring weights
+   * @param {boolean} [opts.learned=true]          - apply local learned weights when false is not set
+   * @param {number}  [opts.nearMiss=5]            - number of near-miss items under opts.explain
    * @param {string}  [opts.cwd]                   - project root for learned ranking weights
    * @param {{ forward: Map<string,string[]> }} [opts.graph] - dependency graph for neighbor boost
    * @param {{ forward: Map<string,string[]> }} [opts.callGraph] - file-level call-graph edges
@@ -33629,7 +33655,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
    *        successive bonus scaled by `decay`. The first bonus is never damped. No rule is
    *        switched on by any config: the option exists so `run-graph-damping-sweep.mjs` can
    *        measure one, and the measured result is in docs-vp/guide/retrieval-benchmark.md.
-   * @returns {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: object }[]}
+   * @returns {Array<{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }> & { nearMiss?: any[], tokenCoverage?: any[], pathIdf?: Map<string, number>, totalCandidates?: number, indexSize?: number }}
    */
   function rank(query, sigIndex, opts) {
     if (!query || typeof query !== 'string') return [];
@@ -33725,7 +33751,6 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
     // Hop 2: add hop2 amount to neighbors of hop1 files (with decay)
     // Hub suppression: files with high fanout (>20%) are not boosted
     if (graph && cwd) {
-      const path = require('path');
       // Every graph node is keyed by `path.normalize(p).toLowerCase()` (see
       // normalizePath in src/graph/builder.js and src/graph/call-graph.js).
       // Lookups MUST use the same key space: a bare path.resolve() preserves
@@ -33813,7 +33838,6 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
     // dispatch). Single hop; seeds snapshotted first so boosts never cascade.
     const callGraph = (opts && opts.callGraph && opts.callGraph.forward instanceof Map) ? opts.callGraph : null;
     if (callGraph && cwd) {
-      const path = require('path');
       // buildCallFileGraph keys by a CASE-PRESERVING path.resolve, unlike the
       // import graph builder which lowercases — hence the dual-form probe.
       const keyToIdx = new Map();
@@ -33839,7 +33863,6 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
     // files — a tie-breaker among matches, never a way to surface non-matches.
     const centrality = (opts && opts.centrality instanceof Map && opts.centrality.size > 0) ? opts.centrality : null;
     if (centrality && cwd) {
-      const path = require('path');
       for (const entry of scored) {
         if (entry.score <= 0) continue;
         const abs = path.resolve(cwd, entry.file);
@@ -33891,6 +33914,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
     // selection (#776). Those callers filter at their own selection boundary.
     const keepZero = !!(opts && opts.includeZeroScore);
     const ranked = keepZero ? scored : scored.filter((e) => e.score > 0);
+    /** @type {any} */
     const out = ranked.slice(0, topK);
 
     // Explain surfaces (#813), attached as ARRAY PROPERTIES so the return value
@@ -34166,7 +34190,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
   /**
    * Format ranked results as a markdown table string.
    *
-   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: object }[]} results
+   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }[]} results
    * @param {string} query
    * @returns {string}
    */
@@ -34211,7 +34235,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
   /**
    * Format ranked results as a structured JSON-serialisable object.
    *
-   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: object }[]} results
+   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }[]} results
    * @param {string} query
    * @returns {object}
    */
@@ -34267,7 +34291,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
    * Opt-in: `rank()` only attaches these surfaces under `opts.explain`, so
    * default output is untouched.
    *
-   * @param {Array} results - the array returned by rank(query, index, { explain: true })
+   * @param {any} results - the array returned by rank(query, index, { explain: true })
    * @param {string} query
    * @returns {string}
    */
@@ -34380,6 +34404,9 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
 // ── ./src/retrieval/selection-quality ──
 __factories["./src/retrieval/selection-quality"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Honesty checks on an `ask` selection (#806).
    *
@@ -34488,6 +34515,9 @@ __factories["./src/retrieval/selection-quality"] = function(module, exports) {
 // ── ./src/retrieval/sig-index-store ──
 __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Complete, unbudgeted signature index for retrieval.
    *
@@ -34527,9 +34557,9 @@ __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
    * Persist the complete signature index.
    *
    * @param {string} cwd
-   * @param {Array<{filePath: string, sigs: string[]}>} fileEntries - every
+   * @param {Array<{filePath: string, sigs: string[], more?: string[]}>} fileEntries - every
    *        extracted entry, BEFORE applyTokenBudget has dropped or collapsed any.
-   * @param {{ version?: string, bare?: string[] }} [opts] `bare`: project-relative paths of
+   * @param {{ version?: string, bare?: string[], startedAt?: number }} [opts] `bare`: project-relative paths of
    *        source files the extractors read nothing from (src/retrieval/bare-files.js). They are
    *        kept in a field of their own, so `files` stays exactly what it was.
    * @returns {{ path: string, files: number }}
@@ -34668,6 +34698,9 @@ __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
 // ── ./src/retrieval/tokenizer ──
 __factories["./src/retrieval/tokenizer"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * SigMap zero-dependency tokenizer.
    * Splits code identifiers: camelCase, snake_case, kebab-case, PascalCase,
@@ -34726,6 +34759,9 @@ __factories["./src/retrieval/tokenizer"] = function(module, exports) {
 // ── ./src/retrieval/with-source ──
 __factories["./src/retrieval/with-source"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * `ask --with-source` — give back the bodies, not the files (#814).
    *
@@ -34846,7 +34882,7 @@ __factories["./src/retrieval/with-source"] = function(module, exports) {
    * Reuses the same reverse-dependency walk as `--impact`, so `ask --with-source`
    * and `sigmap --impact <file>` cannot disagree about who depends on what.
    *
-   * @returns {Array<{ file:string, direct:number, total:number }>}
+   * @returns {Array<{ file:string, direct:number, total:number, graph?:string, language?:string }>}
    */
   function blastRadius(cwd, files, opts = {}) {
     const limit = opts.limit || DEFAULT_BLAST_FILES;
@@ -34874,6 +34910,8 @@ __factories["./src/retrieval/with-source"] = function(module, exports) {
    * @param {object} [opts]
    * @param {number} [opts.budgetTokens=0] token ceiling for the bodies; 0 or less
    *   admits nothing and is reported as such rather than silently ignored.
+   * @param {number} [opts.maxPerFile] max symbols per file
+   * @param {number} [opts.maxSymbols] max total symbols
    * @returns {{
    *   text: string, included: number, skipped: number, candidates: number,
    *   spentTokens: number, budgetTokens: number, truncated: boolean,

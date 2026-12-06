@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 /**
@@ -120,7 +121,7 @@ function sliceSymbol(cwd, sym) {
  * Reuses the same reverse-dependency walk as `--impact`, so `ask --with-source`
  * and `sigmap --impact <file>` cannot disagree about who depends on what.
  *
- * @returns {Array<{ file:string, direct:number, total:number }>}
+ * @returns {Array<{ file:string, direct:number, total:number, graph?:string, language?:string }>}
  */
 function blastRadius(cwd, files, opts = {}) {
   const limit = opts.limit || DEFAULT_BLAST_FILES;
@@ -148,6 +149,8 @@ function blastRadius(cwd, files, opts = {}) {
  * @param {object} [opts]
  * @param {number} [opts.budgetTokens=0] token ceiling for the bodies; 0 or less
  *   admits nothing and is reported as such rather than silently ignored.
+ * @param {number} [opts.maxPerFile] max symbols per file
+ * @param {number} [opts.maxSymbols] max total symbols
  * @returns {{
  *   text: string, included: number, skipped: number, candidates: number,
  *   spentTokens: number, budgetTokens: number, truncated: boolean,
