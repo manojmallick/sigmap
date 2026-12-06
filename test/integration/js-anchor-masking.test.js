@@ -238,7 +238,7 @@ const realEnd = (file, start) => {
 };
 
 for (const [file, name] of [
-  ['src/graph/call-graph.js', 'javaTypeDecl'],
+  ['src/graph/call-graph-lang.js', 'javaTypeDecl'],
   ['src/plan/verify-plan.js', '_cleanEntry'],
   ['src/plan/verify-plan.js', 'extractIntroductions'],
   ['src/plan/verify-plan.js', 'verifyPlan'],
