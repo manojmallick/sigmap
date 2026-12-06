@@ -24,7 +24,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -189,4 +189,6 @@ test('the MCP explain_file tool says a generated file is generated, not "run gen
   assert.ok(/Run: node gen-context\.js/.test(explainFile({ path: 'notes.txt' }, dir)));
 });
 
-try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
+after(() => {
+  try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
+});

@@ -10,7 +10,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -296,4 +296,6 @@ test('grep side on a fixture where every file ties: the file at grep rank 4 is i
   assert.strictEqual(a.lead.grep.count, 1, 'ev4 is 4th of 8 tied files (in), ev8 is 8th (out); a cut at 3 gives 0, a cut at 10 gives 2');
 });
 
-fs.rmSync(tmp, { recursive: true, force: true });
+after(() => {
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

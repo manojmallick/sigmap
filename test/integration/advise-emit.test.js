@@ -10,7 +10,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -229,4 +229,6 @@ test('emitRoot called directly: no questions throws, and the throw writes nothin
   assert.ok(!fs.existsSync(root));
 });
 
-fs.rmSync(tmp, { recursive: true, force: true });
+after(() => {
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

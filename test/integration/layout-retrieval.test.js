@@ -3,7 +3,7 @@
 // Retrieval on the project shapes that broke in the field: flat Go, Gradle multi-module Kotlin, SwiftPM Sources/ (#810).
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -195,4 +195,6 @@ test('Swift Sources/: the implementation outranks its XCTest file and the CI wor
   assert.ok(contested >= 1, `the CI workflow shares the query's vocabulary and must surface: ${JSON.stringify(order)}`);
 });
 
-for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+after(() => {
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+});

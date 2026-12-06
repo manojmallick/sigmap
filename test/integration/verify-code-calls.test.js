@@ -11,7 +11,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -185,5 +185,7 @@ test('verify_suggestion reads a snippet with no fence as code, and leaves prose 
   assert.ok(/✓ Grounded/.test(fine), fine);
 });
 
-fs.rmSync(repo, { recursive: true, force: true });
-fs.rmSync(home, { recursive: true, force: true });
+after(() => {
+  fs.rmSync(repo, { recursive: true, force: true });
+  fs.rmSync(home, { recursive: true, force: true });
+});

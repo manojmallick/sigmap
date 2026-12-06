@@ -22,7 +22,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -312,4 +312,6 @@ test('exports after ";" or "}" on the same line are still read (what the lookbeh
   assert.ok(!has(none, /nope|indented/), show(none));
 });
 
-try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
+after(() => {
+  try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
+});

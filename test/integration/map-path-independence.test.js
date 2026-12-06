@@ -20,7 +20,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -166,4 +166,6 @@ test('the wall-clock is one trailing line, so nothing else can differ between ru
   assert.ok(/^<!-- Updated: /.test(stamped[0]) && text.trimEnd().endsWith(stamped[0].trimEnd()), 'and it is the last line');
 });
 
-try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
+after(() => {
+  try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
+});

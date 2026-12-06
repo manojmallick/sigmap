@@ -27,7 +27,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -236,4 +236,6 @@ test('the figure is the same from a relative working directory as from an absolu
   assert.ok(abs.all > 0 && abs.covered < abs.all, JSON.stringify(abs));
 });
 
-try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
+after(() => {
+  try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
+});

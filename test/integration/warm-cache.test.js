@@ -24,7 +24,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -808,4 +808,6 @@ test('every default is documented (the cache setting included)', () => {
   assert.ok(/### extractCache/.test(doc));
 });
 
-for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
+after(() => {
+  for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
+});

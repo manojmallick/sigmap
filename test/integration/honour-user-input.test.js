@@ -13,7 +13,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -261,4 +261,6 @@ test('#776 pathsIn extracts repo paths and ignores prose', () => {
 });
 
 // Cleanup
-try { fs.rmSync(askDir, { recursive: true, force: true }); } catch (_) {}
+after(() => {
+  try { fs.rmSync(askDir, { recursive: true, force: true }); } catch (_) {}
+});

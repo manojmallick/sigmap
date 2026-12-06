@@ -13,7 +13,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -154,4 +154,6 @@ test('explain with no path exits 1 with usage', () => {
 });
 
 // Cleanup
-try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
+after(() => {
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
+});

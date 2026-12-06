@@ -10,7 +10,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -54,4 +54,6 @@ test('the architecture view counts them with real numbers', () => {
   for (const m of v.modules) assert.deepStrictEqual([m.files, m.tokens], [1, 7], m.mod);
 });
 
-fs.rmSync(tmp, { recursive: true, force: true });
+after(() => {
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

@@ -29,7 +29,7 @@
  */
 
 const assert = require('assert');
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -267,4 +267,6 @@ test('a fresh `mcp install` writes no config key, advertises the tool count the 
   assert.ok(/`sigmap mcp install` does not choose a profile/.test(mcpMd) && /`sigmap --init` is what writes/.test(mcpMd), 'mcp.md says the install path advertises everything and --init writes the profile');
 });
 
-try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
+after(() => {
+  try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
+});
