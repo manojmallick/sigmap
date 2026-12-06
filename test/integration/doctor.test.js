@@ -9,18 +9,12 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { execFileSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 const { diagnose, formatDoctor, formatDoctorJSON } = require('../../src/doctor/diagnose');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 function withTempProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-doctor-'));
@@ -208,6 +202,3 @@ test('CLI doctor prints fix hints for failures (exit 1, stdout captured)', () =>
     assert.ok(/npx sigmap/.test(out), 'prints the fix hint');
   });
 });
-
-console.log(`\nDoctor: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

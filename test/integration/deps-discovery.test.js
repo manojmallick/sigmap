@@ -19,6 +19,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -26,11 +27,6 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '../..');
 const { collectDependencies, findManifests } = require(path.join(ROOT, 'src', 'deps', 'inventory'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 function tmp(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-deps-'));
@@ -213,6 +209,3 @@ test('a commented-out <dependency> is still ignored', () => {
     assert.ok(n.includes('real:r'));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-
-console.log(`\n  deps-discovery: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

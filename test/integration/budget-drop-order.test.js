@@ -21,6 +21,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -29,12 +30,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..');
 const CLI = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 function javaClass(name, methods) {
   const body = Array.from({ length: methods }, (_, i) =>
@@ -113,6 +108,3 @@ test('lowercase "test" inside a word does not classify a production file as a te
   assert.ok(ctx.includes('### src/main/java/com/acme/contest.java'),
     'contest.java was misclassified as a test file and dropped');
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

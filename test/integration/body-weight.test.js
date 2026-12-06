@@ -18,6 +18,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -29,14 +30,6 @@ const { DEFAULTS } = require(path.join(ROOT, 'src/config/defaults'));
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const tmpDirs = [];
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 // Four files of identical signatures, so only their body words tell them apart. `plain` has none,
 // `short` holds the one word the question asks for, `long` holds it and a hundred filler words.
@@ -54,7 +47,8 @@ const WORDS = new Map([
 const QUERY = 'pelican';
 const scoreOf = (opts, file) => bm25rank(QUERY, CANDIDATES, Object.assign({ bodyWords: WORDS }, opts)).find((r) => r.file === file).score;
 
-(async () => {
+nodeTest("body-weight", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const { VARIANTS, ADOPTED, STABLE_CORPORA, XREPO_MIN_NET, netOf, judge, verdict, chooseOnTuning, foldsOf } = await import('../../scripts/lib/body-weight.mjs');
 
   // ── the knob ───────────────────────────────────────────────────────────────
@@ -420,6 +414,4 @@ const scoreOf = (opts, file) => bm25rank(QUERY, CANDIDATES, Object.assign({ body
   });
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

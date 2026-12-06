@@ -27,6 +27,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const fs = require('fs');
@@ -41,19 +42,6 @@ const LOADER = path.join(ROOT, 'src', 'config', 'loader.js');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const EXPECTED_VERSION = PKG.version;
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 console.log('[adapters.test.js] v3.0 — Multi-Adapter Architecture');
 console.log('');
@@ -278,10 +266,3 @@ test('new "adapters" config key accepted by loadConfig', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
-
-// ---------------------------------------------------------------------------
-// Results
-// ---------------------------------------------------------------------------
-console.log('');
-console.log(`Results: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

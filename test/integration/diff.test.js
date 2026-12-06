@@ -6,24 +6,12 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execSync, spawnSync } = require('child_process');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -194,11 +182,3 @@ test('--diff: multiple changed files all appear in output', () => {
   assert.ok(output.includes('bUpdated'), 'Output must include b.js signature');
   assert.ok(output.includes('cUpdated'), 'Output must include c.js signature');
 });
-
-// ---------------------------------------------------------------------------
-// Summary
-// ---------------------------------------------------------------------------
-console.log('');
-console.log('diff mode:');
-console.log(`  ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

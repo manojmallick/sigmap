@@ -14,6 +14,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -23,12 +24,6 @@ const { spawnSync, execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const CLI = path.join(ROOT, 'scripts', 'run-agent-ab.mjs');
 
-let passed = 0;
-let failed = 0;
-async function test(name, fn) {
-  try { await fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const tmpDirs = [];
 const mktmp = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); tmpDirs.push(d); return d; };
@@ -154,7 +149,8 @@ const treeHash = (dir) => {
   return h.digest('hex');
 };
 
-(async () => {
+nodeTest("agent-ab", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const ab = await import('../../scripts/lib/agent-ab.mjs');
   const claude = await import('../../scripts/lib/agent-ab-claude.mjs');
   const arms = await import('../../scripts/lib/agent-ab-arms.mjs');
@@ -2311,6 +2307,4 @@ const treeHash = (dir) => {
   });
 
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* best effort */ } }
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

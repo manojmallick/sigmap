@@ -14,6 +14,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -22,11 +23,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 function makeRepo(opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-ctx-'));
@@ -144,6 +140,3 @@ test('C3: the guidance block is byte-identical across all adapters', () => {
   assert.strictEqual(blocks.size, 1, `guidance block differs across adapters: ${blocks.size} variants`);
   fs.rmSync(dir, { recursive: true, force: true });
 });
-
-console.log(`\ncontext-consistency: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

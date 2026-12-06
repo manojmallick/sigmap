@@ -17,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -24,12 +25,6 @@ const GEN_CONTEXT = path.join(ROOT, 'gen-context.js');
 const layout = require(path.join(ROOT, 'src/format/cache-layout'));
 const models = require(path.join(ROOT, 'src/config/models'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const OUTPUTS = ['copilot', 'claude', 'gemini', 'codex', 'openai', 'cursor', 'windsurf'];
 const FILES = {
@@ -314,7 +309,3 @@ console.log('\nIntegration — --report fit-check\n');
   });
   cleanup(dir);
 }
-
-console.log(`\n${'─'.repeat(50)}`);
-console.log(`cache-layout: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

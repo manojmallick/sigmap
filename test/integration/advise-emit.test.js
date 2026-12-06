@@ -10,6 +10,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -20,12 +21,6 @@ const GEN = path.join(ROOT, 'gen-context.js');
 const { emitRoot, repoNameOf, languageOf, MARK } = require(path.join(ROOT, 'src/advise/emit.js'));
 const { buildAdvice, formatAdvice } = require(path.join(ROOT, 'src/advise/advise.js'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const ENV = { ...process.env, SIGMAP_NO_UPDATE_CHECK: '1', NO_COLOR: '1', GIT_TERMINAL_PROMPT: '0' };
 const IDENT = { GIT_AUTHOR_NAME: 'Dev', GIT_AUTHOR_EMAIL: 'dev@example.com', GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@example.com' };
@@ -235,5 +230,3 @@ test('emitRoot called directly: no questions throws, and the throw writes nothin
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

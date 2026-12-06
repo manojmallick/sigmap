@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -8,19 +9,6 @@ const { execSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-dashboard-'));
@@ -185,6 +173,3 @@ test('--health --json includes extractorCoverage percent', () => {
     assert.ok(parsed.extractorCoverage >= 0 && parsed.extractorCoverage <= 100);
   });
 });
-
-console.log(`\nResults: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

@@ -7,6 +7,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -15,13 +16,9 @@ const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'scripts', 'check-bundle.mjs');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
-(async () => {
+nodeTest("bundle-integrity", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const mod = await import('url').then((u) => import(u.pathToFileURL(SCRIPT).href));
   const { findMissingFactories, generateFactory } = mod;
 
@@ -82,7 +79,4 @@ function test(name, fn) {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
-
-  console.log(`\nbundle-integrity: ${pass} passed, ${fail} failed`);
-  process.exit(fail > 0 ? 1 : 0);
-})();
+});

@@ -12,25 +12,13 @@ const fs   = require('fs');
 const path = require('path');
 const os   = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { execSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-budget-'));
@@ -413,8 +401,3 @@ test('autoMaxTokens disabled — old fixed-budget behaviour preserved', () => {
     assert.ok(tokens <= fixedBudget, `Expected ≤${fixedBudget} tokens, got ${tokens}`);
   });
 });
-
-// ─── summary ─────────────────────────────────────────────────────────────────
-console.log('');
-console.log(`auto-budget: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

@@ -10,6 +10,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 
 const { parseAnchor } = require('../../src/evidence/pack');
 const goX = require('../../src/extractors/go');
@@ -17,19 +18,6 @@ const javaX = require('../../src/extractors/java');
 const rustX = require('../../src/extractors/rust');
 const csX = require('../../src/extractors/csharp');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 const ANCHOR_RE = /\s{2}:\d+-\d+$/;
 
@@ -146,6 +134,3 @@ test('parseAnchor round-trips the emitted anchors', () => {
     assert.ok(symbol.length > 0 && Number.isInteger(start) && Number.isInteger(end) && end >= start, sig);
   }
 });
-
-console.log(`\nextractor-anchors: ${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

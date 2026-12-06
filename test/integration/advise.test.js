@@ -10,6 +10,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -21,12 +22,6 @@ const { mineQuestions, resolveSince } = require(path.join(ROOT, 'src/advise/mine
 const { buildAdvice, formatAdvice, wilson, STUDY } = require(path.join(ROOT, 'src/advise/advise.js'));
 const { grepRank: srcGrepRank, sigmapOutputs: srcOutputs } = require(path.join(ROOT, 'src/advise/grep-scan.js'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const ENV = { ...process.env, SIGMAP_NO_UPDATE_CHECK: '1', NO_COLOR: '1', GIT_TERMINAL_PROMPT: '0' };
 const IDENT = { GIT_AUTHOR_NAME: 'Dev', GIT_AUTHOR_EMAIL: 'dev@example.com', GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@example.com' };
@@ -302,5 +297,3 @@ test('grep side on a fixture where every file ties: the file at grep rank 4 is i
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

@@ -14,6 +14,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -23,12 +24,6 @@ const FIXTURES = path.join(ROOT, 'test', 'fixtures');
 const EXPECTED = path.join(ROOT, 'test', 'expected');
 const dispatch = require(path.join(ROOT, 'src/extractors/dispatch'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 // source-meta is ESM; mirror its helper list rather than import it here, and
 // assert below that the two stay in step.
@@ -131,6 +126,3 @@ test('--diagnose-extractors passes with no SKIPs', () => {
   assert.ok(!/\bSKIP\b/.test(out), `--diagnose-extractors reported a SKIP:\n${out.split('\n').filter((l) => /SKIP/.test(l)).join('\n')}`);
   assert.ok(/\b0 failed\b/.test(out), `--diagnose-extractors reported failures:\n${out.slice(-400)}`);
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

@@ -12,18 +12,15 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
-let passed = 0;
-let failed = 0;
-async function test(name, fn) {
-  try { await fn(); console.log(`  PASS  ${name}`); passed++; } catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 const rm = (d) => fs.rmSync(d, { recursive: true, force: true });
 const git = (args, cwd) => { const r = spawnSync('git', args, { cwd, encoding: 'utf8' }); assert.strictEqual(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
 
-(async () => {
+nodeTest("agent-study-confirmatory-tools", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const rb = await import('../../benchmarks/agent-study/rebuild-heldout-root.mjs');
   const cb = await import('../../benchmarks/agent-study/confirm-bar.mjs');
 
@@ -323,6 +320,4 @@ const git = (args, cwd) => { const r = spawnSync('git', args, { cwd, encoding: '
   });
 
   rm(src); rm(data); for (const d of outs) rm(d);
-  console.log(`\nagent-study-confirmatory-tools: ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

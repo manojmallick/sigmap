@@ -17,6 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -29,13 +30,6 @@ const { graphKey } = require('../../src/graph/path-key');
 const { freshen } = require('../../src/cache/freshen');
 const overlay = require('../../src/cache/overlay');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const made = [];
 function tmpRepo(tag) {
@@ -379,6 +373,3 @@ test('cost: a few thousand JVM files resolve in linear time (was O(imports × fi
 });
 
 for (const d of made) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
-
-console.log(`\ngraph-follows-detected-roots: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

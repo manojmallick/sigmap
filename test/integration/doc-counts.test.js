@@ -20,21 +20,16 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); pass++; })
-    .catch((e) => { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; });
-}
 
-(async () => {
+nodeTest("doc-counts", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const { audit } = await import('../../scripts/check-doc-counts.mjs');
   const vj = JSON.parse(read('version.json'));
 
@@ -135,7 +130,4 @@ function test(name, fn) {
     assert.ok(/R, Lua and Elixir are Tier 3/.test(doc), 'R/Lua/Elixir tier not stated plainly');
     assert.ok(/Astro is Tier 2/.test(doc), 'Astro tier not stated — it does carry anchors via the TS path');
   });
-
-  console.log(`\n  doc-counts: ${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
-})().catch((e) => { console.error(e); process.exit(1); });
+});

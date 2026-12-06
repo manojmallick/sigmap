@@ -16,13 +16,8 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const N = 130;                        // comfortably past the raised cap of 120
 const rep = (f) => Array.from({ length: N }, (_, i) => f(i)).join('\n');
@@ -82,7 +77,3 @@ test('a small class is unchanged — no marker, nothing dropped', () => {
   assert.ok(!sigs.some((s) => /more/.test(s)), 'no marker for a small class');
   assert.strictEqual(members(sigs).length, 1);
 });
-
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

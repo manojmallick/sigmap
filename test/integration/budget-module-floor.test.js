@@ -23,6 +23,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -31,11 +32,6 @@ const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 /**
  * Build a repo whose FIRST module is large and signature-dense enough to
@@ -142,6 +138,3 @@ test('output stays deterministic across runs', () => {
     assert.strictEqual(a, b, 'budget selection must be reproducible');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-
-console.log(`\n  budget-module-floor: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

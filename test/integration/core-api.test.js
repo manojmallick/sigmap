@@ -22,6 +22,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const fs = require('fs');
@@ -30,19 +31,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const CORE = path.join(ROOT, 'packages', 'core', 'index.js');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 console.log('[core-api.test.js] v2.4 packages/core + packages/cli');
 console.log('');
@@ -253,10 +241,3 @@ test('CLI --help exits without a crash (exit code 0 or 1)', () => {
   );
   assert.ok(!res.error, `--help must not crash: ${res.error}`);
 });
-
-// ---------------------------------------------------------------------------
-// Summary
-// ---------------------------------------------------------------------------
-console.log('');
-console.log(`[core-api.test.js] ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

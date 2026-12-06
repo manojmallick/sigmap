@@ -13,6 +13,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -26,14 +27,8 @@ const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `sigmap-${name}-`));
 const HOME = tmp('home');
 const posix = process.platform !== 'win32';
 
-let passed = 0;
-let failed = 0;
-let skipped = 0;
-function test(name, fn, needsPosix) {
-  if (needsPosix && !posix) { console.log(`  SKIP  ${name} (needs a shell script on PATH)`); skipped++; return; }
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
+const test = (name, fn, needsPosix) =>
+  nodeTest(name, { skip: needsPosix && !posix ? 'needs a shell script on PATH' : false }, fn);
 
 function project(files) {
   const dir = tmp('proj');
@@ -171,6 +166,3 @@ test('which commands a config may name', () => {
     if (saved !== undefined) process.env.SIGMAP_TRUST_PROJECT_COMMANDS = saved;
   }
 });
-
-console.log(`\n${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}`);
-process.exit(failed > 0 ? 1 : 0);

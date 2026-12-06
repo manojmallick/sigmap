@@ -11,6 +11,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -23,14 +24,8 @@ const tmp = (name) => fs.mkdtempSync(path.join(os.tmpdir(), `sigmap-${name}-`));
 const HOME = tmp('home');
 const posix = process.platform !== 'win32';
 
-let passed = 0;
-let failed = 0;
-let skipped = 0;
-function test(name, fn) {
-  if (!posix) { console.log(`  SKIP  ${name} (needs a shell script on PATH)`); skipped++; return; }
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
+const test = (name, fn) =>
+  nodeTest(name, { skip: !posix ? 'needs a shell script on PATH' : false }, fn);
 
 /** A `clangd` that appends its own label to `log` each time it is started. */
 function clangdAt(dir, label, log) {
@@ -74,6 +69,3 @@ for (const [what, where, entry] of [
     assert.deepStrictEqual(starts(dir, [entry(dir), installed, '/usr/bin', '/bin'], log), ['installed']);
   });
 }
-
-console.log(`\n${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}`);
-process.exit(failed > 0 ? 1 : 0);

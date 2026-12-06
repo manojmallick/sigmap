@@ -13,16 +13,13 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
-let passed = 0;
-let failed = 0;
-async function test(name, fn) {
-  try { await fn(); console.log(`  PASS  ${name}`); passed++; } catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
-(async () => {
+nodeTest("extractor-labels", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const lib = await import('../../scripts/lib/extractor-labels.mjs');
   const { extractFile } = require('../../src/extractors/dispatch');
   const real = (source, file) => extractFile(file, source);
@@ -132,7 +129,4 @@ async function test(name, fn) {
     assert.match(c, /by hand/);
     assert.match(c, /scripts\/check-extractor-labels\.mjs/);
   });
-
-  console.log(`\nextractor-labels: ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

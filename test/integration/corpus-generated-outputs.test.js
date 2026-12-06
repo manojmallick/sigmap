@@ -3,6 +3,7 @@
 // Generated-output hygiene for mined retrieval tasks (#883).
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -14,15 +15,6 @@ const MINER = path.join(ROOT, 'scripts/mine-corpus.mjs');
 const CHECKER = path.join(ROOT, 'scripts/check-corpus.mjs');
 const TASKS_DIR = path.join(ROOT, 'benchmarks/tasks');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 const tmpDirs = [];
 function tmp(prefix) {
@@ -84,7 +76,8 @@ function mine(dir, extra = []) {
   return fs.readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 }
 
-(async () => {
+nodeTest("corpus-generated-outputs", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const hygiene = await import('../../scripts/lib/corpus-hygiene.mjs');
 
   // ── classification ────────────────────────────────────────────────────────
@@ -181,6 +174,4 @@ function mine(dir, extra = []) {
   });
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

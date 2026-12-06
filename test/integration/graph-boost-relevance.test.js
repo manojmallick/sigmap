@@ -29,6 +29,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -36,11 +37,6 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '../..');
 const { GRAPH_BOOST_AMOUNTS } = require(path.join(ROOT, 'src', 'retrieval', 'ranker'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 // `_computeHubs` excludes any file with >= ceil(fileCount * 0.2) importers, so
 // the fixture has to be big enough that both subjects sit BELOW the threshold —
@@ -203,7 +199,3 @@ test('adding one unrelated file does not reorder the top 5', () => {
       'adding one unrelated file reordered the top 5 — the hub threshold is still load-bearing');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
-
-console.log('');
-console.log(`  graph-boost-relevance: ${pass} passed, ${fail} failed`);
-if (fail > 0) process.exit(1);

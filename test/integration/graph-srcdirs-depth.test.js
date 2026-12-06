@@ -15,18 +15,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const {
   buildFromCwd, _configuredSrcDirs, DEFAULT_SRC_DIRS, DEFAULT_WALK_DEPTH,
 } = require('../../src/graph/builder');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 function tmpRepo() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-graph-'));
@@ -137,7 +131,3 @@ test('Java package imports resolve to real importers', () => {
   assert.ok(imps[0].toLowerCase().includes('paymentserviceimpl'), 'the impl must be recorded as the importer');
   rm(root);
 });
-
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

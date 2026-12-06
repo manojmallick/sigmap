@@ -16,6 +16,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -29,12 +30,6 @@ const store = require(path.join(ROOT, 'src/retrieval/sig-index-store'));
 const { buildSigIndex, rank } = require(path.join(ROOT, 'src/retrieval/ranker'));
 const { buildBodyWords } = require(path.join(ROOT, 'src/retrieval/body-words'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const heads = (sigs) => sigs.map((s) => s.replace(/\s+:\d+-\d+$/, ''));
 
@@ -239,6 +234,3 @@ test('MCP explain_file: says the file is ranked by its path only, and does not f
   assert.ok(!/ranked by its path only/.test(handlers.explainFile({ path: 'src/utils/format.ts' }, d)));
   assert.ok(/No signatures indexed for this file/.test(handlers.explainFile({ path: 'src/plugin/tiny.ts' }, d)), 'a short file is not an entry');
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

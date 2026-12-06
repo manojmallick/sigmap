@@ -4,23 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { execSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-output-path-'));
@@ -205,15 +192,3 @@ test('output path can be in nested directory', () => {
     assert.ok(fs.existsSync(path.dirname(customFile)), 'Parent directories should be created');
   });
 });
-
-// ─────────────────────────────────────────────────────────────────────────
-// Summary
-// ─────────────────────────────────────────────────────────────────────────
-console.log('\n─ Config Output Path Tests ─────────────────────────────────────────');
-console.log(`Passed: ${passed}`);
-console.log(`Failed: ${failed}`);
-console.log('─────────────────────────────────────────────────────────────────────\n');
-
-if (failed > 0) {
-  process.exit(1);
-}

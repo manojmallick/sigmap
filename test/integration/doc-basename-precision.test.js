@@ -19,18 +19,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const { isDocsFile, isTestFile, isGeneratedDir } = require(path.join(ROOT, 'src/util/file-class'));
 const { rank } = require(path.join(ROOT, 'src/retrieval/ranker'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 // ── The predicate ──────────────────────────────────────────────────────────
 
@@ -124,6 +119,3 @@ test('ranker: security.py is a candidate on equal terms for a question about sec
   assert.ok(out.length > 0 && out[0].file === 'django/middleware/security.py', JSON.stringify(out.map((r) => r.file)));
   assert.strictEqual(out[0].signals.penalty, 1);
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

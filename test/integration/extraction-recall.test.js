@@ -16,6 +16,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -24,19 +25,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const RUNNER = path.join(ROOT, 'scripts/run-extraction-recall.mjs');
 
-let passed = 0;
-let failed = 0;
-let skipped = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
-function skip(name, why) {
-  console.log(`  SKIP  ${name} (${why})`);
-  skipped++;
-}
 
 const have = (cmd, args) => { const r = spawnSync(cmd, args, { encoding: 'utf8' }); return !r.error && r.status === 0; };
 const tmpDirs = [];
@@ -51,7 +39,9 @@ function put(file, text) {
 }
 const run = (args) => spawnSync(process.execPath, [RUNNER, ...args], { encoding: 'utf8', maxBuffer: 1 << 26 });
 
-(async () => {
+nodeTest("extraction-recall", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
+  const skip = (name, why) => t.test(name, { skip: why }, () => {});
   const lib = await import('../../scripts/lib/extraction-recall.mjs');
   const py = await import('../../scripts/extraction-recall/python.mjs');
   const rb = await import('../../scripts/extraction-recall/ruby.mjs');
@@ -811,6 +801,4 @@ const run = (args) => spawnSync(process.execPath, [RUNNER, ...args], { encoding:
   });
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\n${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

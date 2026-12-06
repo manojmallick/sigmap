@@ -4,23 +4,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const { loadConfig } = require('../../src/config/loader');
 const { DEFAULTS } = require('../../src/config/defaults');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-test-'));
@@ -104,7 +92,3 @@ test('loadConfig does not mutate DEFAULTS singleton', () => {
     assert.deepStrictEqual(DEFAULTS.srcDirs, originalSrcDirs);
   });
 });
-
-console.log('');
-console.log(`config-loader: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

@@ -24,6 +24,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -33,20 +34,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 const { generatedReason } = require(path.join(ROOT, 'src', 'util', 'file-class'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.error(`  FAIL  ${name}`);
-    console.error(`        ${err.message}`);
-    failed++;
-  }
-}
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-genentry-'));
 let counter = 0;
@@ -203,6 +190,3 @@ test('the MCP explain_file tool says a generated file is generated, not "run gen
 });
 
 try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch (_) {}
-
-console.log(`\ngenerated-entrypoint: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

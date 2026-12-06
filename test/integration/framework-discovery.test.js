@@ -4,22 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const { loadConfig } = require('../../src/config/loader');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-fw-'));
@@ -105,7 +93,3 @@ test('Flask/Python discovery includes src/app/tests/examples folders', () => {
     assertContainsAll(cfg.srcDirs, ['src', 'app', 'tests', 'examples'], 'flask srcDirs');
   });
 });
-
-console.log('');
-console.log(`framework-discovery: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

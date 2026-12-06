@@ -13,6 +13,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -20,12 +21,6 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const inv = require(path.join(ROOT, 'src/deps/inventory'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /** Run `fn` against a hermetic temp repo seeded with `files`. */
 function withRepo(files, fn) {
@@ -569,7 +564,3 @@ test('the manifest map still renders for a repo with no manifests at all', () =>
     assert.strictEqual(configManifest.analyze([], dir), '');
   });
 });
-
-console.log('');
-console.log(`dependency-inventory: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

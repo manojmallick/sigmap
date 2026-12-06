@@ -12,6 +12,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -21,11 +22,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 const cg = require(path.join(ROOT, 'src', 'graph', 'call-graph'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 function mkproj(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-cg-'));
@@ -184,6 +180,3 @@ test('--help documents the call-graph flags', () => {
   const help = (r.stdout || '') + (r.stderr || '');
   assert.ok(/--callers <symbol>/.test(help) && /--callees <symbol>/.test(help));
 });
-
-console.log(`\ncall-graph: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

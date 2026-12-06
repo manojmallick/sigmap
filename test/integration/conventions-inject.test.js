@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -17,11 +18,6 @@ const { renderConventionsBlock, injectConventions, START, END } =
   require(path.join(ROOT, 'src/conventions/inject'));
 const { extractConventions } = require(path.join(ROOT, 'src/conventions/extract'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 function withRepo(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conv-inj-'));
@@ -119,6 +115,3 @@ test('CLI: --inject creates CLAUDE.md when absent and is idempotent', () => {
     assert.strictEqual(first, second, 'idempotent across runs');
   });
 });
-
-console.log(`\nconventions-inject: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

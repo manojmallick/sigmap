@@ -7,6 +7,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,12 +19,6 @@ const { extract } = require(path.join(ROOT, 'src/extractors/elixir'));
 const { extractElixirDeps } = require(path.join(ROOT, 'src/extractors/deps'));
 const { buildFromCwd } = require(path.join(ROOT, 'src/graph/builder'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const FIXTURE = fs.readFileSync(path.join(ROOT, 'test/fixtures/elixir.ex'), 'utf8');
 
@@ -82,6 +77,3 @@ test('CLI resolution matches dispatch — the drifted-copy regression (#538)', (
   assert.ok(out.includes('function M.run(x)'), 'lua fell to the generic fallback in the CLI pipeline');
   assert.ok(out.includes('defmodule A.B'), 'elixir fell to the generic fallback in the CLI pipeline');
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

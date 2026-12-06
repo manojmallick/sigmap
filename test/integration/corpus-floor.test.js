@@ -3,6 +3,7 @@
 // Every shipped parser needs corpus tasks or a recorded exemption (#701).
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
@@ -11,15 +12,6 @@ const { langFor, LANGUAGES } = require(path.join(ROOT, 'src/extractors/dispatch'
 const TASKS_DIR = path.join(ROOT, 'benchmarks/tasks');
 const COVERAGE = JSON.parse(fs.readFileSync(path.join(ROOT, 'benchmarks/corpus-coverage.json'), 'utf8'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 // Tasks per parser key, derived from what each task's expected files are.
 function tally(tasksDir) {
@@ -59,7 +51,8 @@ function gaps({ all, counts, rules, answers }) {
   return out;
 }
 
-(async () => {
+nodeTest("corpus-floor", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const { ANSWER_LANGUAGES } = await import('../../scripts/lib/xrepo-hygiene.mjs');
   const counts = tally(TASKS_DIR);
 
@@ -97,7 +90,4 @@ function gaps({ all, counts, rules, answers }) {
   await test('only config, markup and scripting languages are exempt', () => {
     for (const l of Object.keys(COVERAGE.exempt)) assert.ok(!ANSWER_LANGUAGES.has(l), `${l} is an answer language`);
   });
-
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

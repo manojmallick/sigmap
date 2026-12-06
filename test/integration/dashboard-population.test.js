@@ -24,6 +24,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -32,11 +33,6 @@ const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const run = (dir, args) => {
   try { return execFileSync(process.execPath, [GEN, ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe', timeout: 30000 }); }
@@ -176,8 +172,3 @@ test('the chart degrades to an empty state with no supported files', () => {
     'must render an empty state rather than a chart of 36 zero bars');
   assert.ok(!/NaN|Infinity/.test(out.html), 'empty state must not emit NaN/Infinity');
 });
-
-// ---------------------------------------------------------------------------
-
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail === 0 ? 0 : 1);

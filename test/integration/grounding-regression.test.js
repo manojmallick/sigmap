@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -14,13 +15,9 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'scripts', 'run-grounding-regression.mjs');
 const BASELINE = path.join(ROOT, 'benchmarks', 'grounding-regression-baseline.json');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
-(async () => {
+nodeTest("grounding-regression", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const g = await import(pathToFileURL(SCRIPT).href);
   const key = (kind, value) => `${kind}::${value}`;
 
@@ -170,7 +167,4 @@ function test(name, fn) {
     worse.engines.judge.verdicts.accuracy = 0.1;
     assert.ok(g.checkFloors(worse, floors).some((f) => f.startsWith('judge/verdicts')));
   });
-
-  console.log(`\ngrounding-regression: ${pass} passed, ${fail} failed`);
-  process.exit(fail > 0 ? 1 : 0);
-})();
+});

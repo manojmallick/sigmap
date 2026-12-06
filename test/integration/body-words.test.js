@@ -3,6 +3,7 @@
 // Body words: which words a file keeps, how BM25 uses them, the cache, and the three paths that read retrieval.bodyWords.
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -16,14 +17,6 @@ const { bm25rank } = require(path.join(ROOT, 'src/retrieval/bm25'));
 const { rank } = require(path.join(ROOT, 'src/retrieval/ranker'));
 const { queryContext } = require(path.join(ROOT, 'src/mcp/handlers'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 const tmpDirs = [];
 const tmp = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); tmpDirs.push(d); return d; };
@@ -32,7 +25,8 @@ const tmp = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix
 const reader = (files) => (file) => (Object.prototype.hasOwnProperty.call(files, file) ? files[file] : null);
 const index = (entries) => new Map(Object.entries(entries));
 
-(async () => {
+nodeTest("body-words", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   // ── which words a file keeps ───────────────────────────────────────────────
 
   await test('a word qualifies when the source holds it and the index entry does not', () => {
@@ -459,6 +453,4 @@ const index = (entries) => new Map(Object.entries(entries));
   });
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const {
   buildEvidencePack, riskFactorsFor, riskLabelFor,
@@ -21,19 +22,6 @@ const {
 
 const ROOT = path.resolve(__dirname, '../..');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function fixtureIndex() {
   return new Map([
@@ -130,6 +118,3 @@ test('pack is byte-stable: two builds are deep-equal with identical hashes', () 
   assert.deepStrictEqual(a, b);
   assert.strictEqual(a.grounding.contextHash, b.grounding.contextHash);
 });
-
-console.log(`\nevidence-pack-v2: ${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

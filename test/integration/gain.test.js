@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,11 +19,6 @@ const gt = require('../../src/format/gain-terminal');
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 const ROOT = path.resolve(__dirname, '..', '..');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 // ── normalize: tolerates both schemas ──────────────────────────────────────
 test('normalize: new schema passes through', () => {
@@ -268,6 +264,3 @@ test('CLI: gain --models lists known pricing models', () => {
     assert.ok(r.stdout.includes(m), `missing ${m} in --models output`);
   }
 });
-
-console.log(`\ngain: ${pass} passed, ${fail} failed`);
-process.exit(fail > 0 ? 1 : 0);

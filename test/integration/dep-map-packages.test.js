@@ -19,6 +19,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -28,11 +29,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 const { extractTSDeps, extractJavaDeps, extractLuaDeps } = require(path.join(ROOT, 'src', 'extractors', 'deps'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 function repo(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-depmap-'));
@@ -185,6 +181,3 @@ test('extractLuaDeps is reachable — it was exported but never called', () => {
   assert.ok(/extractLuaDeps\s*\?\s*extractLuaDeps\(content\)/.test(src),
     'gen-context still never dispatches .lua to extractLuaDeps');
 });
-
-console.log(`\n  dep-map-packages: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

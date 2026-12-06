@@ -22,17 +22,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const { spawnSync } = require('child_process');
 const { extract } = require('../../src/extractors/cpp');
 const { getLines } = require('../../src/mcp/handlers');
 
-let passed = 0;
-let failed = 0;
-let skipped = 0;
-async function test(name, fn) {
-  try { await fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 // Each case is a source and the signatures it must give, anchors included.
 const CASES = {
@@ -340,7 +334,8 @@ void after();
   },
 };
 
-(async () => {
+nodeTest("cpp-extractor", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   for (const [name, c] of Object.entries(CASES)) {
     await test(name, () => assert.deepStrictEqual(extract(c.src, 'x.cpp'), c.sigs));
   }
@@ -464,7 +459,4 @@ void after();
       }
     });
   }
-
-  console.log(`\ncpp-extractor: ${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

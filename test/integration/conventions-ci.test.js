@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -16,11 +17,6 @@ const SCRIPT = path.join(ROOT, 'gen-context.js');
 const { ciGate, DEFAULT_MIN } = require(path.join(ROOT, 'src/conventions/ci'));
 const { snapshot } = require(path.join(ROOT, 'src/conventions/report'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 // conventions result with a given file-naming consistency (export style fixed at 100%).
 const result = (fnPct) => ({
@@ -103,6 +99,3 @@ test('CLI: --ci does not write a history snapshot (read-only)', () => {
     assert.ok(!fs.existsSync(path.join(dir, '.context', 'conventions-history.ndjson')), 'ci is read-only');
   });
 });
-
-console.log(`\nconventions-ci: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

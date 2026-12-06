@@ -18,6 +18,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -27,12 +28,6 @@ const swift = require(path.join(ROOT, 'src/extractors/swift'));
 const typescript = require(path.join(ROOT, 'src/extractors/typescript'));
 const javascript = require(path.join(ROOT, 'src/extractors/javascript'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /** The signature text with its trailing `  :start-end` anchor removed. */
 const bare = (s) => s.replace(/\s+:\d+-\d+(\s+#.*)?$/, '');
@@ -257,6 +252,3 @@ for (const [label, extract] of [['typescript', typescript.extract], ['javascript
     assert.ok(has(sigs, 'export async function loadAsync(a)'), JSON.stringify(sigs));
   });
 }
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

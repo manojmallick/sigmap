@@ -13,23 +13,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { spawnSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function daemon(dir, ...args) {
   const res = spawnSync(process.execPath, [GEN_CONTEXT, 'daemon', ...args], {
@@ -401,7 +389,3 @@ test('CLI daemon stop surfaces any other kill error and keeps the PID file, acro
     });
   }
 });
-
-console.log('');
-console.log(`daemon: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

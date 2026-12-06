@@ -11,25 +11,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../..');
 const { tokenize, stem, bm25rank, PATH_BOOST, expandQuery, EXPANSIONS, EXPANSION_WEIGHT } =
   require(path.join(ROOT, 'src', 'retrieval', 'bm25'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 console.log('[bm25.test.js] identifier-aware BM25 re-ranker (#395)');
 console.log('');
@@ -180,10 +168,3 @@ test('expansion is deterministic (identical scores across runs)', () => {
   const b = bm25rank('configuration', cands)[0].score;
   assert.strictEqual(a, b);
 });
-
-// ---------------------------------------------------------------------------
-// Results
-// ---------------------------------------------------------------------------
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

@@ -13,23 +13,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const { extractDefs, maskRust, methodImpact } = require('../../src/graph/call-graph');
 const { methodBlastRadius } = require('../../src/graph/blast-radius');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function names(defs) { return (defs || []).map((d) => d.name).sort(); }
 
@@ -162,6 +150,3 @@ test('JS fixture still resolves (no regression from the language dispatch)', () 
     assert.deepStrictEqual(r.direct, ['src/app.js#run']);
   });
 });
-
-console.log(`\ncall-graph-languages: ${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -15,11 +16,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 const { orchestrate, TOTAL, STAGE_NEEDS } = require(path.join(ROOT, 'src/create/orchestrate'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 // A consistent conventions result so the scaffold stage can propose.
 const consistentConventions = {
@@ -235,6 +231,3 @@ test('CLI: create --creates forwards the allowlist to stage 2 (#666)', () => {
     assert.strictEqual(withCreates.status, 0, withCreates.stdout + withCreates.stderr);
   });
 });
-
-console.log(`\ncreate: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

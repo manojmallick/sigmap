@@ -16,6 +16,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -25,11 +26,6 @@ const GEN = path.join(ROOT, 'gen-context.js');
 const TABLE = require(path.join(ROOT, 'src', 'cli', 'command-table'));
 const { listAdapters } = require(path.join(ROOT, 'packages', 'adapters', 'index'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const source = fs.readFileSync(GEN, 'utf8');
 
@@ -244,7 +240,3 @@ test('every usage line aligns its description to one column', () => {
   assert.deepStrictEqual(offenders, [],
     `these descriptions sit at an ad-hoc column: ${offenders.join(' | ')}`);
 });
-
-console.log('');
-console.log(`  command-table: ${pass} passed, ${fail} failed`);
-if (fail > 0) process.exit(1);

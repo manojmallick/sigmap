@@ -19,16 +19,11 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const ROOT = path.resolve(__dirname, '../..');
 const DOCS = path.join(ROOT, 'docs-vp');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /** Markdown under docs-vp, excluding build output and dependencies. */
 function docFiles(dir, out = []) {
@@ -125,7 +120,3 @@ test('an unclosed fence is detected', () => {
   assert.strictEqual(scan('```js\nconst a = 1;\n').unbalanced, true);
   assert.strictEqual(scan('```js\nconst a = 1;\n```\n').unbalanced, false);
 });
-
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

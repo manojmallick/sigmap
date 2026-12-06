@@ -6,17 +6,12 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-let passed = 0;
-let failed = 0;
-async function test(name, fn) {
-  try { await fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const tmpDirs = [];
 const mktmp = (p) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), p)); tmpDirs.push(d); return d; };
@@ -38,7 +33,8 @@ function base() {
 
 const HIDDEN = [{ path: 'test/hidden.test.js', content: "const assert = require('assert');\nconst { add } = require('../src/add');\nassert.strictEqual(add(2, 3), 5);\nassert.strictEqual(add(-1, 1), 0);\n" }];
 
-(async () => {
+nodeTest("agent-ab-change", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const ab = await import('../../scripts/lib/agent-ab-change.mjs');
 
   console.log('agent-ab change tasks');
@@ -125,6 +121,4 @@ const HIDDEN = [{ path: 'test/hidden.test.js', content: "const assert = require(
   });
 
   for (const d of tmpDirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* best effort */ } }
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

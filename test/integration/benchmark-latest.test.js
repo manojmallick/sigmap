@@ -7,6 +7,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -15,13 +16,9 @@ const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'scripts', 'gen-benchmark-latest.mjs');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
-(async () => {
+nodeTest("benchmark-latest", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const mod = await import('url').then((u) => import(u.pathToFileURL(SCRIPT).href));
   const { computeLatest, latestInSync } = mod;
 
@@ -104,7 +101,4 @@ function test(name, fn) {
     assert.ok(td.hit_at_1 > 0 && td.hit_at_1 <= 1, 'hit_at_1 out of range');
     assert.strictEqual(td.repos, require(path.join(ROOT, 'benchmarks/reports/test-discovery.json')).repos);
   });
-
-  console.log(`\nbenchmark-latest: ${pass} passed, ${fail} failed`);
-  process.exit(fail > 0 ? 1 : 0);
-})();
+});

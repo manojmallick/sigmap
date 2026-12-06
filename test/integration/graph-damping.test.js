@@ -18,20 +18,13 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../..');
 const { rank, GRAPH_BOOST_AMOUNTS } = require(path.join(ROOT, 'src/retrieval/ranker'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 // ── a hand-built repository ──────────────────────────────────────────────────
 //
@@ -79,7 +72,8 @@ const run = (damping) => {
 };
 const boostOf = (res, file) => (res.get(file).signals.graphBoost || 0);
 
-(async () => {
+nodeTest("graph-damping", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const HOP1 = GRAPH_BOOST_AMOUNTS.hop1;
   const { RULES, chooseRule, netOf, foldsOf } = await import('../../scripts/lib/graph-damping.mjs');
 
@@ -229,7 +223,4 @@ const boostOf = (res, file) => (res.get(file).signals.graphBoost || 0);
       assert.ok(text.includes(want), `the guide does not name fold ${cv.tuneFold}'s choice (${want})`);
     }
   });
-
-  console.log(`\n  ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

@@ -14,6 +14,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -21,11 +22,6 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 /** Build an isolated bundle dir (gen-context.js only) + a fixture project. */
 function setup() {
@@ -81,6 +77,3 @@ test('standalone bundle: gain runs (gain modules load from factories)', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-
-console.log(`\nbundle-smoke: ${pass} passed, ${fail} failed`);
-process.exit(fail > 0 ? 1 : 0);

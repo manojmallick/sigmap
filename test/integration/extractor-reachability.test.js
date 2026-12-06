@@ -12,18 +12,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const dispatch = require(path.join(ROOT, 'src/extractors/dispatch'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const MARKER = /…\s*\+\d+\s+more/;
 
@@ -98,6 +93,3 @@ test('r.js stays silent when nothing is dropped', () => {
   assert.strictEqual(sigs.length, 30);
   assert.ok(!MARKER.test(sigs.join('\n')), 'emitted a marker with nothing hidden');
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

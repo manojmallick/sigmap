@@ -8,6 +8,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -17,12 +18,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const { capWithNotice } = require(path.join(ROOT, 'src', 'util', 'truncate.js'));
 const { capForIndex } = require(path.join(ROOT, 'src', 'cache', 'entry.js'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const LINES = ['class A', '  a1', '  a2', '  a3', 'class B', '  b1', 'function late()'];
 
@@ -72,6 +67,3 @@ test('a large TypeScript file: every later class and function is indexed, within
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
-
-console.log(`\ndeclarations-before-members: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

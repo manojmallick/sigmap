@@ -14,14 +14,10 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
-let passed = 0;
-let failed = 0;
-async function test(name, fn) {
-  try { await fn(); console.log(`  PASS  ${name}`); passed++; } catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 function tmp(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-screen-'));
   for (const [rel, content] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), content); }
@@ -29,7 +25,8 @@ function tmp(files) {
 }
 const rm = (d) => fs.rmSync(d, { recursive: true, force: true });
 
-(async () => {
+nodeTest("change-task-screen", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const lib = await import('../../scripts/lib/change-task-screen.mjs');
   const T = 'test/integration/t.test.js';
 
@@ -124,7 +121,4 @@ const rm = (d) => fs.rmSync(d, { recursive: true, force: true });
     assert.ok(/if \(screen\.invents\.length\) \{ note\(`the hidden tests need names the fix invents[^`]*`\); continue; \}/.test(src), 'a task whose tests invent a name is left out, not kept');
     assert.ok(/screenHiddenTests\(tmp, t\.hidden\)/.test(fs.readFileSync(path.join(ROOT, 'benchmarks/agent-study/screen-change-tasks.mjs'), 'utf8')));
   });
-
-  console.log(`\nchange-task-screen: ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

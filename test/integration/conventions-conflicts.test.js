@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -17,11 +18,6 @@ const { scoreConvention, extractConventions } = require(path.join(ROOT, 'src/con
 const { analyzeConflicts, toNamingStyle, renameSuggestion } =
   require(path.join(ROOT, 'src/conventions/conflicts'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 function withRepo(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conv-conf-'));
@@ -151,6 +147,3 @@ test('CLI: --conflicts on consistent repo says no conflicts', () => {
     assert.ok(/no conflicts/.test(res.stdout), 'reports no conflicts');
   });
 });
-
-console.log(`\nconventions-conflicts: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

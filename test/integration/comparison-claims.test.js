@@ -27,6 +27,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -44,13 +45,6 @@ const CATEGORY_COLUMNS = new Set(['Embeddings / RAG', 'IDE context (Copilot, etc
 const CATEGORY_NOTE = 'typical figures for the category, not measurements of a named product';
 const EARLIEST = '2026-10-17';
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve().then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((e) => { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; });
-}
 
 /** Markdown tables: [{ header: string[], rows: string[][], line: number, after: string }]. */
 function tables(md) {
@@ -107,7 +101,8 @@ function withoutRivalColumns(md) {
   return md.split('\n').filter((l) => !(l.startsWith('|') && l.split('|').slice(3, -1).some((c) => rival.has(c.trim())))).join('\n');
 }
 
-(async () => {
+nodeTest("comparison-claims", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const { wilson } = await import('../../scripts/lib/band.mjs');
   const { computeLatest } = await import('../../scripts/gen-benchmark-latest.mjs');
 
@@ -225,7 +220,4 @@ function withoutRivalColumns(md) {
     const blockHonest = readme.findIndex((l) => l.startsWith('Honest vs grep :'));
     assert.ok((readme[blockHonest + 1] || '').startsWith(`Third-party    : ${tp.hit_at_5_pct.toFixed(1)}% hit@5 (${tp.hits} of ${tp.tasks} questions / ${tp.repos} repos, 95% interval ${interval})`), 'the benchmark block lacks the third-party line');
   });
-
-  console.log(`\n  comparison-claims: ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})();
+});

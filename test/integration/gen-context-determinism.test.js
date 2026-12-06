@@ -24,23 +24,11 @@ const fs   = require('fs');
 const path = require('path');
 const os   = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { execFileSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function git(args, cwd) {
   execFileSync('git', args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -120,7 +108,3 @@ test('the fixture actually forces a budget cutoff (guard exercises the tie-break
     assert.ok(sections < 400, `expected a budget cutoff (some files dropped), but all ${sections} survived`);
   });
 });
-
-console.log('');
-console.log(`gen-context-determinism: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

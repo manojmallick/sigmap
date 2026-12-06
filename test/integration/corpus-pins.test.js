@@ -14,6 +14,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -24,12 +25,6 @@ const corpus = JSON.parse(read('benchmarks/corpus-repos.json'));
 const xrepo = JSON.parse(read('benchmarks/xrepo-repos.json'));
 const { LANGUAGES } = require(path.join(ROOT, 'src/extractors/dispatch'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 /** name -> commit for the REPOS entries of scripts/run-benchmark.mjs (same parse as xrepo-corpus.test.js). */
 function runBenchmarkPins() {
@@ -103,6 +98,3 @@ test('--manifest without a path is a usage error', () => {
   assert.strictEqual(r.status, 2);
   assert.match(r.stderr, /--manifest needs a path/);
 });
-
-console.log(`\ncorpus-pins: ${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

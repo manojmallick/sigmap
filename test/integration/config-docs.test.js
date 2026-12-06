@@ -21,17 +21,12 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const ROOT = path.resolve(__dirname, '../..');
 const CONFIG_MD = fs.readFileSync(path.join(ROOT, 'docs-vp', 'guide', 'config.md'), 'utf8');
 const { DEFAULTS } = require(path.join(ROOT, 'src', 'config', 'defaults.js'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /**
  * Keys the page may document that are not in DEFAULTS, each with its reason.
@@ -244,7 +239,3 @@ test('the default check reads rows whose type cell has escaped pipes', () => {
   const md = '| `format` | `"default"\\|"cache"` | `"default"` | Output format. |';
   assert.deepStrictEqual(mismatchedDefaults(md, fixture), []);
 });
-
-console.log('');
-console.log(`config-docs: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

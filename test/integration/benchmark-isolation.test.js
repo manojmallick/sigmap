@@ -21,18 +21,10 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 function makeRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-iso-'));
@@ -63,7 +55,8 @@ function treeOf(dir) {
   return out;
 }
 
-(async () => {
+nodeTest("benchmark-isolation", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const mod = await import('../../scripts/run-hallucination-benchmark.mjs');
   const shared = await import('../../scripts/lib/shared-repo-context.mjs');
 
@@ -234,7 +227,4 @@ function treeOf(dir) {
       .some((src) => src.includes(GATE) || wrappers.some((w) => src.includes(`npm run ${w}`)));
     assert.ok(hit, `no workflow runs ${GATE} — #522 regressed unnoticed for exactly this reason`);
   });
-
-  console.log(`\nbenchmark-isolation: ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})().catch((e) => { console.error(e); process.exit(1); });
+});

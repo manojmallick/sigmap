@@ -28,6 +28,7 @@
  */
 
 const assert = require('assert');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -46,9 +47,6 @@ Object.assign(process.env, {
   SIGMAP_NO_TRACK: '', CLAUDE_ENV_FILE: '', CLAUDE_PROJECT_DIR: '', SIGMAP_SESSION: '',
 });
 const ENV = Object.assign({}, process.env);
-
-const cases = [];
-function test(name, fn) { cases.push({ name, fn }); }
 
 function tmp(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix || 'sigmap-947-'));
@@ -339,16 +337,6 @@ test('doctor: ignored is ok, not ignored warns, nothing to commit says nothing',
   assert.strictEqual(stateCheck(noGit), undefined, 'not a git repository → no check');
 });
 
-// ── runner ──────────────────────────────────────────────────────────────────
-
-(async () => {
-  let passed = 0;
-  let failed = 0;
-  for (const t of cases) {
-    try { await t.fn(); console.log(`  PASS  ${t.name}`); passed++; }
-    catch (err) { console.log(`  FAIL  ${t.name}: ${err.message}`); failed++; }
-  }
+after(() => {
   try { fs.rmSync(XDG, { recursive: true, force: true }); } catch (_) {}
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

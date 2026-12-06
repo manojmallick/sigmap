@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -9,19 +10,6 @@ const { execSync } = require('child_process');
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 const { formatCache, formatCachePayload } = require('../../src/format/cache');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-cache-'));
@@ -244,11 +232,3 @@ test('config format:cache writes cache JSON automatically', () => {
     assert.ok(fs.existsSync(cachePath), 'cache JSON should exist when config format:cache');
   });
 });
-
-// ---------------------------------------------------------------------------
-// Summary
-// ---------------------------------------------------------------------------
-
-console.log(`\n${'─'.repeat(50)}`);
-console.log(`cache: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
