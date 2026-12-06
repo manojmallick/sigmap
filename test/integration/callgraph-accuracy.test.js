@@ -945,8 +945,8 @@ nodeTest("callgraph-accuracy", async (t) => {
   const protocol = lib.loadProtocol(ROOT);
   const ready = indexers && installed('@sourcegraph/scip-typescript') === protocol.indexers.typescript.version && installed('@sourcegraph/scip-python') === protocol.indexers.python.version;
   if (!ready) {
-    skip('real scip-typescript on a TypeScript fixture', 'set SIGMAP_SCIP_INDEXERS to a directory made by --setup-indexers');
-    skip('real scip-python on a Python fixture', 'set SIGMAP_SCIP_INDEXERS to a directory made by --setup-indexers');
+    await skip('real scip-typescript on a TypeScript fixture', 'set SIGMAP_SCIP_INDEXERS to a directory made by --setup-indexers');
+    await skip('real scip-python on a Python fixture', 'set SIGMAP_SCIP_INDEXERS to a directory made by --setup-indexers');
   } else {
     const bin = (name) => path.join(indexers, 'node_modules', '.bin', name);
     const scoped = (cwd, program, argv) => spawnSync(program, argv, { cwd, encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, TMPDIR: tmp('sigmap-cgacc-idx-') } });
@@ -1025,7 +1025,7 @@ nodeTest("callgraph-accuracy", async (t) => {
   const goReady = w2('go');
   const javaReady = w2('java');
   if (goReady.reason) {
-    skip('real scip-go on a Go fixture', goReady.reason);
+    await skip('real scip-go on a Go fixture', goReady.reason);
   } else {
     await test('real scip-go: reads the typed ranges it writes; bare calls are found by the graph, calls through a receiver are not', () => {
       const dir = tmp('sigmap-cgacc-go-');
@@ -1056,7 +1056,7 @@ nodeTest("callgraph-accuracy", async (t) => {
   }
 
   if (javaReady.reason) {
-    skip('real scip-java on a Maven fixture', javaReady.reason);
+    await skip('real scip-java on a Maven fixture', javaReady.reason);
   } else {
     await test('real scip-java: the graph resolves receiver calls through declared types, and misses only a call through "this"', () => {
       const dir = tmp('sigmap-cgacc-java-');

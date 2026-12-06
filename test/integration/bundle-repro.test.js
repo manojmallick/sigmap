@@ -23,7 +23,7 @@ nodeTest("bundle-repro", async (t) => {
   const mod = await import('url').then((u) => import(u.pathToFileURL(SCRIPT).href));
   const { buildBundle, bundleInSync, bundledModuleKeys, normalizeLineEndings, START_MARKER, END_MARKER } = mod;
 
-  test('committed gen-context.js is reproducible from src/ regardless of checkout line endings', () => {
+  await test('committed gen-context.js is reproducible from src/ regardless of checkout line endings', () => {
     const canonical = normalizeLineEndings(BUNDLE);
     const crlf = canonical.replace(/\n/g, '\r\n');
     assert.strictEqual(canonical, buildBundle(ROOT));
@@ -31,13 +31,13 @@ nodeTest("bundle-repro", async (t) => {
     assert.strictEqual(bundleInSync(ROOT), true);
   });
 
-  test('bundled-modules section is bounded by both markers', () => {
+  await test('bundled-modules section is bounded by both markers', () => {
     assert.ok(BUNDLE.includes(START_MARKER), 'missing START marker');
     assert.ok(BUNDLE.includes(END_MARKER), 'missing END marker');
     assert.ok(BUNDLE.indexOf(START_MARKER) < BUNDLE.indexOf(END_MARKER), 'markers out of order');
   });
 
-  test('module keys are sorted, unique, and cover src/ + packages/adapters/', () => {
+  await test('module keys are sorted, unique, and cover src/ + packages/adapters/', () => {
     const keys = bundledModuleKeys(ROOT);
     assert.deepStrictEqual(keys, [...keys].sort(), 'keys not sorted');
     assert.strictEqual(keys.length, new Set(keys).size, 'duplicate keys');
@@ -57,13 +57,13 @@ nodeTest("bundle-repro", async (t) => {
     assert.ok(keys.includes('./packages/adapters/willow'), 'willow adapter not embedded');
   });
 
-  test('no duplicate __factories block in the committed bundle', () => {
+  await test('no duplicate __factories block in the committed bundle', () => {
     const decls = BUNDLE.match(/^__factories\["[^"]+"\]/gm) || [];
     assert.strictEqual(decls.length, new Set(decls).size, 'duplicate factory block present');
     assert.strictEqual(decls.length, bundledModuleKeys(ROOT).length, 'factory count != module count');
   });
 
-  test('CLI core (after END marker) is preserved and the bundle still boots', () => {
+  await test('CLI core (after END marker) is preserved and the bundle still boots', () => {
     const tail = BUNDLE.slice(BUNDLE.indexOf(END_MARKER));
     assert.ok(tail.includes("const fs = require('fs');"), 'CLI core requires missing');
     assert.ok(/main\(\);\s*$/.test(BUNDLE.trimEnd() + '\n') || tail.includes('main();'), 'CLI entrypoint missing');
@@ -71,7 +71,7 @@ nodeTest("bundle-repro", async (t) => {
     assert.ok(/^\d+\.\d+\.\d+$/.test(ver), `--version output: ${ver}`);
   });
 
-  test('CLI --check passes (exit 0) on the committed repo', () => {
+  await test('CLI --check passes (exit 0) on the committed repo', () => {
     const out = execFileSync(process.execPath, [SCRIPT, '--check'], { cwd: ROOT, encoding: 'utf8' });
     assert.ok(/reproducible from src\//.test(out), out);
   });

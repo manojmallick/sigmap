@@ -40,12 +40,12 @@ nodeTest("version-meta", async (t) => {
   const mod = await import('url').then((u) => import(u.pathToFileURL(SCRIPT).href));
   const { computeMeta, findMetaDrift } = mod;
 
-  test('computeMeta: mcp_tools matches TOOLS length', () => {
+  await test('computeMeta: mcp_tools matches TOOLS length', () => {
     const { TOOLS } = require(path.join(ROOT, 'src/mcp/tools.js'));
     assert.strictEqual(computeMeta(ROOT).mcp_tools, TOOLS.length);
   });
 
-  test('computeMeta: derives languages, extractors, tests as positive ints', () => {
+  await test('computeMeta: derives languages, extractors, tests as positive ints', () => {
     const m = computeMeta(ROOT);
     for (const k of ['languages', 'extractors', 'tests']) {
       assert.ok(Number.isInteger(m[k]) && m[k] > 0, `${k}=${m[k]}`);
@@ -53,16 +53,16 @@ nodeTest("version-meta", async (t) => {
     assert.ok(m.extractors >= m.languages, 'extractors >= languages (helpers included)');
   });
 
-  test('version.json is in sync (no drift) on the committed repo', () => {
+  await test('version.json is in sync (no drift) on the committed repo', () => {
     assert.deepStrictEqual(findMetaDrift(ROOT), []);
   });
 
-  test('CLI: check passes (exit 0) on the current repo', () => {
+  await test('CLI: check passes (exit 0) on the current repo', () => {
     const out = execFileSync(process.execPath, [SCRIPT], { cwd: ROOT, encoding: 'utf8' });
     assert.ok(/metadata current/.test(out), out);
   });
 
-  test('languages is now DERIVED (in the gated set), not editorial', () => {
+  await test('languages is now DERIVED (in the gated set), not editorial', () => {
     assert.ok(computeMeta(ROOT).languages > 0);
     const dir = makeFakeRepo({ version: '1.0.0', languages: 99, extractors: 3, mcp_tools: 2, tests: 1 });
     try {
@@ -74,7 +74,7 @@ nodeTest("version-meta", async (t) => {
     }
   });
 
-  test('findMetaDrift: detects tampered mcp_tools (hermetic temp root)', () => {
+  await test('findMetaDrift: detects tampered mcp_tools (hermetic temp root)', () => {
     const dir = makeFakeRepo({ version: '1.0.0', languages: 2, extractors: 3, mcp_tools: 99, tests: 1 });
     try {
       const drift = findMetaDrift(dir);
@@ -85,7 +85,7 @@ nodeTest("version-meta", async (t) => {
     }
   });
 
-  test('findMetaDrift: detects tampered extractors (hermetic temp root)', () => {
+  await test('findMetaDrift: detects tampered extractors (hermetic temp root)', () => {
     const dir = makeFakeRepo({ version: '1.0.0', languages: 2, extractors: 999, mcp_tools: 2, tests: 1 });
     try {
       const drift = findMetaDrift(dir);

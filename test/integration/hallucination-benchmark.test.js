@@ -35,7 +35,7 @@ nodeTest("hallucination-benchmark", async (t) => {
   const test = (name, fn) => t.test(name, fn);
   const { measureGrounding } = await import('url').then((u) => import(u.pathToFileURL(SCRIPT).href));
 
-  test('baseline: no index → 0% coverage (every symbol dark)', () => {
+  await test('baseline: no index → 0% coverage (every symbol dark)', () => {
     withRepo((dir) => {
       const m = measureGrounding(dir);
       assert.ok(m.total > 0, 'should find defined symbols');
@@ -45,7 +45,7 @@ nodeTest("hallucination-benchmark", async (t) => {
     });
   });
 
-  test('with SigMap: generated index grounds the symbols (ablation holds)', () => {
+  await test('with SigMap: generated index grounds the symbols (ablation holds)', () => {
     withRepo((dir) => {
       execFileSync(process.execPath, [GEN], { cwd: dir, stdio: 'ignore' });
       const m = measureGrounding(dir);
@@ -56,7 +56,7 @@ nodeTest("hallucination-benchmark", async (t) => {
     });
   });
 
-  test('a file past the context limit is grounded by what the index keeps, not only by the first 25 (#982)', () => {
+  await test('a file past the context limit is grounded by what the index keeps, not only by the first 25 (#982)', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gbench-'));
     try {
       fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
@@ -73,7 +73,7 @@ nodeTest("hallucination-benchmark", async (t) => {
     }
   });
 
-  test('measureGrounding shape is stable', () => {
+  await test('measureGrounding shape is stable', () => {
     withRepo((dir) => {
       const m = measureGrounding(dir);
       for (const k of ['total', 'grounded', 'dark', 'coverage']) {
@@ -87,7 +87,7 @@ nodeTest("hallucination-benchmark", async (t) => {
 
   const bench = await import('url').then((u) => import(u.pathToFileURL(SCRIPT).href));
 
-  test('universe is the generator\'s scope: configured srcDirs only, tests and samples excluded', () => {
+  await test('universe is the generator\'s scope: configured srcDirs only, tests and samples excluded', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gbench-scope-'));
     try {
       fs.mkdirSync(path.join(dir, 'core'), { recursive: true });
@@ -105,7 +105,7 @@ nodeTest("hallucination-benchmark", async (t) => {
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 
-  test('empty universe is UNMEASURED, with null coverage — never 0%', () => {
+  await test('empty universe is UNMEASURED, with null coverage — never 0%', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gbench-empty-'));
     try {
       fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
@@ -122,30 +122,30 @@ nodeTest("hallucination-benchmark", async (t) => {
     coverage: total > 0 ? grounded / total : null,
   });
 
-  test('judgeRows: an unmeasured repo is reported and excluded from the aggregate', () => {
+  await test('judgeRows: an unmeasured repo is reported and excluded from the aggregate', () => {
     const v = bench.judgeRows([row('a', 9, 10), row('clap', 0, 0)], { a: 0.8 });
     assert.deepStrictEqual(v.unmeasured, ['clap']);
     assert.strictEqual(v.total, 10, 'aggregate counts measured repos only');
     assert.strictEqual(v.aggregate, 0.9);
   });
 
-  test('judgeRows: a repo under its own floor fails even when the aggregate is healthy', () => {
+  await test('judgeRows: a repo under its own floor fails even when the aggregate is healthy', () => {
     const v = bench.judgeRows([row('big', 990, 1000), row('small', 1, 10)], { big: 0.9, small: 0.5 });
     assert.ok(v.aggregate > 0.9, 'the aggregate hides the regression');
     assert.deepStrictEqual(v.belowFloor.map((b) => b.repo), ['small']);
   });
 
-  test('judgeRows: a measured repo with no recorded floor is flagged', () => {
+  await test('judgeRows: a measured repo with no recorded floor is flagged', () => {
     const v = bench.judgeRows([row('new-repo', 5, 10)], {});
     assert.deepStrictEqual(v.unfloored, ['new-repo']);
   });
 
-  test('judgeRows: aggregate floor applies only when given', () => {
+  await test('judgeRows: aggregate floor applies only when given', () => {
     assert.strictEqual(bench.judgeRows([row('a', 5, 10)], { a: 0.1 }).aggBelow, false);
     assert.strictEqual(bench.judgeRows([row('a', 5, 10)], { a: 0.1 }, 0.6).aggBelow, true);
   });
 
-  test('floorsFrom: records measured coverage less the margin, skipping unmeasured repos', () => {
+  await test('floorsFrom: records measured coverage less the margin, skipping unmeasured repos', () => {
     const f = bench.floorsFrom([row('a', 93, 100), row('clap', 0, 0), row('b', 2, 100)]);
     assert.strictEqual(f.a, 0.88);
     assert.strictEqual(f.b, 0, 'a floor never goes negative');

@@ -22,7 +22,7 @@ nodeTest("benchmark-latest", async (t) => {
   const mod = await import('url').then((u) => import(u.pathToFileURL(SCRIPT).href));
   const { computeLatest, latestInSync } = mod;
 
-  test('computeLatest mirrors the committed benchmark reports', () => {
+  await test('computeLatest mirrors the committed benchmark reports', () => {
     const matrix = require(path.join(ROOT, 'benchmarks/reports/benchmark-matrix.json')).metrics;
     const task = require(path.join(ROOT, 'benchmarks/reports/task-benchmark.json')).summary;
     const out = computeLatest(ROOT);
@@ -35,17 +35,17 @@ nodeTest("benchmark-latest", async (t) => {
     assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(out.benchmark_date), out.benchmark_date);
   });
 
-  test('benchmarks/latest.json is committed and in sync', () => {
+  await test('benchmarks/latest.json is committed and in sync', () => {
     assert.ok(fs.existsSync(path.join(ROOT, 'benchmarks/latest.json')));
     assert.strictEqual(latestInSync(ROOT), true);
   });
 
-  test('committed latest.json equals computeLatest output exactly', () => {
+  await test('committed latest.json equals computeLatest output exactly', () => {
     const have = fs.readFileSync(path.join(ROOT, 'benchmarks/latest.json'), 'utf8');
     assert.strictEqual(have, JSON.stringify(computeLatest(ROOT), null, 2) + '\n');
   });
 
-  test('version.json metrics match latest.json (single source of truth)', () => {
+  await test('version.json metrics match latest.json (single source of truth)', () => {
     const vj = require(path.join(ROOT, 'version.json'));
     const latest = computeLatest(ROOT);
     assert.deepStrictEqual(vj.metrics, latest.metrics);
@@ -53,12 +53,12 @@ nodeTest("benchmark-latest", async (t) => {
     assert.strictEqual(vj.benchmark_date, latest.benchmark_date);
   });
 
-  test('CLI --check passes (exit 0) on the committed repo', () => {
+  await test('CLI --check passes (exit 0) on the committed repo', () => {
     const out = execFileSync(process.execPath, [SCRIPT, '--check'], { cwd: ROOT, encoding: 'utf8' });
     assert.ok(/in sync/.test(out), out);
   });
 
-  test('computeLatest is deterministic against a hermetic fixture', () => {
+  await test('computeLatest is deterministic against a hermetic fixture', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-bench-'));
     try {
       fs.mkdirSync(path.join(dir, 'benchmarks', 'reports'), { recursive: true });
@@ -86,7 +86,7 @@ nodeTest("benchmark-latest", async (t) => {
   });
 
   // ── Test discovery (v8.5 C2) ──────────────────────────────────────────────
-  test('test-discovery report is committed and well-formed', () => {
+  await test('test-discovery report is committed and well-formed', () => {
     const rep = require(path.join(ROOT, 'benchmarks/reports/test-discovery.json'));
     assert.ok(rep.repos >= 1 && rep.pairs >= 1, 'expected measured repos/pairs');
     for (const k of ['precision', 'recall', 'f1', 'hitAt1']) {
@@ -94,7 +94,7 @@ nodeTest("benchmark-latest", async (t) => {
     }
   });
 
-  test('latest.json surfaces the measured test-discovery number', () => {
+  await test('latest.json surfaces the measured test-discovery number', () => {
     const td = computeLatest(ROOT).test_discovery;
     assert.ok(td, 'test_discovery block missing from latest.json');
     assert.ok(td.f1 > 0 && td.f1 <= 1, 'f1 out of range');

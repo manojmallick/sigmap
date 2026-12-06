@@ -23,17 +23,17 @@ nodeTest("bundle-integrity", async (t) => {
   const { findMissingFactories, generateFactory } = mod;
 
   // ── current bundle is in sync (acceptance: passes on current) ──────────────
-  test('findMissingFactories: real bundle has no missing src/ modules', () => {
+  await test('findMissingFactories: real bundle has no missing src/ modules', () => {
     assert.deepStrictEqual(findMissingFactories(ROOT), []);
   });
 
-  test('CLI: check passes (exit 0) on the current repo', () => {
+  await test('CLI: check passes (exit 0) on the current repo', () => {
     const out = execFileSync(process.execPath, [SCRIPT], { cwd: ROOT, encoding: 'utf8' });
     assert.ok(/all src\/ modules present/.test(out), out);
   });
 
   // ── detects a missing module (hermetic temp root) ──────────────────────────
-  test('findMissingFactories: detects a src/ module absent from __factories', () => {
+  await test('findMissingFactories: detects a src/ module absent from __factories', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-bundle-'));
     try {
       fs.mkdirSync(path.join(dir, 'src', 'sub'), { recursive: true });
@@ -50,7 +50,7 @@ nodeTest("bundle-integrity", async (t) => {
   });
 
   // ── generated factory is loadable + rewrites local requires (--fix output) ──
-  test('generateFactory: produces a working factory with __require rewrites', () => {
+  await test('generateFactory: produces a working factory with __require rewrites', () => {
     // aggregate requires ./pricing, and both read the model profile — all
     // three must load via the bundle harness.
     const harness = `

@@ -23,7 +23,7 @@ nodeTest("grounding-regression", async (t) => {
 
   // ── Scoring ────────────────────────────────────────────────────────────────
 
-  test('tally: a flagged fake is a TP, a flagged non-fake is an FP, an unflagged fake is an FN', () => {
+  await test('tally: a flagged fake is a TP, a flagged non-fake is an FP, an unflagged fake is an FN', () => {
     const t = g.tally(
       [key('file', 'ghost.js'), key('symbol', 'realFn')],
       [key('file', 'ghost.js'), key('import', 'ghost-pkg')],
@@ -33,18 +33,18 @@ nodeTest("grounding-regression", async (t) => {
     assert.deepStrictEqual(t.import, { tp: 0, fp: 0, fn: 1 });
   });
 
-  test('tally: good.md (no fakes) turns every flag into a false positive', () => {
+  await test('tally: good.md (no fakes) turns every flag into a false positive', () => {
     const t = g.tally([key('symbol', 'a'), key('symbol', 'b')], [], ['symbol']);
     assert.deepStrictEqual(t.symbol, { tp: 0, fp: 2, fn: 0 });
   });
 
-  test('rates: no labelled fakes means recall is unmeasured (null), never a vacuous 100%', () => {
+  await test('rates: no labelled fakes means recall is unmeasured (null), never a vacuous 100%', () => {
     const r = g.rates({ tp: 0, fp: 0, fn: 0 });
     assert.strictEqual(r.recall, null);
     assert.strictEqual(r.precision, 1, 'nothing was wrongly flagged');
   });
 
-  test('rates: precision and recall from counts', () => {
+  await test('rates: precision and recall from counts', () => {
     const r = g.rates({ tp: 3, fp: 1, fn: 1 });
     assert.strictEqual(r.precision, 0.75);
     assert.strictEqual(r.recall, 0.75);
@@ -54,12 +54,12 @@ nodeTest("grounding-regression", async (t) => {
 
   const fixtures = g.loadFixtures();
 
-  test(`corpus spans at least ${g.MIN_LANGUAGES} languages`, () => {
+  await test(`corpus spans at least ${g.MIN_LANGUAGES} languages`, () => {
     const langs = new Set(fixtures.map((f) => f.labels.language));
     assert.ok(langs.size >= g.MIN_LANGUAGES, `only ${langs.size}: ${[...langs]}`);
   });
 
-  test('every fixture has a repo and labelled fakes', () => {
+  await test('every fixture has a repo and labelled fakes', () => {
     for (const fx of fixtures) {
       assert.ok(fs.existsSync(path.join(fx.dir, 'repo')), `${fx.name}: missing repo/`);
       assert.ok(fx.labels.fake.length >= 4, `${fx.name}: too few planted fakes`);
@@ -77,7 +77,7 @@ nodeTest("grounding-regression", async (t) => {
     ? text.includes('`' + value + '(')
     : new RegExp(`(?<![\\w$])${escapeRe(value)}(?![\\w$])`).test(kind === 'file' ? text.replace(/\\/g, '/') : text));
 
-  test('every planted fake appears in bad.md and never in good.md', () => {
+  await test('every planted fake appears in bad.md and never in good.md', () => {
     for (const fx of fixtures) {
       for (const f of fx.labels.fake) {
         assert.ok(hasClaim(fx.bad, f), `${fx.name}: fake ${f.value} is not in bad.md`);
@@ -86,7 +86,7 @@ nodeTest("grounding-regression", async (t) => {
     }
   });
 
-  test('a labelled fake does not exist in its fixture repo (it would not be fake)', () => {
+  await test('a labelled fake does not exist in its fixture repo (it would not be fake)', () => {
     for (const fx of fixtures) {
       for (const f of fx.labels.fake.filter((x) => x.kind === 'file')) {
         // `lib/index.js` is a wrong-directory fake: its basename legitimately exists, its path must not.
@@ -95,7 +95,7 @@ nodeTest("grounding-regression", async (t) => {
     }
   });
 
-  test('every real label appears in good.md or bad.md', () => {
+  await test('every real label appears in good.md or bad.md', () => {
     for (const fx of fixtures) {
       for (const r of fx.labels.real) {
         assert.ok(fx.good.includes(r.value) || fx.bad.includes(r.value), `${fx.name}: real ${r.value} is in neither answer`);
@@ -107,32 +107,32 @@ nodeTest("grounding-regression", async (t) => {
 
   const report = g.buildReport(fixtures.map(g.runFixture));
 
-  test('verify never flags a real claim (precision 1 on every kind)', () => {
+  await test('verify never flags a real claim (precision 1 on every kind)', () => {
     for (const [kind, r] of Object.entries(report.engines.verify.kinds)) {
       assert.strictEqual(r.precision, 1, `verify/${kind} precision ${r.precision}`);
     }
   });
 
-  test('every verify kind measures something (a labelled fake exists for it)', () => {
+  await test('every verify kind measures something (a labelled fake exists for it)', () => {
     for (const [kind, r] of Object.entries(report.engines.verify.kinds)) {
       assert.notStrictEqual(r.recall, null, `verify/${kind} has no labelled fakes`);
     }
   });
 
-  test('the report carries no temp paths and is deterministic across runs', () => {
+  await test('the report carries no temp paths and is deterministic across runs', () => {
     const again = g.buildReport(fixtures.map(g.runFixture));
     assert.deepStrictEqual(again, report, 'two consecutive runs must be identical');
     assert.ok(!/sigmap-gfx|\/var\/|\/tmp\//.test(JSON.stringify(report)), 'a temp path leaked into the report');
   });
 
-  test('the committed baseline passes against the current run', () => {
+  await test('the committed baseline passes against the current run', () => {
     const floors = JSON.parse(fs.readFileSync(BASELINE, 'utf8')).floors;
     assert.deepStrictEqual(g.checkFloors(report, floors), []);
   });
 
   // ── The gate actually gates ────────────────────────────────────────────────
 
-  test('checkFloors fails when a detector regresses below its floor', () => {
+  await test('checkFloors fails when a detector regresses below its floor', () => {
     const floors = g.floorsFrom(report);
     const worse = JSON.parse(JSON.stringify(report));
     worse.engines.verify.kinds.symbol.recall = 0.5;
@@ -140,28 +140,28 @@ nodeTest("grounding-regression", async (t) => {
     assert.ok(fails.some((f) => f.startsWith('verify/symbol: recall')), fails.join('; '));
   });
 
-  test('checkFloors fails when precision drops (a real claim newly flagged)', () => {
+  await test('checkFloors fails when precision drops (a real claim newly flagged)', () => {
     const floors = g.floorsFrom(report);
     const worse = JSON.parse(JSON.stringify(report));
     worse.engines.verify.kinds.file.precision = 0.9;
     assert.ok(g.checkFloors(worse, floors).some((f) => f.startsWith('verify/file: precision')));
   });
 
-  test('checkFloors fails on a group that measures nothing', () => {
+  await test('checkFloors fails on a group that measures nothing', () => {
     const floors = g.floorsFrom(report);
     const empty = JSON.parse(JSON.stringify(report));
     empty.engines.verify.kinds.script.recall = null;
     assert.ok(g.checkFloors(empty, floors).some((f) => /verify\/script: no labelled fakes/.test(f)));
   });
 
-  test('checkFloors fails when the corpus shrinks below the language floor', () => {
+  await test('checkFloors fails when the corpus shrinks below the language floor', () => {
     const floors = g.floorsFrom(report);
     const small = JSON.parse(JSON.stringify(report));
     small.languages = small.languages.slice(0, 2);
     assert.ok(g.checkFloors(small, floors).some((f) => /language/.test(f)));
   });
 
-  test('checkFloors fails when judge verdict accuracy drops', () => {
+  await test('checkFloors fails when judge verdict accuracy drops', () => {
     const floors = g.floorsFrom(report);
     const worse = JSON.parse(JSON.stringify(report));
     worse.engines.judge.verdicts.accuracy = 0.1;

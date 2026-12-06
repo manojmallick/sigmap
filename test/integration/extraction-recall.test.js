@@ -511,7 +511,7 @@ nodeTest("extraction-recall", async (t) => {
       assert.ok(/unknown language: nonsense/.test(r.stderr), r.stderr);
     });
   } else {
-    skip('python end to end (6 cases)', 'python3 is not installed');
+    await skip('python end to end (6 cases)', 'python3 is not installed');
   }
 
   const RB_SRC = [
@@ -594,10 +594,10 @@ nodeTest("extraction-recall", async (t) => {
         assert.ok(saved.version && saved.generated, 'stamped');
       });
     } else {
-      skip('--save case', 'python3 is not installed');
+      await skip('--save case', 'python3 is not installed');
     }
   } else {
-    skip('ruby end to end (3 cases)', 'ruby is not installed');
+    await skip('ruby end to end (3 cases)', 'ruby is not installed');
   }
 
   // ── the committed floors, the saved report and the published page ─────────

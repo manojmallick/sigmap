@@ -61,7 +61,7 @@ const run = (dir, args) => {
 
 // ── the reported defect ─────────────────────────────────────────────────────
 
-test('--health reports runs from the store that is actually written', () => {
+await test('--health reports runs from the store that is actually written', () => {
   // tracking defaults to false, so usage.ndjson never exists. Before #773 this
   // printed "no history / 0 runs" on a repo with hundreds of gain entries.
   const dir = repo({ gain: [gainRun('2026-09-29T10:00:00.000Z', 1000, 100, 90),
@@ -75,7 +75,7 @@ test('--health reports runs from the store that is actually written', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('history is non-empty wherever gain is', () => {
+await test('history is non-empty wherever gain is', () => {
   const dir = repo({ gain: [gainRun('2026-09-29T10:00:00.000Z', 1000, 100, 90)] });
   try {
     const out = run(dir, ['history']);
@@ -84,7 +84,7 @@ test('history is non-empty wherever gain is', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('history does not print "(last 1 runs)" for an empty log', () => {
+await test('history does not print "(last 1 runs)" for an empty log', () => {
   // `Math.max(last.length, 1)` reported one run when there were none.
   const dir = repo({});
   try {
@@ -96,7 +96,7 @@ test('history does not print "(last 1 runs)" for an empty log', () => {
 
 // ── one source, and every figure names its population ───────────────────────
 
-test('all four surfaces read the one source', () => {
+await test('all four surfaces read the one source', () => {
   const dir = repo({ gain: [gainRun('2026-09-29T10:00:00.000Z', 1000, 100, 90),
                             gainRun('2026-09-29T11:00:00.000Z', 1000, 100, 90)] });
   try {
@@ -112,7 +112,7 @@ test('all four surfaces read the one source', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('every reduction figure names its baseline and window', () => {
+await test('every reduction figure names its baseline and window', () => {
   const dir = repo({ gain: [gainRun('2026-09-29T10:00:00.000Z', 1000, 100, 90)] });
   try {
     const health = run(dir, ['--health']);
@@ -127,7 +127,7 @@ test('every reduction figure names its baseline and window', () => {
 
 // ── populations stay distinct ───────────────────────────────────────────────
 
-test('ask operations are not counted as generate runs', () => {
+await test('ask operations are not counted as generate runs', () => {
   // gain records both; conflating them is how one log described itself as
   // both "2,047" and "525".
   const dir = repo({ gain: [gainRun('2026-09-29T10:00:00.000Z', 1000, 100, 90),
@@ -139,7 +139,7 @@ test('ask operations are not counted as generate runs', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('a field the source store does not record renders as unknown, not zero', () => {
+await test('a field the source store does not record renders as unknown, not zero', () => {
   // gain records no fileCount/overBudget. Rendering them as 0/no is the same
   // defect #764 fixed in `bench --submit`.
   const dir = repo({ gain: [gainRun('2026-09-29T10:00:00.000Z', 1000, 100, 90)] });
@@ -151,7 +151,7 @@ test('a field the source store does not record renders as unknown, not zero', ()
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('both stores merge, and a run logged to both is counted once', () => {
+await test('both stores merge, and a run logged to both is counted once', () => {
   const ts = '2026-09-29T10:00:00.000Z';
   const dir = repo({
     gain:  [gainRun(ts, 1000, 100, 90)],

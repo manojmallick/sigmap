@@ -380,7 +380,7 @@ nodeTest("import-accuracy", async (t) => {
       assert.strictEqual(ref.notes.failed, 0);
     });
   } else {
-    skip('the C reference runs the real compiler', 'clang is not installed');
+    await skip('the C reference runs the real compiler', 'clang is not installed');
   }
 
   if (have('swiftc') && have('swift')) {
@@ -412,7 +412,7 @@ nodeTest("import-accuracy", async (t) => {
       assert.strictEqual(ref.notes.failed, 0);
     });
   } else {
-    skip('the Swift reference runs the real compiler', 'swift is not installed');
+    await skip('the Swift reference runs the real compiler', 'swift is not installed');
   }
 
   const refsDir = process.env.SIGMAP_IMPORT_REFERENCES || '';
@@ -434,7 +434,7 @@ nodeTest("import-accuracy", async (t) => {
         assert.strictEqual(ref.notes.failed, 1);
       });
     } else {
-      skip('the PHP reference', 'no PHP in the references directory');
+      await skip('the PHP reference', 'no PHP in the references directory');
     }
     const sfc = await import(path.join(ROOT, 'scripts/import-accuracy/sfc.mjs'));
     await test('the component reference: the framework\'s script, TypeScript\'s resolution; a package and a missing file are not edges', async () => {
@@ -465,7 +465,7 @@ nodeTest("import-accuracy", async (t) => {
       ], 'the reference says how each import is written; vue (a package) and ./nope (no file) are not edges');
     });
   } else {
-    skip('the PHP and component references', 'set SIGMAP_IMPORT_REFERENCES to the directory `run-import-accuracy.mjs --setup-references` filled');
+    await skip('the PHP and component references', 'set SIGMAP_IMPORT_REFERENCES to the directory `run-import-accuracy.mjs --setup-references` filled');
   }
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });

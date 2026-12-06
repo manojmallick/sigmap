@@ -37,7 +37,7 @@ nodeTest("head-to-head", async (t) => {
   const R = await imp('scripts/lib/head-to-head-run.mjs');
 
   // ── one scorer ────────────────────────────────────────────────────────────
-  test('hit@5 and MRR@10: the cutoffs are the stated ones', () => {
+  await test('hit@5 and MRR@10: the cutoffs are the stated ones', () => {
     const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'];
     assert.deepStrictEqual(H.scoreTask(files, ['e']), { rank: 5, ambiguous: false, hit: true, rr: 0.2 });
     assert.deepStrictEqual(H.scoreTask(files, ['f']), { rank: 6, ambiguous: false, hit: false, rr: 1 / 6 });
@@ -47,7 +47,7 @@ nodeTest("head-to-head", async (t) => {
     assert.strictEqual(H.MRR_CUT, 10);
   });
 
-  test('a suffix match counts for the rival and is flagged; an exact match earlier is not flagged', () => {
+  await test('a suffix match counts for the rival and is flagged; an exact match earlier is not flagged', () => {
     assert.deepStrictEqual(H.rankOf(['pkg/src/a.ts'], ['src/a.ts']), { rank: 1, ambiguous: true });
     assert.deepStrictEqual(H.rankOf(['a.ts'], ['src/a.ts']), { rank: 1, ambiguous: true }, 'a rival that printed a shorter path');
     assert.deepStrictEqual(H.rankOf(['src/a.ts', 'pkg/src/a.ts'], ['src/a.ts']), { rank: 1, ambiguous: false });
@@ -57,7 +57,7 @@ nodeTest("head-to-head", async (t) => {
   });
 
   // ── nodes become files ────────────────────────────────────────────────────
-  test('results become repository-relative files in order of first appearance', () => {
+  await test('results become repository-relative files in order of first appearance', () => {
     const dir = mk('h2h-repo-');
     const files = A.dedupeFiles([`${dir}/src/a.py`, `${dir}/src/b.py`, `${dir}/src/a.py`, '/elsewhere/c.py', 'src/d.py', './src/e.py'], dir);
     assert.deepStrictEqual(files, ['src/a.py', 'src/b.py', 'src/d.py', 'src/e.py']);
@@ -65,7 +65,7 @@ nodeTest("head-to-head", async (t) => {
     assert.strictEqual(A.tokensOf('x'.repeat(40)), 10);
   });
 
-  test('a path that goes through a symlinked root (macOS /tmp) still maps', () => {
+  await test('a path that goes through a symlinked root (macOS /tmp) still maps', () => {
     const real = mk('h2h-real-');
     const link = path.join(mk('h2h-link-'), 'repo');
     fs.symlinkSync(real, link);
@@ -73,7 +73,7 @@ nodeTest("head-to-head", async (t) => {
     assert.strictEqual(A.relativeTo(link, `${link}/src/a.py`), 'src/a.py');
   });
 
-  test('a rival runs in a scratch HOME with nothing inherited from the tool configuration', () => {
+  await test('a rival runs in a scratch HOME with nothing inherited from the tool configuration', () => {
     const home = path.join(mk('h2h-home-'), 'h');
     process.env.CBM_CACHE_DIR = '/should/not/leak';
     process.env.CODE_REVIEW_GRAPH_HOME = '/should/not/leak';
@@ -93,7 +93,7 @@ nodeTest("head-to-head", async (t) => {
     return f;
   }
 
-  test('codebase-memory-mcp: index, file presence and the three search arms are read from its JSON', () => {
+  await test('codebase-memory-mcp: index, file presence and the three search arms are read from its JSON', () => {
     const d = mk('h2h-cbm-');
     const bin = standIn(d, 'cbm', `
 echo "$HOME" > "${d}/home.seen"
@@ -126,7 +126,7 @@ esac`);
     assert.throws(() => ad.query(repo, 'nonsense', 'q'), /no arm/);
   });
 
-  test('a rival that fails does so loudly: a non-zero exit and non-JSON are errors, never an empty answer', () => {
+  await test('a rival that fails does so loudly: a non-zero exit and non-JSON are errors, never an empty answer', () => {
     const d = mk('h2h-bad-');
     const bad = standIn(d, 'bad', 'echo boom >&2; exit 3');
     const junk = standIn(d, 'junk', 'echo not-json');
@@ -135,7 +135,7 @@ esac`);
     assert.throws(() => A.cbmAdapter({ bin: junk, home: path.join(d, 'h') }).index(repo), /not JSON/);
   });
 
-  test('code-review-graph: build, File-node presence and search are read from its JSON', () => {
+  await test('code-review-graph: build, File-node presence and search are read from its JSON', () => {
     const d = mk('h2h-crg-');
     const repo = mk('h2h-crg-repo-');
     const bin = standIn(d, 'crg', `
@@ -198,7 +198,7 @@ esac`);
     return results;
   })());
   const fetched = await jobs[0];
-  test('a downloaded artifact is used only when it matches the pin and the release\'s own checksums', () => {
+  await test('a downloaded artifact is used only when it matches the pin and the release\'s own checksums', () => {
     assert.strictEqual(fetched.ok.reused, false);
     assert.ok(fs.existsSync(fetched.ok.bin));
     assert.strictEqual(fetched.again.reused, true, 'an unpacked, runnable binary of the pinned version is reused without a download');
@@ -208,7 +208,7 @@ esac`);
     assert.ok(fetched.platform && /no pinned artifact for plan9-mips/.test(fetched.platform.message), String(fetched.platform));
   });
 
-  test('checksums.txt is parsed by file name; the pin helpers compare hex exactly', () => {
+  await test('checksums.txt is parsed by file name; the pin helpers compare hex exactly', () => {
     const text = `${'a'.repeat(64)}  one.tar.gz\n${'b'.repeat(64)}  two.tar.gz\n`;
     assert.strictEqual(F.checksumFor(text, 'two.tar.gz'), 'b'.repeat(64));
     assert.strictEqual(F.checksumFor(text, 'three.tar.gz'), null);
@@ -216,13 +216,13 @@ esac`);
     assert.strictEqual(F.assertPinned(Buffer.from('x'), crypto.createHash('sha256').update('x').digest('hex'), 'x').length, 64);
   });
 
-  test('the rivals directory ignores itself, so nothing in it can reach git', () => {
+  await test('the rivals directory ignores itself, so nothing in it can reach git', () => {
     const d = path.join(mk('h2h-root-'), 'rivals');
     F.rivalsDir(d);
     assert.strictEqual(fs.readFileSync(path.join(d, '.gitignore'), 'utf8'), '*\n');
   });
 
-  test('every pin in the manifest is complete: version, hash of 64 hex digits, a dated commit-pinned README', () => {
+  await test('every pin in the manifest is complete: version, hash of 64 hex digits, a dated commit-pinned README', () => {
     const m = F.loadRivals();
     assert.deepStrictEqual(Object.keys(m.tools).sort(), ['code-review-graph', 'codebase-memory-mcp']);
     for (const [name, t] of Object.entries(m.tools)) {
@@ -236,7 +236,7 @@ esac`);
   });
 
   // ── never a dependency ─────────────────────────────────────────────────────
-  test('no rival appears in package.json, and nothing under benchmarks/ ships in the npm package', () => {
+  await test('no rival appears in package.json, and nothing under benchmarks/ ships in the npm package', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
     const rivals = ['codebase-memory-mcp', 'code-review-graph', 'code_review_graph', 'aider', 'aider-chat'];
     const deps = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'bundledDependencies'].flatMap((k) => Object.keys(pkg[k] || {}));
@@ -256,7 +256,7 @@ esac`);
   const sup = (arms) => ({ supported: true, arms: Object.fromEntries(Object.entries(arms).map(([k, v]) => [k, { files: v, tokens: 10 }])) });
   const unsup = { supported: false, arms: {} };
 
-  test('an unsupported task is a miss in "all" and is absent from the table G1 reads', () => {
+  await test('an unsupported task is a miss in "all" and is absent from the table G1 reads', () => {
     const recs = [
       rec('t1', 'gin', 'hard', 'a', hitList('a'), sup({ a1: hitList('a') })),
       rec('t2', 'gin', 'hard', 'b', hitList('b'), unsup),
@@ -270,7 +270,7 @@ esac`);
     assert.strictEqual(c.bothIndexed.rival.sigmap.hits, 1);
   });
 
-  test('a task SigMap cannot reach is a SigMap miss in "all" and is not held against it in the both-indexed table', () => {
+  await test('a task SigMap cannot reach is a SigMap miss in "all" and is not held against it in the both-indexed table', () => {
     const recs = [
       rec('t1', 'gin', 'hard', 'a', missList(), sup({ a1: hitList('a') }), false),
       rec('t2', 'gin', 'hard', 'b', hitList('b'), sup({ a1: hitList('b') })),
@@ -281,7 +281,7 @@ esac`);
     assert.strictEqual(c.bothIndexed.rival.tasks, 1);
   });
 
-  test('best is the better arm per task, and a derived arm scores the filtered list', () => {
+  await test('best is the better arm per task, and a derived arm scores the filtered list', () => {
     const recs = [
       rec('t1', 'gin', 'easy', 'src/a.go', missList(), sup({ x: ['t_test.go', 'b.go', 'src/a.go'], y: missList() })),
     ];
@@ -304,14 +304,14 @@ esac`);
     return H.gateG1(H.scoreRecords(recs));
   };
 
-  test('G1 rule 1: a rival more than 10 points ahead on tasks both can index sends us to #985', () => {
+  await test('G1 rule 1: a rival more than 10 points ahead on tasks both can index sends us to #985', () => {
     const g = g1For(10, [...Array(13).keys()], ['gin']); // sigmap 10/20, rival 13/20 -> +15 points
     assert.ok(g.best.leadPoints > 10, `${g.best.leadPoints}`);
     assert.strictEqual(g.rule1, true);
     assert.ok(/#985/.test(g.decision));
   });
 
-  test('G1 rule 2: rival-only wins concentrated in graph-blind repos send us to #980; otherwise the order stands', () => {
+  await test('G1 rule 2: rival-only wins concentrated in graph-blind repos send us to #980; otherwise the order stands', () => {
     // SigMap hits tasks 0-9; the rival hits 0-8 and 10-11: 5 points ahead (not rule 1), its two extra wins are 10 and 11
     const rival = [...Array(9).keys(), 10, 11];
     const blind = g1For(10, rival, ['laravel']);
@@ -332,13 +332,13 @@ esac`);
     assert.deepStrictEqual({ ...H.G1 }, { leadPoints: 10, concentrationShare: 0.5 });
   });
 
-  test('costs: install, index time and size, tokens per query, as medians', () => {
+  await test('costs: install, index time and size, tokens per query, as medians', () => {
     const c = H.costs({ t: { installMs: 5, index: [{ ms: 10, bytes: 100 }, { ms: 30, bytes: 300 }, { ms: 20, bytes: 200 }], tokens: [1, 3, 2] } });
     assert.deepStrictEqual(c.t, { installMs: 5, indexMsTotal: 60, indexMsMedianPerRepo: 20, indexBytesMedianPerRepo: 200, tokensPerQueryMedian: 2 });
   });
 
   // ── running a rival over a repository ──────────────────────────────────────
-  test('a rival that cannot index is reported as an error and its tasks as unsupported, not as misses; forget always runs', () => {
+  await test('a rival that cannot index is reported as an error and its tasks as unsupported, not as misses; forget always runs', () => {
     const repo = mk('h2h-run-');
     fs.writeFileSync(path.join(repo, 'a.py'), 'x = 1\n');
     let forgotten = 0;
@@ -355,7 +355,7 @@ esac`);
 
   // ── exploratory numbers cannot reach the repository ────────────────────────
   const cli = (args) => spawnSync(process.execPath, [path.join(ROOT, 'scripts/run-head-to-head.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, SIGMAP_RIVALS_DIR: mk('h2h-norival-') } });
-  test('the runner needs --exploratory and --out, and refuses an --out under benchmarks/', () => {
+  await test('the runner needs --exploratory and --out, and refuses an --out under benchmarks/', () => {
     let r = cli([]);
     assert.strictEqual(r.status, 1);
     assert.ok(/only --exploratory is implemented/.test(r.stderr), r.stderr);
