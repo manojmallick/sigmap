@@ -140,8 +140,10 @@ test('without an index it says to run sigmap first, never generates one, and wri
 });
 
 // from here on the project has an index, as it does for anyone who has run sigmap
-const gen = spawnSync(process.execPath, [GEN], { cwd: repo, encoding: 'utf8', env: ENV });
-assert.strictEqual(gen.status, 0, `sigmap failed in the fixture: ${gen.stdout}${gen.stderr}`);
+test('generating the index succeeds on the fixture', () => {
+  const gen = spawnSync(process.execPath, [GEN], { cwd: repo, encoding: 'utf8', env: ENV });
+  assert.strictEqual(gen.status, 0, `sigmap failed in the fixture: ${gen.stdout}${gen.stderr}`);
+});
 
 test('with an index it scores SigMap and a single-shot grep on the same questions, with an interval, and says when there are too few', () => {
   const a = buildAdvice(repo, {});
