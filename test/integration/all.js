@@ -44,10 +44,6 @@ function listTests(dir) {
   return results.sort();
 }
 
-function isNodeTestFile(source) {
-  return /(?:^|\n)\s*(?:const|let|var)\s+[^=\n]+\s*=\s*require\(['"]node:test['"]\)|(?:^|\n)\s*import\b[^;\n]*\bfrom\s+['"]node:test['"]/.test(source);
-}
-
 function parseNodeTestSummary(output) {
   const counts = { tests: 0, pass: 0, fail: 0, skipped: 0 };
   for (const [, key, n] of output.matchAll(/^(?:ℹ|#)\s+(tests|pass|fail|skipped)\s+(\d+)\s*$/gm)) {
@@ -56,55 +52,20 @@ function parseNodeTestSummary(output) {
   return counts;
 }
 
-function parseLegacyCounts(output, exitStatus) {
-  let pass = 0;
-  let fail = 0;
-  let skipped = 0;
-  for (const line of output.split(/\r?\n/)) {
-    if (/^\s+PASS\s+/.test(line)) pass++;
-    else if (/^\s+FAIL\s+/.test(line)) fail++;
-    else if (/^\s+SKIP\s+/.test(line)) skipped++;
-  }
-  const tests = pass + fail + skipped;
-  if (tests === 0) {
-    return exitStatus === 0
-      ? { tests: 1, pass: 1, fail: 0, skipped: 0 }
-      : { tests: 1, pass: 0, fail: 1, skipped: 0 };
-  }
-  return { tests, pass, fail, skipped };
-}
-
 function chunkFiles(files, size = 40) {
   const chunks = [];
   for (let i = 0; i < files.length; i += size) chunks.push(files.slice(i, i + size));
   return chunks;
 }
 
-function runOne(filePath) {
-  const rel = path.relative(ROOT, filePath);
-  console.log(`[integration] running ${rel}`);
-  const res = spawnSync(process.execPath, [filePath], {
-    cwd: ROOT,
-    encoding: 'utf8',
-  });
-
-  if (res.stdout) process.stdout.write(res.stdout);
-  if (res.stderr) process.stderr.write(res.stderr);
-
-  const counts = parseLegacyCounts(`${res.stdout || ''}\n${res.stderr || ''}`, res.status);
-  if (res.status !== 0) {
-    console.error(`[integration] FAIL ${rel} (exit ${res.status})`);
-    return { ok: false, counts };
-  }
-  console.log(`[integration] PASS ${rel}`);
-  return { ok: true, counts };
-}
-
 function runNodeTestChunk(files) {
   const rels = files.map((f) => path.relative(ROOT, f));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
   const res = spawnSync(process.execPath, ['--test', ...rels], {
     cwd: ROOT,
     encoding: 'utf8',
+    env,
   });
   if (res.stdout) process.stdout.write(res.stdout);
   if (res.stderr) process.stderr.write(res.stderr);
@@ -121,13 +82,6 @@ function main() {
 
   buildRepoIndex();
 
-  const migrated = [];
-  const legacy = [];
-  for (const file of tests) {
-    if (isNodeTestFile(fs.readFileSync(file, 'utf8'))) migrated.push(file);
-    else legacy.push(file);
-  }
-
   let passed = 0;
   let failed = 0;
   const totalCases = { tests: 0, pass: 0, fail: 0, skipped: 0 };
@@ -138,14 +92,7 @@ function main() {
     totalCases.skipped += c.skipped;
   };
 
-  for (const file of legacy) {
-    const r = runOne(file);
-    addCases(r.counts);
-    if (r.ok) passed++;
-    else failed++;
-  }
-
-  for (const chunk of chunkFiles(migrated)) {
+  for (const chunk of chunkFiles(tests)) {
     console.log(`[integration] running node --test (${chunk.length} files)`);
     const r = runNodeTestChunk(chunk);
     addCases(r.counts);
@@ -161,4 +108,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { isNodeTestFile, parseNodeTestSummary, parseLegacyCounts, chunkFiles };
+module.exports = { parseNodeTestSummary, chunkFiles, runNodeTestChunk };
