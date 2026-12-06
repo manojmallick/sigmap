@@ -4,24 +4,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../../..');
 const AUDIT = path.join(ROOT, 'scripts', 'run-strategy-audit.mjs');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-audit-'));
@@ -98,7 +85,3 @@ test('strategy audit no longer flags Phase A formats as high-value unsupported',
     assert.ok(!exts.includes('.md'), 'did not expect .md to remain important unsupported after Phase A');
   });
 });
-
-console.log('');
-console.log(`phase34-audit-gates: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

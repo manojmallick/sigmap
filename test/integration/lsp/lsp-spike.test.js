@@ -9,6 +9,7 @@
  */
 
 const assert = require('assert');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -19,17 +20,16 @@ const CLI = path.join(ROOT, 'gen-context.js');
 const FAKE = path.join(__dirname, 'fake-server.js');
 const { parseFrames, frame } = require(path.join(ROOT, 'src/lsp/client'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
-
 const CPP_SRC = 'class Widget {\npublic:\n  void spin(int n) {\n    (void)n;\n  }\n};\n';
+
+const tmpDirs = [];
+after(() => {
+  for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
+});
 
 function repo(exactness) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-lsp-'));
+  tmpDirs.push(dir);
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'src', 'widget.cpp'), CPP_SRC);
   fs.writeFileSync(path.join(dir, 'gen-context.config.json'), JSON.stringify({
@@ -106,6 +106,3 @@ test('cache invalidates on content change (server spawns again)', () => {
   generate(dir, { FAKE_LSP_COUNT_FILE: counter });
   assert.strictEqual(fs.readFileSync(counter, 'utf8').length, 2, 'edited file must re-query the server');
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

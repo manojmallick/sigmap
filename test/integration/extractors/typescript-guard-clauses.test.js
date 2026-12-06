@@ -27,23 +27,10 @@
 
 const path   = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const ROOT = path.resolve(__dirname, '../../..');
 const { extract } = require(path.join(ROOT, 'src', 'extractors', 'typescript'));
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function noCtrlFlow(sigs) {
   const s = sigs.join('\n');
@@ -349,8 +336,3 @@ export class Validator {
   const controlCount = sigs.filter(s => /^\s+(if|for|while|switch|try|catch)\s*[\({]/.test(s)).length;
   assert.strictEqual(controlCount, 0, `expected 0 control-flow sigs, got ${controlCount}`);
 });
-
-// ── Summary ───────────────────────────────────────────────────────────────────
-console.log('\n--- typescript-guard-clauses ---');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

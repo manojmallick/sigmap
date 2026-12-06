@@ -4,28 +4,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const ROOT = path.resolve(__dirname, '../../..');
-
-let passed = 0;
-let failed = 0;
-let skipped = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
-
-function skip(name, reason) {
-  console.log(`  SKIP  ${name}: ${reason}`);
-  skipped++;
-}
 
 // Test Pattern Extractor
 test('patterns extractor loads and returns array', () => {
@@ -144,7 +125,3 @@ test('patterns extractor detects middleware presence', () => {
   const sigs = ext.extract(src).join('\n');
   assert.ok(/middleware/i.test(sigs), `expected middleware detection, got: ${sigs}`);
 });
-
-console.log('');
-console.log(`phase-d-patterns: ${passed} passed, ${failed} failed, ${skipped} skipped`);
-if (failed > 0) process.exit(1);

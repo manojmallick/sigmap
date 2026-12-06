@@ -4,29 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const ROOT = path.resolve(__dirname, '../../..');
 const { analyzeFiles } = require(path.join(ROOT, 'src', 'eval', 'analyzer'));
-
-let passed = 0;
-let failed = 0;
-let skipped = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
-
-function skip(name, reason) {
-  console.log(`  SKIP  ${name}: ${reason}`);
-  skipped++;
-}
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-p2-'));
@@ -40,7 +21,7 @@ function withTempDir(fn) {
 function maybeRunExtractorCase(name, ext, source, expectations) {
   const extractorPath = path.join(ROOT, 'src', 'extractors', `${name}.js`);
   if (!fs.existsSync(extractorPath)) {
-    skip(`${name} extractor readiness`, 'extractor not implemented yet');
+    test(`${name} extractor readiness`, { skip: 'extractor not implemented yet' }, () => {});
     return;
   }
 
@@ -92,7 +73,3 @@ maybeRunExtractorCase(
   '# Architecture\n\n## Routing\n\n```ts\nexport function route() {}\n```\n',
   [/Architecture/i, /Routing/i, /ts|route/i],
 );
-
-console.log('');
-console.log(`phase3-extractors: ${passed} passed, ${failed} failed, ${skipped} skipped`);
-if (failed > 0) process.exit(1);

@@ -10,26 +10,13 @@
 
 const path   = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const ROOT = path.resolve(__dirname, '../../..');
 const ts   = require(path.join(ROOT, 'src', 'extractors', 'typescript'));
 const js   = require(path.join(ROOT, 'src', 'extractors', 'javascript'));
 const py   = require(path.join(ROOT, 'src', 'extractors', 'python'));
 const { lineAt, anchor, withAnchor } = require(path.join(ROOT, 'src', 'extractors', 'line-anchor'));
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ── line-anchor helper ────────────────────────────────────────────────────────
 
@@ -203,8 +190,3 @@ module.exports = { a, b };`;
   assert.ok(sigs.some(s => /^module\.exports = \{ a, b \}  :3-3$/.test(s)),
     `expected module.exports :3-3, got:\n${sigs.join('\n')}`);
 });
-
-// ── Summary ───────────────────────────────────────────────────────────────────
-console.log('\n--- line-anchors ---');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
