@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 /**
@@ -93,7 +94,7 @@ function _positive(v) {
  * Precedence is config over shipped for every field. A config value of the
  * wrong type is ignored rather than trusted, so a typo cannot blank a price.
  *
- * @param {object} [config] - merged SigMap config (or nothing for the shipped profile)
+ * @param {Record<string, any>} [config] - merged SigMap config (or nothing for the shipped profile)
  * @returns {{
  *   asOf: string, asOfSource: 'shipped'|'config',
  *   models: Object<string, {vendor:string|null, tier:string|null, inputPerMtok:number|null,
@@ -159,9 +160,9 @@ function resolveProfile(config) {
 /**
  * Look a model name up in a profile, through aliases, ignoring case.
  *
- * @param {object} profile - from resolveProfile
+ * @param {ReturnType<typeof resolveProfile>} profile - from resolveProfile
  * @param {string} name
- * @returns {{ id: string, model: object }|null} null when the name is unknown
+ * @returns {{ id: string, model: Record<string, any> }|null} null when the name is unknown
  */
 function lookup(profile, name) {
   const key = _key(name);
@@ -175,7 +176,7 @@ function lookup(profile, name) {
  * otherwise every tiered model in the profile. Only priced models qualify, so
  * every name returned is one `gain --model` accepts.
  *
- * @param {object} profile
+ * @param {ReturnType<typeof resolveProfile>} profile
  * @param {string} tier - one of TIER_ORDER
  * @returns {string[]} model ids, in table order
  */
@@ -224,7 +225,7 @@ function smallestRosterWindow(profile) {
  * raise it: declaring a 1M-window model is not a request for a larger
  * always-on context file, while declaring a small one is a hard constraint.
  *
- * @param {object} config - merged SigMap config
+ * @param {Record<string, any>} config - merged SigMap config
  * @returns {{ limit: number, source: 'config'|'roster'|'default', model: string|null }}
  */
 function contextLimit(config) {
@@ -241,7 +242,7 @@ function contextLimit(config) {
  * characters; without a per-model factor the count is the chars/4 estimate
  * and must be labelled as one.
  *
- * @param {object} profile
+ * @param {ReturnType<typeof resolveProfile>} profile
  * @param {string} name - model name or alias
  * @returns {{ charsPerToken: number, estimated: boolean, scale: number, label: string }}
  *   `scale` converts a chars/4 token count to this model's count.
@@ -257,7 +258,7 @@ function tokenBasis(profile, name) {
 
 /**
  * Age of a profile against a clock.
- * @param {object} profile
+ * @param {ReturnType<typeof resolveProfile>} profile
  * @param {number} [nowMs] - injectable clock
  * @returns {{ days: number, stale: boolean }}
  */

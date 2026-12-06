@@ -4007,6 +4007,9 @@ __factories["./src/cli/command-table"] = function(module, exports) {
 // ── ./src/config/defaults ──
 __factories["./src/config/defaults"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Default configuration values for SigMap.
    * All keys documented here. Override via gen-context.config.json.
@@ -4322,6 +4325,9 @@ __factories["./src/config/defaults"] = function(module, exports) {
 // ── ./src/config/loader ──
 __factories["./src/config/loader"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   const fs = require('fs');
   const path = require('path');
   const { DEFAULTS } = __require('./src/config/defaults');
@@ -4369,7 +4375,7 @@ __factories["./src/config/loader"] = function(module, exports) {
   /**
    * A remote base never says which program SigMap runs, nor where it writes its output.
    * Applied to every copy of it, fetched or cached.
-   * @param {object} base - parsed remote config (changed in place and returned)
+   * @param {Record<string, any>} base - parsed remote config (changed in place and returned)
    */
   function stripRemoteCommands(base) {
     const exactness = base.exactness;
@@ -4467,7 +4473,7 @@ __factories["./src/config/loader"] = function(module, exports) {
 
   /**
    * Warn, once per process, for each deprecated retrieval signal a config turns on.
-   * @param {object|undefined} source a config object (user config or an `extends` base)
+   * @param {Record<string, any>|undefined} source a config object (user config or an `extends` base)
    */
   function warnDeprecatedSignals(source) {
     const retrieval = source && source.retrieval;
@@ -4678,10 +4684,10 @@ __factories["./src/config/loader"] = function(module, exports) {
   /**
    * Raise `maxDepth` to the JVM depth when the layout needs it (#590).
    * An explicit user value always wins, including a deliberately shallow one.
-   * @param {object} cfg   resolved config (mutated and returned)
+   * @param {Record<string, any>} cfg   resolved config (mutated and returned)
    * @param {string} cwd
    * @param {boolean} userSetDepth
-   * @returns {object} cfg
+   * @returns {Record<string, any>} cfg
    */
   function _applyJvmDepth(cfg, cwd, userSetDepth) {
     if (!userSetDepth && cfg.maxDepth < JVM_MAX_DEPTH && _isJvmLayout(cwd)) {
@@ -4694,7 +4700,7 @@ __factories["./src/config/loader"] = function(module, exports) {
    * Load and merge configuration for a given working directory.
    *
    * @param {string} cwd - Project root directory
-   * @returns {object} Merged config (DEFAULTS + user overrides)
+   * @returns {Record<string, any>} Merged config (DEFAULTS + user overrides)
    */
   function loadConfig(cwd) {
     const configPath = path.join(cwd, 'gen-context.config.json');
@@ -4812,6 +4818,9 @@ __factories["./src/config/loader"] = function(module, exports) {
 // ── ./src/config/models ──
 __factories["./src/config/models"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * The model profile — the one dated table behind every model name, price,
    * context window and cache minimum SigMap prints (#688, #778).
@@ -4905,7 +4914,7 @@ __factories["./src/config/models"] = function(module, exports) {
    * Precedence is config over shipped for every field. A config value of the
    * wrong type is ignored rather than trusted, so a typo cannot blank a price.
    *
-   * @param {object} [config] - merged SigMap config (or nothing for the shipped profile)
+   * @param {Record<string, any>} [config] - merged SigMap config (or nothing for the shipped profile)
    * @returns {{
    *   asOf: string, asOfSource: 'shipped'|'config',
    *   models: Object<string, {vendor:string|null, tier:string|null, inputPerMtok:number|null,
@@ -4971,9 +4980,9 @@ __factories["./src/config/models"] = function(module, exports) {
   /**
    * Look a model name up in a profile, through aliases, ignoring case.
    *
-   * @param {object} profile - from resolveProfile
+   * @param {ReturnType<typeof resolveProfile>} profile - from resolveProfile
    * @param {string} name
-   * @returns {{ id: string, model: object }|null} null when the name is unknown
+   * @returns {{ id: string, model: Record<string, any> }|null} null when the name is unknown
    */
   function lookup(profile, name) {
     const key = _key(name);
@@ -4987,7 +4996,7 @@ __factories["./src/config/models"] = function(module, exports) {
    * otherwise every tiered model in the profile. Only priced models qualify, so
    * every name returned is one `gain --model` accepts.
    *
-   * @param {object} profile
+   * @param {ReturnType<typeof resolveProfile>} profile
    * @param {string} tier - one of TIER_ORDER
    * @returns {string[]} model ids, in table order
    */
@@ -5036,7 +5045,7 @@ __factories["./src/config/models"] = function(module, exports) {
    * raise it: declaring a 1M-window model is not a request for a larger
    * always-on context file, while declaring a small one is a hard constraint.
    *
-   * @param {object} config - merged SigMap config
+   * @param {Record<string, any>} config - merged SigMap config
    * @returns {{ limit: number, source: 'config'|'roster'|'default', model: string|null }}
    */
   function contextLimit(config) {
@@ -5053,7 +5062,7 @@ __factories["./src/config/models"] = function(module, exports) {
    * characters; without a per-model factor the count is the chars/4 estimate
    * and must be labelled as one.
    *
-   * @param {object} profile
+   * @param {ReturnType<typeof resolveProfile>} profile
    * @param {string} name - model name or alias
    * @returns {{ charsPerToken: number, estimated: boolean, scale: number, label: string }}
    *   `scale` converts a chars/4 token count to this model's count.
@@ -5069,7 +5078,7 @@ __factories["./src/config/models"] = function(module, exports) {
 
   /**
    * Age of a profile against a clock.
-   * @param {object} profile
+   * @param {ReturnType<typeof resolveProfile>} profile
    * @param {number} [nowMs] - injectable clock
    * @returns {{ days: number, stale: boolean }}
    */
@@ -5095,6 +5104,9 @@ __factories["./src/config/models"] = function(module, exports) {
 // ── ./src/config/tune ──
 __factories["./src/config/tune"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * sigmap tune — deterministic config optimizer (F2, #514).
    *
