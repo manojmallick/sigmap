@@ -44,6 +44,7 @@
  * Zero dependencies, offline.
  */
 
+const { swallow } = require('../util/swallow');
 const fs = require('fs');
 const path = require('path');
 const { DEFAULTS } = require('../config/defaults');
@@ -90,7 +91,7 @@ function excludedNames(cwd) {
   try {
     const cfg = JSON.parse(fs.readFileSync(path.join(cwd, 'gen-context.config.json'), 'utf8'));
     if (cfg && Array.isArray(cfg.exclude)) for (const n of cfg.exclude) if (typeof n === 'string') names.add(n);
-  } catch (_) { /* no project config, or an unreadable one: the defaults stand */ }
+  } catch (_) { /* no project config, or an unreadable one: the defaults stand */ swallow(_, 'verify/source-confirm excludedNames'); }
   return names;
 }
 

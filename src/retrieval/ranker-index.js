@@ -1,6 +1,7 @@
 // @ts-check
 'use strict';
 
+const { swallow } = require('../util/swallow'); // silent catches route through here (#1113)
 const path = require('path');
 
 /**
@@ -96,14 +97,14 @@ function _buildSigIndexFromCache(cwd) {
     // merged under the rule "the entry with more signatures wins", so it is cut to what the
     // index file's entries hold, or a raw, unredacted list would outrank a redacted one.
     let limit = 25;
-    try { limit = require('../cache/entry').entryConfig(cwd).maxSigsPerFile; } catch (_) { /* default */ }
+    try { limit = require('../cache/entry').entryConfig(cwd).maxSigsPerFile; } catch (_) { /* default */ swallow(_, 'retrieval/ranker-index _buildSigIndexFromCache'); }
     for (const [absPath, entry] of cache.entries()) {
       if (!entry || !entry.sigs || entry.sigs.length === 0) continue;
       const rel = path.relative(cwd, absPath).replace(/\\/g, '/');
       if (!rel || rel.startsWith('..')) continue;
       index.set(rel, entry.sigs.length > limit ? entry.sigs.slice(0, limit) : entry.sigs);
     }
-  } catch (_) {}
+  } catch (_) { swallow(_, 'retrieval/ranker-index _buildSigIndexFromCache'); }
   return index;
 }
 
@@ -129,12 +130,12 @@ function _enrichSigIndexFromStrategy(cwd, index, opts) {
     for (const f of splits) {
       _mergeSigIndex(index, _parseContextFile(path.join(ghDir, f)));
     }
-  } catch (_) {}
+  } catch (_) { swallow(_, 'retrieval/ranker-index _enrichSigIndexFromStrategy'); }
   // The extraction cache is a fallback for a repo with no complete retrieval index. With one
   // it adds nothing, and a raw entry (unredacted, from a run under other settings) must not
   // outrank the index's own (#982).
   let full = null;
-  try { full = require('./sig-index-store').readFullIndexMeta(cwd); } catch (_) { /* absent */ }
+  try { full = require('./sig-index-store').readFullIndexMeta(cwd); } catch (_) { /* absent */ swallow(_, 'retrieval/ranker-index _enrichSigIndexFromStrategy'); }
   if (!full || full.index.size === 0) _mergeSigIndex(index, _buildSigIndexFromCache(cwd));
 
   // The complete retrieval index (written by generate before applyTokenBudget)
@@ -159,7 +160,7 @@ function _enrichSigIndexFromStrategy(cwd, index, opts) {
         for (const rel of [...more.keys()]) if (merged.get(rel) !== base.get(rel)) more.delete(rel);
       }
     }
-  } catch (_) { /* absent → budgeted view is still served */ }
+  } catch (_) { /* absent → budgeted view is still served */ swallow(_, 'retrieval/ranker-index _enrichSigIndexFromStrategy'); }
 
   // Source files the extractors read nothing from (src/retrieval/bare-files.js): an entry with no
   // signatures, so the ranker can match them on their path. Only for a caller that ranks and asks;
@@ -196,11 +197,11 @@ function _applyLiveOverlay(cwd, index, baseMs, more) {
       const path = require('path');
       since = 0;
       for (const parts of ADAPTER_OUTPUT_PATHS) {
-        try { since = Math.max(since, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (_) {}
+        try { since = Math.max(since, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (_) { swallow(_, 'retrieval/ranker-index _applyLiveOverlay'); }
       }
     }
     overlay.apply(index, entries, since, more);
-  } catch (_) { /* the overlay is an accelerator; the base index stands without it */ }
+  } catch (_) { /* the overlay is an accelerator; the base index stands without it */ swallow(_, 'retrieval/ranker-index _applyLiveOverlay'); }
   return index;
 }
 
@@ -245,7 +246,7 @@ function buildSigIndex(cwd, opts) {
         if (index.size > 0) return _enrichSigIndexFromStrategy(cwd, index, opts);
       }
     }
-  } catch (_) {}
+  } catch (_) { swallow(_, 'retrieval/ranker-index buildSigIndex'); }
 
   // 3. Probe all known adapter output paths; return first non-empty index.
   for (const parts of ADAPTER_OUTPUT_PATHS) {

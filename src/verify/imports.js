@@ -27,6 +27,7 @@
  * and, where an empty file leaves no index entry (`__init__.py`), the disk.
  */
 
+const { swallow } = require('../util/swallow');
 const fs = require('fs');
 const path = require('path');
 const { PY_STDLIB, GO_STDLIB } = require('./globals');
@@ -81,7 +82,7 @@ function buildImportContext(cwd, fileKeys) {
       if (this.keySet.has(rel)) return true;
       if (!exists.has(rel)) {
         let ok = false;
-        try { ok = fs.existsSync(path.join(cwd, rel)); } catch (_) {}
+        try { ok = fs.existsSync(path.join(cwd, rel)); } catch (_) { swallow(_, 'verify/imports exists'); }
         exists.set(rel, ok);
       }
       return exists.get(rel);
@@ -97,7 +98,7 @@ function buildImportContext(cwd, fileKeys) {
         try {
           const abs = path.join(cwd, rel);
           if (fs.statSync(abs).size <= MAX_TEXT_BYTES) text = fs.readFileSync(abs, 'utf8');
-        } catch (_) {}
+        } catch (_) { swallow(_, 'verify/imports readText'); }
         texts.set(rel, text);
       }
       return texts.get(rel);
