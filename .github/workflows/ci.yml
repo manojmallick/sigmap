@@ -118,3 +118,14 @@ jobs:
           name: perf-report
           path: benchmarks/reports/perf.json
           if-no-files-found: ignore
+
+  typecheck:
+    name: Type-check JS (pinned tsc)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Type-check opted-in JS files (zero package.json deps)
+        run: npx --yes -p typescript@7.0.2 -p @types/node@22.20.7 -c 'tsc -p jsconfig.json --noEmit --typeRoots "$(dirname "$(dirname "$(command -v tsc)")")/@types"'

@@ -4007,6 +4007,9 @@ __factories["./src/cli/command-table"] = function(module, exports) {
 // ── ./src/config/defaults ──
 __factories["./src/config/defaults"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Default configuration values for SigMap.
    * All keys documented here. Override via gen-context.config.json.
@@ -4322,6 +4325,9 @@ __factories["./src/config/defaults"] = function(module, exports) {
 // ── ./src/config/loader ──
 __factories["./src/config/loader"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   const fs = require('fs');
   const path = require('path');
   const { DEFAULTS } = __require('./src/config/defaults');
@@ -4369,7 +4375,7 @@ __factories["./src/config/loader"] = function(module, exports) {
   /**
    * A remote base never says which program SigMap runs, nor where it writes its output.
    * Applied to every copy of it, fetched or cached.
-   * @param {object} base - parsed remote config (changed in place and returned)
+   * @param {Record<string, any>} base - parsed remote config (changed in place and returned)
    */
   function stripRemoteCommands(base) {
     const exactness = base.exactness;
@@ -4467,7 +4473,7 @@ __factories["./src/config/loader"] = function(module, exports) {
 
   /**
    * Warn, once per process, for each deprecated retrieval signal a config turns on.
-   * @param {object|undefined} source a config object (user config or an `extends` base)
+   * @param {Record<string, any>|undefined} source a config object (user config or an `extends` base)
    */
   function warnDeprecatedSignals(source) {
     const retrieval = source && source.retrieval;
@@ -4678,10 +4684,10 @@ __factories["./src/config/loader"] = function(module, exports) {
   /**
    * Raise `maxDepth` to the JVM depth when the layout needs it (#590).
    * An explicit user value always wins, including a deliberately shallow one.
-   * @param {object} cfg   resolved config (mutated and returned)
+   * @param {Record<string, any>} cfg   resolved config (mutated and returned)
    * @param {string} cwd
    * @param {boolean} userSetDepth
-   * @returns {object} cfg
+   * @returns {Record<string, any>} cfg
    */
   function _applyJvmDepth(cfg, cwd, userSetDepth) {
     if (!userSetDepth && cfg.maxDepth < JVM_MAX_DEPTH && _isJvmLayout(cwd)) {
@@ -4694,7 +4700,7 @@ __factories["./src/config/loader"] = function(module, exports) {
    * Load and merge configuration for a given working directory.
    *
    * @param {string} cwd - Project root directory
-   * @returns {object} Merged config (DEFAULTS + user overrides)
+   * @returns {Record<string, any>} Merged config (DEFAULTS + user overrides)
    */
   function loadConfig(cwd) {
     const configPath = path.join(cwd, 'gen-context.config.json');
@@ -4812,6 +4818,9 @@ __factories["./src/config/loader"] = function(module, exports) {
 // ── ./src/config/models ──
 __factories["./src/config/models"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * The model profile — the one dated table behind every model name, price,
    * context window and cache minimum SigMap prints (#688, #778).
@@ -4905,7 +4914,7 @@ __factories["./src/config/models"] = function(module, exports) {
    * Precedence is config over shipped for every field. A config value of the
    * wrong type is ignored rather than trusted, so a typo cannot blank a price.
    *
-   * @param {object} [config] - merged SigMap config (or nothing for the shipped profile)
+   * @param {Record<string, any>} [config] - merged SigMap config (or nothing for the shipped profile)
    * @returns {{
    *   asOf: string, asOfSource: 'shipped'|'config',
    *   models: Object<string, {vendor:string|null, tier:string|null, inputPerMtok:number|null,
@@ -4971,9 +4980,9 @@ __factories["./src/config/models"] = function(module, exports) {
   /**
    * Look a model name up in a profile, through aliases, ignoring case.
    *
-   * @param {object} profile - from resolveProfile
+   * @param {ReturnType<typeof resolveProfile>} profile - from resolveProfile
    * @param {string} name
-   * @returns {{ id: string, model: object }|null} null when the name is unknown
+   * @returns {{ id: string, model: Record<string, any> }|null} null when the name is unknown
    */
   function lookup(profile, name) {
     const key = _key(name);
@@ -4987,7 +4996,7 @@ __factories["./src/config/models"] = function(module, exports) {
    * otherwise every tiered model in the profile. Only priced models qualify, so
    * every name returned is one `gain --model` accepts.
    *
-   * @param {object} profile
+   * @param {ReturnType<typeof resolveProfile>} profile
    * @param {string} tier - one of TIER_ORDER
    * @returns {string[]} model ids, in table order
    */
@@ -5036,7 +5045,7 @@ __factories["./src/config/models"] = function(module, exports) {
    * raise it: declaring a 1M-window model is not a request for a larger
    * always-on context file, while declaring a small one is a hard constraint.
    *
-   * @param {object} config - merged SigMap config
+   * @param {Record<string, any>} config - merged SigMap config
    * @returns {{ limit: number, source: 'config'|'roster'|'default', model: string|null }}
    */
   function contextLimit(config) {
@@ -5053,7 +5062,7 @@ __factories["./src/config/models"] = function(module, exports) {
    * characters; without a per-model factor the count is the chars/4 estimate
    * and must be labelled as one.
    *
-   * @param {object} profile
+   * @param {ReturnType<typeof resolveProfile>} profile
    * @param {string} name - model name or alias
    * @returns {{ charsPerToken: number, estimated: boolean, scale: number, label: string }}
    *   `scale` converts a chars/4 token count to this model's count.
@@ -5069,7 +5078,7 @@ __factories["./src/config/models"] = function(module, exports) {
 
   /**
    * Age of a profile against a clock.
-   * @param {object} profile
+   * @param {ReturnType<typeof resolveProfile>} profile
    * @param {number} [nowMs] - injectable clock
    * @returns {{ days: number, stale: boolean }}
    */
@@ -5095,6 +5104,9 @@ __factories["./src/config/models"] = function(module, exports) {
 // ── ./src/config/tune ──
 __factories["./src/config/tune"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * sigmap tune — deterministic config optimizer (F2, #514).
    *
@@ -27086,7 +27098,7 @@ __factories["./src/judge/context-source"] = function(module, exports) {
    * @param {string} cwd
    * @param {object} [config] loaded sigmap config (reads `srcDirs`, `exclude`)
    * @param {{honorOverlay?: boolean}} [opts] count files the live overlay describes as fresh
-   * @returns {{ stale: boolean, ageHours: number, newest: string }|null} null when
+   * @returns {{ stale: boolean, gapMs: number, ageHours: number, newest: string }|null} null when
    *   freshness cannot be established (unreadable context, no source files found)
    */
   function contextStaleness(contextFile, cwd, config, opts) {
@@ -32134,6 +32146,9 @@ __factories["./src/plan/verify-plan"] = function(module, exports) {
 // ── ./src/retrieval/bare-files ──
 __factories["./src/retrieval/bare-files"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Path-only entries for source files the extractors read nothing from.
    *
@@ -32206,6 +32221,9 @@ __factories["./src/retrieval/bare-files"] = function(module, exports) {
 // ── ./src/retrieval/bm25 ──
 __factories["./src/retrieval/bm25"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * SigMap identifier-aware BM25 re-ranker (zero dependencies, deterministic).
    *
@@ -32474,7 +32492,9 @@ __factories["./src/retrieval/bm25"] = function(module, exports) {
    * @param {number} [opts.bodyWeight] with `own`: the field's weight (default BODY_WEIGHT)
    * @param {'count'|'ignore'} [opts.bodyLength] with `own`: whether body words lengthen the
    *        document for BM25's length normalisation (default BODY_LENGTH)
-   * @returns {Array<object & { score: number }>}
+   * @param {number} [opts.docWeight] module-doc field weight (default DOC_WEIGHT)
+   * @param {Map<string, any>} [opts.expansions] repo-mined synonym map (retrieval.minedExpansions)
+   * @returns {Array<{ file: string, sigs: string[], score: number } & Record<string, any>>}
    */
   function bm25rank(query, candidates, opts) {
     if (!Array.isArray(candidates) || candidates.length === 0) return [];
@@ -32573,6 +32593,9 @@ __factories["./src/retrieval/bm25"] = function(module, exports) {
 // ── ./src/retrieval/body-words ──
 __factories["./src/retrieval/body-words"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Body words (retrieval only, retrieval.bodyWords — on by default since v8.75.0): for each indexed file, the rare words of its source that its signature entry does not carry. Fed to BM25 in a field of their own (weight and length: BODY_WEIGHT and BODY_LENGTH in bm25.js) so a question in the words a file's body uses can reach a file whose signatures never say them. Zero-dependency, deterministic, bundle-safe.
    *
@@ -32860,7 +32883,7 @@ __factories["./src/retrieval/body-words"] = function(module, exports) {
    *
    * @param {string} cwd
    * @param {Map<string, string[]>} index
-   * @param {object} [config] an already-loaded config; read from `cwd` when it names no `retrieval`
+   * @param {Record<string, any>} [config] an already-loaded config; read from `cwd` when it names no `retrieval`
    * @returns {Map<string, string>|null}
    */
   function forRepo(cwd, index, config) {
@@ -32878,6 +32901,9 @@ __factories["./src/retrieval/body-words"] = function(module, exports) {
 // ── ./src/retrieval/enrich-from-maps ──
 __factories["./src/retrieval/enrich-from-maps"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Retrieval surface-enrichment (#488, §7.4 Retrieval ceiling — opt-in via
    * `retrieval.surfaceEnrichment`, measure-gated).
@@ -32937,6 +32963,9 @@ __factories["./src/retrieval/enrich-from-maps"] = function(module, exports) {
 // ── ./src/retrieval/mined-expansions ──
 __factories["./src/retrieval/mined-expansions"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   const fs = require('fs');
   const path = require('path');
   const { tokenize, EXPANSIONS, stripAnchor } = __require('./src/retrieval/bm25');
@@ -33088,6 +33117,9 @@ __factories["./src/retrieval/mined-expansions"] = function(module, exports) {
 // ── ./src/retrieval/module-doc ──
 __factories["./src/retrieval/module-doc"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Module-level documentation extractor (retrieval only).
    *
@@ -33212,6 +33244,9 @@ __factories["./src/retrieval/module-doc"] = function(module, exports) {
 // ── ./src/retrieval/ranker ──
 __factories["./src/retrieval/ranker"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * SigMap zero-dependency relevance ranker.
    *
@@ -33229,6 +33264,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
    *   // results: [{ file, score, sigs, tokens }]
    */
 
+  const path = require('path');
   const { loadWeights } = __require('./src/learning/weights');
   const { tokenize, STOP_WORDS } = __require('./src/retrieval/tokenizer');
   const { bm25rank, MODULE_DOC_RE, stem } = __require('./src/retrieval/bm25');
@@ -33517,7 +33553,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
    * @param {string}   filePath   - relative file path (e.g. 'src/extractors/python.js')
    * @param {string[]} sigs       - signature strings for this file
    * @param {string[]} queryTokens - pre-tokenized query
-   * @param {object}   weights
+   * @param {Record<string, any>}   weights
    * @returns {{ score: number, signals: { exactToken: number, symbolMatch: number, prefixMatch: number, pathMatch: number, penalty: number } }}
    */
   function scoreFile(filePath, sigs, queryTokens, weights, wants, pathIdf) {
@@ -33596,7 +33632,9 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
    * @param {number}  [opts.topK=10]               - max results to return
    * @param {number}  [opts.recencyBoost=1.5]       - multiplier for recent files
    * @param {Set<string>} [opts.recencySet]         - set of recently-changed file paths
-   * @param {object}  [opts.weights]               - override scoring weights
+   * @param {Record<string, any>}  [opts.weights]               - override scoring weights
+   * @param {boolean} [opts.learned=true]          - apply local learned weights when false is not set
+   * @param {number}  [opts.nearMiss=5]            - number of near-miss items under opts.explain
    * @param {string}  [opts.cwd]                   - project root for learned ranking weights
    * @param {{ forward: Map<string,string[]> }} [opts.graph] - dependency graph for neighbor boost
    * @param {{ forward: Map<string,string[]> }} [opts.callGraph] - file-level call-graph edges
@@ -33617,7 +33655,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
    *        successive bonus scaled by `decay`. The first bonus is never damped. No rule is
    *        switched on by any config: the option exists so `run-graph-damping-sweep.mjs` can
    *        measure one, and the measured result is in docs-vp/guide/retrieval-benchmark.md.
-   * @returns {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: object }[]}
+   * @returns {Array<{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }> & { nearMiss?: any[], tokenCoverage?: any[], pathIdf?: Map<string, number>, totalCandidates?: number, indexSize?: number }}
    */
   function rank(query, sigIndex, opts) {
     if (!query || typeof query !== 'string') return [];
@@ -33713,7 +33751,6 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
     // Hop 2: add hop2 amount to neighbors of hop1 files (with decay)
     // Hub suppression: files with high fanout (>20%) are not boosted
     if (graph && cwd) {
-      const path = require('path');
       // Every graph node is keyed by `path.normalize(p).toLowerCase()` (see
       // normalizePath in src/graph/builder.js and src/graph/call-graph.js).
       // Lookups MUST use the same key space: a bare path.resolve() preserves
@@ -33801,7 +33838,6 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
     // dispatch). Single hop; seeds snapshotted first so boosts never cascade.
     const callGraph = (opts && opts.callGraph && opts.callGraph.forward instanceof Map) ? opts.callGraph : null;
     if (callGraph && cwd) {
-      const path = require('path');
       // buildCallFileGraph keys by a CASE-PRESERVING path.resolve, unlike the
       // import graph builder which lowercases — hence the dual-form probe.
       const keyToIdx = new Map();
@@ -33827,7 +33863,6 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
     // files — a tie-breaker among matches, never a way to surface non-matches.
     const centrality = (opts && opts.centrality instanceof Map && opts.centrality.size > 0) ? opts.centrality : null;
     if (centrality && cwd) {
-      const path = require('path');
       for (const entry of scored) {
         if (entry.score <= 0) continue;
         const abs = path.resolve(cwd, entry.file);
@@ -33879,6 +33914,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
     // selection (#776). Those callers filter at their own selection boundary.
     const keepZero = !!(opts && opts.includeZeroScore);
     const ranked = keepZero ? scored : scored.filter((e) => e.score > 0);
+    /** @type {any} */
     const out = ranked.slice(0, topK);
 
     // Explain surfaces (#813), attached as ARRAY PROPERTIES so the return value
@@ -34154,7 +34190,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
   /**
    * Format ranked results as a markdown table string.
    *
-   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: object }[]} results
+   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }[]} results
    * @param {string} query
    * @returns {string}
    */
@@ -34199,7 +34235,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
   /**
    * Format ranked results as a structured JSON-serialisable object.
    *
-   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: object }[]} results
+   * @param {{ file: string, score: number, sigs: string[], tokens: number, intent: string, signals: Record<string, any> }[]} results
    * @param {string} query
    * @returns {object}
    */
@@ -34255,7 +34291,7 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
    * Opt-in: `rank()` only attaches these surfaces under `opts.explain`, so
    * default output is untouched.
    *
-   * @param {Array} results - the array returned by rank(query, index, { explain: true })
+   * @param {any} results - the array returned by rank(query, index, { explain: true })
    * @param {string} query
    * @returns {string}
    */
@@ -34368,6 +34404,9 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
 // ── ./src/retrieval/selection-quality ──
 __factories["./src/retrieval/selection-quality"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Honesty checks on an `ask` selection (#806).
    *
@@ -34476,6 +34515,9 @@ __factories["./src/retrieval/selection-quality"] = function(module, exports) {
 // ── ./src/retrieval/sig-index-store ──
 __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Complete, unbudgeted signature index for retrieval.
    *
@@ -34515,9 +34557,9 @@ __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
    * Persist the complete signature index.
    *
    * @param {string} cwd
-   * @param {Array<{filePath: string, sigs: string[]}>} fileEntries - every
+   * @param {Array<{filePath: string, sigs: string[], more?: string[]}>} fileEntries - every
    *        extracted entry, BEFORE applyTokenBudget has dropped or collapsed any.
-   * @param {{ version?: string, bare?: string[] }} [opts] `bare`: project-relative paths of
+   * @param {{ version?: string, bare?: string[], startedAt?: number }} [opts] `bare`: project-relative paths of
    *        source files the extractors read nothing from (src/retrieval/bare-files.js). They are
    *        kept in a field of their own, so `files` stays exactly what it was.
    * @returns {{ path: string, files: number }}
@@ -34656,6 +34698,9 @@ __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
 // ── ./src/retrieval/tokenizer ──
 __factories["./src/retrieval/tokenizer"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * SigMap zero-dependency tokenizer.
    * Splits code identifiers: camelCase, snake_case, kebab-case, PascalCase,
@@ -34714,6 +34759,9 @@ __factories["./src/retrieval/tokenizer"] = function(module, exports) {
 // ── ./src/retrieval/with-source ──
 __factories["./src/retrieval/with-source"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * `ask --with-source` — give back the bodies, not the files (#814).
    *
@@ -34834,7 +34882,7 @@ __factories["./src/retrieval/with-source"] = function(module, exports) {
    * Reuses the same reverse-dependency walk as `--impact`, so `ask --with-source`
    * and `sigmap --impact <file>` cannot disagree about who depends on what.
    *
-   * @returns {Array<{ file:string, direct:number, total:number }>}
+   * @returns {Array<{ file:string, direct:number, total:number, graph?:string, language?:string }>}
    */
   function blastRadius(cwd, files, opts = {}) {
     const limit = opts.limit || DEFAULT_BLAST_FILES;
@@ -34862,6 +34910,8 @@ __factories["./src/retrieval/with-source"] = function(module, exports) {
    * @param {object} [opts]
    * @param {number} [opts.budgetTokens=0] token ceiling for the bodies; 0 or less
    *   admits nothing and is reported as such rather than silently ignored.
+   * @param {number} [opts.maxPerFile] max symbols per file
+   * @param {number} [opts.maxSymbols] max total symbols
    * @returns {{
    *   text: string, included: number, skipped: number, candidates: number,
    *   spentTokens: number, budgetTokens: number, truncated: boolean,
@@ -41585,6 +41635,9 @@ __factories["./src/util/vendored-dir"] = function(module, exports) {
 // ── ./src/verify/arity ──
 __factories["./src/verify/arity"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Arity-checked verification (D1, #529).
    *
@@ -41791,6 +41844,9 @@ __factories["./src/verify/arity"] = function(module, exports) {
 // ── ./src/verify/closest-match ──
 __factories["./src/verify/closest-match"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Closest-match suggestions for the Hallucination Guard (v6.15.0).
    *
@@ -41991,6 +42047,9 @@ __factories["./src/verify/closest-match"] = function(module, exports) {
 // ── ./src/verify/code-calls ──
 __factories["./src/verify/code-calls"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Bare calls in the code of an answer (#989).
    *
@@ -42218,6 +42277,9 @@ __factories["./src/verify/code-calls"] = function(module, exports) {
 // ── ./src/verify/coverage ──
 __factories["./src/verify/coverage"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * What a `verify` run checked, what it could not, and whether the index it read
    * can be trusted (#989, #1007).
@@ -42266,8 +42328,8 @@ __factories["./src/verify/coverage"] = function(module, exports) {
    * Whether the index verify reads is there and current.
    *
    * @param {string} cwd
-   * @param {object} summary a `verify()` summary
-   * @param {object} [config] loaded sigmap config (reads `srcDirs`, `exclude`)
+   * @param {Record<string, any>} summary a `verify()` summary
+   * @param {Record<string, any>} [config] loaded sigmap config (reads `srcDirs`, `exclude`)
    * @returns {{ state: 'ok'|'missing'|'stale', symbolsRan?: boolean, warning: string|null }}
    */
   function indexState(cwd, summary, config) {
@@ -42296,9 +42358,9 @@ __factories["./src/verify/coverage"] = function(module, exports) {
   /**
    * The coverage of one run, as plain data (it goes into `--json` too).
    *
-   * @param {object} summary a `verify()` summary
+   * @param {Record<string, any>} summary a `verify()` summary
    * @param {{ state: string }} index from `indexState`
-   * @returns {{ claims: object, checked: string[], notChecked: string[], index: string, vacuous: boolean }}
+   * @returns {{ claims: Record<string, any>, checked: string[], notChecked: string[], index: string, vacuous: boolean }}
    */
   function coverageOf(summary, index) {
     const checks = (summary && summary.checks) || {};
@@ -42358,7 +42420,7 @@ __factories["./src/verify/coverage"] = function(module, exports) {
 
   /**
    * The listing of calls in code that were found nowhere, or no lines when there are none.
-   * @param {object} summary a `verify()` summary
+   * @param {Record<string, any>} summary a `verify()` summary
    */
   function notFoundLines(summary) {
     const calls = (summary && summary.callsNotFound) || [];
@@ -42397,6 +42459,9 @@ __factories["./src/verify/coverage"] = function(module, exports) {
 // ── ./src/verify/globals ──
 __factories["./src/verify/globals"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Language globals the Hallucination Guard must never flag (#777).
    *
@@ -42579,6 +42644,9 @@ __factories["./src/verify/globals"] = function(module, exports) {
 // ── ./src/verify/hallucination-guard ──
 __factories["./src/verify/hallucination-guard"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Hallucination Guard — deterministic core (Reliable MVP, v6.15.0).
    *
@@ -42795,9 +42863,15 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
    * @param {string} cwd
    * @param {object} [opts]
    * @param {Set<string>} [opts.symbolSet]      override known symbols
+   * @param {Set<string>} [opts.fileBasenames]  override lowercase file basenames
    * @param {Array}       [opts.symbolCandidates] override { name, file, line } list
    * @param {Array<string>} [opts.fileCandidates]  override repo file paths (suggestions)
+   * @param {Record<string, any>|null} [opts.arityIndex] override arity index
    * @param {Set<string>} [opts.deps]           override package deps
+   * @param {Array<Record<string, any>>} [opts.libraries] override installed libraries
+   * @param {Set<string>} [opts.libSymbols]     override installed-library symbol set
+   * @param {boolean}     [opts.libIndex]       false skips installed-library indexing
+   * @param {string}      [opts.version]        sigmap version tag for library cache
    * @param {Map}         [opts.libraryNames]   override fully-read library name sets (lib-index `known`)
    * @param {Set<string>} [opts.scripts]        override package.json script names
    * @param {boolean}     [opts.hasPkg]         whether a package.json exists
@@ -43209,6 +43283,9 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
 // ── ./src/verify/imports ──
 __factories["./src/verify/imports"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Local import resolution and named-import validity (J3 · D1, #909).
    *
@@ -43354,7 +43431,10 @@ __factories["./src/verify/imports"] = function(module, exports) {
     return ctx._py;
   }
 
-  /** `import a.b.c` / `from a.b import x` — the module path, absolute. */
+  /**
+   * `import a.b.c` / `from a.b import x` — the module path, absolute.
+   * @returns {{ status: 'resolved'|'unresolved'|'unknown', via?: string, file?: string }}
+   */
   function resolvePyModule(ctx, dotted) {
     const py = pyIndex(ctx);
     const segs = dotted.split('.');
@@ -43375,7 +43455,10 @@ __factories["./src/verify/imports"] = function(module, exports) {
     return { status: 'unresolved' };
   }
 
-  /** `from .x.y import z` / `from ..x import z` — relative to a file we cannot know. */
+  /**
+   * `from .x.y import z` / `from ..x import z` — relative to a file we cannot know.
+   * @returns {{ status: 'resolved'|'unresolved'|'unknown', via?: string, file?: string }}
+   */
   function resolvePyRelative(ctx, module) {
     const rest = module.replace(/^\.+/, '');
     if (!rest) return { status: 'resolved', via: 'package' };
@@ -43473,7 +43556,10 @@ __factories["./src/verify/imports"] = function(module, exports) {
     }
   }
 
-  /** A Go import path: local to a module, standard library, required, or unknown. */
+  /**
+   * A Go import path: local to a module, standard library, required, or unknown.
+   * @returns {{ status: 'resolved'|'unresolved'|'unknown', via?: string, file?: string }}
+   */
   function resolveGoImport(ctx, importPath) {
     let best = null;
     for (const m of goModules(ctx)) {
@@ -43593,6 +43679,9 @@ __factories["./src/verify/imports"] = function(module, exports) {
 // ── ./src/verify/lib-index ──
 __factories["./src/verify/lib-index"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Local-library signature index (v9.0 G5/D5 — the private-API grounding moat).
    *
@@ -44283,6 +44372,9 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
 // ── ./src/verify/parsers ──
 __factories["./src/verify/parsers"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Parsers for the Hallucination Guard (verify-ai-output).
    *
@@ -44685,6 +44777,9 @@ __factories["./src/verify/parsers"] = function(module, exports) {
 // ── ./src/verify/source-confirm ──
 __factories["./src/verify/source-confirm"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Source-confirmed symbols (#914, closes #910).
    *
@@ -44909,6 +45004,9 @@ __factories["./src/verify/source-confirm"] = function(module, exports) {
 // ── ./src/verify/stdlib-names ──
 __factories["./src/verify/stdlib-names"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Standard-library names a snippet may call without showing the import (#989).
    *

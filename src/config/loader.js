@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 const fs = require('fs');
@@ -47,7 +48,7 @@ function isPlainObject(value) {
 /**
  * A remote base never says which program SigMap runs, nor where it writes its output.
  * Applied to every copy of it, fetched or cached.
- * @param {object} base - parsed remote config (changed in place and returned)
+ * @param {Record<string, any>} base - parsed remote config (changed in place and returned)
  */
 function stripRemoteCommands(base) {
   const exactness = base.exactness;
@@ -145,7 +146,7 @@ const _deprecationWarned = new Set();
 
 /**
  * Warn, once per process, for each deprecated retrieval signal a config turns on.
- * @param {object|undefined} source a config object (user config or an `extends` base)
+ * @param {Record<string, any>|undefined} source a config object (user config or an `extends` base)
  */
 function warnDeprecatedSignals(source) {
   const retrieval = source && source.retrieval;
@@ -356,10 +357,10 @@ const JVM_MAX_DEPTH = 12;
 /**
  * Raise `maxDepth` to the JVM depth when the layout needs it (#590).
  * An explicit user value always wins, including a deliberately shallow one.
- * @param {object} cfg   resolved config (mutated and returned)
+ * @param {Record<string, any>} cfg   resolved config (mutated and returned)
  * @param {string} cwd
  * @param {boolean} userSetDepth
- * @returns {object} cfg
+ * @returns {Record<string, any>} cfg
  */
 function _applyJvmDepth(cfg, cwd, userSetDepth) {
   if (!userSetDepth && cfg.maxDepth < JVM_MAX_DEPTH && _isJvmLayout(cwd)) {
@@ -372,7 +373,7 @@ function _applyJvmDepth(cfg, cwd, userSetDepth) {
  * Load and merge configuration for a given working directory.
  *
  * @param {string} cwd - Project root directory
- * @returns {object} Merged config (DEFAULTS + user overrides)
+ * @returns {Record<string, any>} Merged config (DEFAULTS + user overrides)
  */
 function loadConfig(cwd) {
   const configPath = path.join(cwd, 'gen-context.config.json');

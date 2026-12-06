@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 /**
@@ -48,8 +49,8 @@ const NOT_FOUND_HEADING = 'called in code but not found in the repo or installed
  * Whether the index verify reads is there and current.
  *
  * @param {string} cwd
- * @param {object} summary a `verify()` summary
- * @param {object} [config] loaded sigmap config (reads `srcDirs`, `exclude`)
+ * @param {Record<string, any>} summary a `verify()` summary
+ * @param {Record<string, any>} [config] loaded sigmap config (reads `srcDirs`, `exclude`)
  * @returns {{ state: 'ok'|'missing'|'stale', symbolsRan?: boolean, warning: string|null }}
  */
 function indexState(cwd, summary, config) {
@@ -78,9 +79,9 @@ function indexState(cwd, summary, config) {
 /**
  * The coverage of one run, as plain data (it goes into `--json` too).
  *
- * @param {object} summary a `verify()` summary
+ * @param {Record<string, any>} summary a `verify()` summary
  * @param {{ state: string }} index from `indexState`
- * @returns {{ claims: object, checked: string[], notChecked: string[], index: string, vacuous: boolean }}
+ * @returns {{ claims: Record<string, any>, checked: string[], notChecked: string[], index: string, vacuous: boolean }}
  */
 function coverageOf(summary, index) {
   const checks = (summary && summary.checks) || {};
@@ -140,7 +141,7 @@ function detailLines(coverage) {
 
 /**
  * The listing of calls in code that were found nowhere, or no lines when there are none.
- * @param {object} summary a `verify()` summary
+ * @param {Record<string, any>} summary a `verify()` summary
  */
 function notFoundLines(summary) {
   const calls = (summary && summary.callsNotFound) || [];
