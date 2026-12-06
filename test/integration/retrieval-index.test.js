@@ -15,24 +15,12 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { execSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 const GEN_CONTEXT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-idx-'));
@@ -301,7 +289,3 @@ test('A14: intent detection is multi-label and does not shadow', () => {
   assert.strictEqual(detectIntent('rank files'), detectIntents('rank files')[0],
     'primary label must be the head of the multi-label list');
 });
-
-console.log('');
-console.log(`retrieval-index: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

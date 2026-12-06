@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -16,11 +17,6 @@ const SCRIPT = path.join(ROOT, 'gen-context.js');
 const { reviewPr, isSigmapOutput } = require(path.join(ROOT, 'src/review/review-pr'));
 const { buildPrEvidence, formatPrEvidenceMarkdown } = require(path.join(ROOT, 'src/review/pr-evidence'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 // ── reviewPr (pure) ─────────────────────────────────────────────────────────
 test('missing-tests: source changed without matching test', () => {
@@ -376,6 +372,3 @@ test('CLI: review-pr --markdown emits the PR Evidence Report', () => {
     assert.strictEqual(res.status, 1, 'auth.js with no test → finding → exit 1');
   });
 });
-
-console.log(`\nreview-pr: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

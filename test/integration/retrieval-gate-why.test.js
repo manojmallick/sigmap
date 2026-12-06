@@ -3,6 +3,7 @@
 // The retrieval gate's per-split report: miss classes, per-task ranks, JSON, saved account, signal arms. Runs the real script against a throwaway repository.
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -11,14 +12,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const GATE = path.join(ROOT, 'scripts/run-retrieval-gate.mjs');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 const tmpDirs = [];
 
@@ -75,7 +68,8 @@ const gate = (data, args) => spawnSync('node', [GATE, ...args], {
   cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26, env: Object.assign({}, process.env, { SIGMAP_RETRIEVAL_DATA: data }),
 });
 
-(async () => {
+nodeTest("retrieval-gate-why", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const data = dataRoot();
 
   await test('without a flag the report has no attribution and no signal arms, and records nothing', () => {
@@ -179,6 +173,4 @@ const gate = (data, args) => spawnSync('node', [GATE, ...args], {
   });
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

@@ -17,6 +17,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -26,12 +27,6 @@ const ROOT = path.join(__dirname, '..', '..');
 const CLI = path.join(ROOT, 'gen-context.js');
 const sbom = require(path.join(ROOT, 'src/deps/sbom'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 function withRepo(files, fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-sbom-'));
@@ -316,7 +311,3 @@ test('normalizeVersion rejects wildcards outright', () => {
     assert.strictEqual(sbom.isExactVersion(w), false, w);
   }
 });
-
-console.log('');
-console.log(`sbom: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

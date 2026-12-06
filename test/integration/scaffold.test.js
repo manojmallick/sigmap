@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -16,11 +17,6 @@ const SCRIPT = path.join(ROOT, 'gen-context.js');
 const { proposeScaffold, HARD_FLOOR, DEFAULT_THRESHOLD } =
   require(path.join(ROOT, 'src/scaffold/propose'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 function withRepo(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scaffold-'));
@@ -149,6 +145,3 @@ test('CLI: scaffold with no name exits 1 with usage', () => {
     assert.ok(/usage/.test(res.stderr));
   });
 });
-
-console.log(`\nscaffold: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

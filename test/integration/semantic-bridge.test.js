@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -17,11 +18,6 @@ const ts = require(path.join(ROOT, 'src/extractors/typescript.js'));
 const { bm25rank } = require(path.join(ROOT, 'src/retrieval/bm25.js'));
 const { inspectMemory, clearMemory } = require(path.join(ROOT, 'src/session/memory-inspect.js'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 // ── B1a: doc-comment hints ──────────────────────────────────────────────────
 
@@ -155,6 +151,3 @@ test('CLI: `sigmap memory` runs and --help documents it', () => {
   assert.ok(/memory\s+List cross-session stores/.test(help), '--help missing memory');
   fs.rmSync(dir, { recursive: true, force: true });
 });
-
-console.log(`\n  semantic-bridge: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

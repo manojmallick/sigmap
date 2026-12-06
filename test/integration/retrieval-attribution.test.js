@@ -3,6 +3,7 @@
 // Miss classes, word evidence and the grep scan: attribution, vocabulary, autopsy and grep-baseline libraries.
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -10,14 +11,6 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '../..');
 const LIB = path.join(ROOT, 'scripts/lib');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 const tmpDirs = [];
 function tmp(prefix) {
@@ -32,7 +25,8 @@ function ranking(n) {
 }
 const names = (n) => new Set(Array.from({ length: n }, (_, i) => `f${String(i + 1).padStart(2, '0')}`));
 
-(async () => {
+nodeTest("retrieval-attribution", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const attr = await import(path.join(LIB, 'attribution.mjs'));
   const vocab = await import(path.join(LIB, 'corpus-vocabulary.mjs'));
   const autopsy = await import(path.join(LIB, 'autopsy.mjs'));
@@ -302,6 +296,4 @@ const names = (n) => new Set(Array.from({ length: n }, (_, i) => `f${String(i + 
   });
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

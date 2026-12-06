@@ -22,6 +22,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -30,11 +31,6 @@ const { execFileSync, spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const WF = path.join(ROOT, '.github', 'workflows');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 /**
  * Pull the `run:` block of a named step out of a workflow, without a YAML
@@ -280,6 +276,3 @@ test('CI runs for a PR whose base is another feature branch', () => {
   assert.ok(!/branches:/.test(body),
     'a branches filter on pull_request skips stacked PRs entirely — they can never go green');
 });
-
-console.log(`\n  release-automation: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

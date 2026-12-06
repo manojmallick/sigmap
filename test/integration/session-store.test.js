@@ -27,6 +27,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -34,17 +35,6 @@ const { spawn } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 const store = require(path.join(ROOT, 'src', 'session', 'store'));
-
-let passed = 0;
-let failed = 0;
-const pending = [];
-
-function test(name, fn) {
-  pending.push(Promise.resolve().then(fn).then(
-    () => { console.log(`  PASS  ${name}`); passed++; },
-    (err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; },
-  ));
-}
 
 function tmp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-session-'));
@@ -419,10 +409,4 @@ test('a cache category nobody reported is null, never 0, and sums stay floors', 
   const roll = store.readEvents(cwd).events.find((e) => e.kind === 'rollup');
   assert.deepStrictEqual(roll.usage, { in: 2, out: 2, cacheRead: 7, cacheWrite: null });
   assert.deepStrictEqual(roll.unreported, ['cacheRead', 'cacheWrite']);
-});
-
-Promise.all(pending).then(() => {
-  console.log('');
-  console.log(`[session-store.test.js] ${passed} passed, ${failed} failed`);
-  if (failed > 0) process.exit(1);
 });

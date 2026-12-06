@@ -7,6 +7,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -20,11 +21,6 @@ const java = require(path.join(ROOT, 'src/extractors/java.js'));
 const { computeCentrality } = require(path.join(ROOT, 'src/graph/centrality.js'));
 const { rank } = require(path.join(ROOT, 'src/retrieval/ranker.js'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 // ── B1b: Go doc hints ───────────────────────────────────────────────────────
 
@@ -215,6 +211,3 @@ test('--query: centrality signal appears only when retrieval.centralityBlend is 
     assert.ok(on.stdout.includes('"centrality"'), 'centrality signal missing with config on');
   }, { retrieval: { centralityBlend: true } });
 });
-
-console.log(`\n  semantic-bridge-2: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

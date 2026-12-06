@@ -12,6 +12,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -24,19 +25,6 @@ const { rank, formatRankTable, formatExplainTable, DEFAULT_WEIGHTS } = require(p
 const fileClass = require(path.join(ROOT, 'src/util/file-class'));
 const { stem } = require(path.join(ROOT, 'src/retrieval/bm25'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 /** The gin shape from #808: implementation, tests, a root README and CI. */
 function ginIndex() {
@@ -334,6 +322,3 @@ test('CLI: --explain <file> still works as the file-explain alias', () => {
   assert.strictEqual(r.code, 0, `exited ${r.code}: ${r.stdout.slice(0, 300)}`);
   assert.ok(!/## Explain: /.test(r.stdout), 'the file alias must not render the ranking diagnostic');
 });
-
-console.log(`\nranker-honesty: ${passed} passed, ${failed} failed`);
-process.exit(failed === 0 ? 0 : 1);

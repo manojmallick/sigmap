@@ -10,25 +10,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const { DEFAULTS } = require('../../src/config/defaults');
 const { loadConfig } = require('../../src/config/loader');
 
 const ROOT = path.resolve(__dirname, '../..');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -107,8 +95,3 @@ test('srcDirs exclude unnecessary paths', () => {
   assert(!srcDirs.includes('.git'), 'should not include .git');
   assert(!srcDirs.includes('dist'), 'should not include dist');
 });
-
-// ──────────────────────────────────────────────────────────────────────────
-
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed === 0 ? 0 : 1);

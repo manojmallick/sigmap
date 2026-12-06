@@ -7,6 +7,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -14,19 +15,6 @@ const { execSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-surgical-'));
@@ -157,6 +145,3 @@ test('--mode index materially collapses real anchored JavaScript (issue #223)', 
     assert.ok(/handleRequest0\s+:\d+-\d+/.test(out), 'index mode must keep symbol + anchor');
   });
 });
-
-console.log(`\n${passed} passed, ${failed} failed\n`);
-if (failed > 0) process.exit(1);

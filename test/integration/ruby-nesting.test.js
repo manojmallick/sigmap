@@ -30,17 +30,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 const { spawnSync } = require('child_process');
 const { extract } = require('../../src/extractors/ruby');
 const { getLines } = require('../../src/mcp/handlers');
 
-let passed = 0;
-let failed = 0;
-let skipped = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 // These cases pin WHICH symbols are listed and under which owner; the `:start-end` anchors the
 // extractor now adds (#975) are pinned in ruby-anchors.test.js, so they are stripped here.
 const unanchor = (sig) => sig.replace(/\s{2}:\d+-\d+$/, '');
@@ -805,8 +799,7 @@ test('get_lines with an anchor returns exactly one symbol, from its keyword to i
 
 const ruby = spawnSync('ruby', ['-e', 'puts RUBY_VERSION'], { encoding: 'utf8' });
 if (ruby.error || ruby.status !== 0) {
-  console.log('  SKIP  every case agrees with Ripper (ruby is not on PATH)');
-  skipped++;
+  test('every emitted anchor is a range Ripper reports for the same kind and name', { skip: 'ruby is not on PATH' }, () => {});
 } else {
   test('every emitted anchor is a range Ripper reports for the same kind and name', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-rbripper-'));
@@ -836,6 +829,3 @@ if (ruby.error || ruby.status !== 0) {
     }
   });
 }
-
-console.log(`\nruby-nesting: ${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}`);
-process.exit(failed > 0 ? 1 : 0);

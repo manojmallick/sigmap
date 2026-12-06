@@ -8,6 +8,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
@@ -17,11 +18,6 @@ const README = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 const { TOOLS } = require(path.join(ROOT, 'src/mcp/tools.js'));
 const { listAdapters } = require(path.join(ROOT, 'packages/adapters/index.js'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const help = execFileSync(process.execPath, [path.join(ROOT, 'gen-context.js'), '--help'], { encoding: 'utf8' });
 
@@ -93,6 +89,3 @@ test('README verify sample uses the messages `sigmap verify` really prints', () 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-
-console.log(`\nsurface-docs: ${pass} passed, ${fail} failed`);
-process.exit(fail > 0 ? 1 : 0);

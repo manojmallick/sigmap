@@ -9,6 +9,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,12 +19,6 @@ const ROOT = path.join(__dirname, '..', '..');
 const CLI = path.join(ROOT, 'gen-context.js');
 const { parseIndex } = require(path.join(ROOT, 'src/scip/reader'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 // ── protobuf wire writer (inverse of src/scip/reader.js) ───────────────────
 function varint(n) {
@@ -134,6 +129,3 @@ test('quality guard: a sparse index entry is refused, regex kept, no label', () 
   assert.ok(/Widget/.test(out), 'regex output must be retained');
   assert.ok(!/toolchain=/.test(out), 'a refused result must not label the header');
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

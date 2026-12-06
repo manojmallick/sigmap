@@ -42,6 +42,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -54,11 +55,6 @@ const capture = require(path.join(ROOT, 'src', 'session', 'capture'));
 const store = require(path.join(ROOT, 'src', 'session', 'store'));
 const { diagnose } = require(path.join(ROOT, 'src', 'doctor', 'diagnose'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; } catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 function tmp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-hook-'));
@@ -631,7 +627,3 @@ test('hostile transcript strings reach no terminal, summary or instruction file 
   assert.ok(agents.startsWith('# Agents\n\nhuman\n'));
   assert.ok(!agents.includes('INJECTED') || !/^INJECTED/m.test(agents), 'the injected line is not a line of its own');
 });
-
-console.log('');
-console.log(`[session-hook.test.js] ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

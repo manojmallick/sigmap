@@ -7,6 +7,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -21,11 +22,6 @@ const { squeezeJsonPayload } = require(path.join(ROOT, 'src/squeeze/jsonpayload'
 const { squeeze, shouldPrompt } = require(path.join(ROOT, 'src/squeeze/index'));
 const nudge = require(path.join(ROOT, 'src/nudge'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 // ── classify ──────────────────────────────────────────────────────────────
 test('classify: Node stack trace', () => {
@@ -263,6 +259,3 @@ test('CLI squeeze --response (no value): errors with usage', () => {
   assert.strictEqual(res.status, 1);
   assert.ok(/Usage: sigmap squeeze --response/.test(res.stderr));
 });
-
-console.log(`\nsqueeze: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

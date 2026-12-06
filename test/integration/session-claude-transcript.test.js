@@ -31,6 +31,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -40,11 +41,6 @@ const { parseTranscript } = require(path.join(ROOT, 'src', 'session', 'claude-tr
 const capture = require(path.join(ROOT, 'src', 'session', 'capture'));
 const store = require(path.join(ROOT, 'src', 'session', 'store'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; } catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 function tmp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-transcript-'));
@@ -333,7 +329,3 @@ test('SessionEnd still records the end when the usage event cannot be written', 
   assert.strictEqual(s.ended, true);
   assert.strictEqual(s.usage, null);
 });
-
-console.log('');
-console.log(`[session-claude-transcript.test.js] ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

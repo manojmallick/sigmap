@@ -23,14 +23,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const { spawn, spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..', '..');
-let passed = 0;
-let failed = 0;
-async function test(name, fn) {
-  try { await fn(); console.log(`  PASS  ${name}`); passed++; } catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const hyphen = (s) => s.replace(/−/g, '-'); // the pages print U+2212 for a minus; the scripts print a hyphen
@@ -110,7 +106,8 @@ const tree = (dir) => {
   return out;
 };
 
-(async () => {
+nodeTest("setup-table", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const cb = await import('../../benchmarks/agent-study/confirm-bar.mjs');
   const { resolveProfile } = require(path.join(ROOT, 'src', 'mcp', 'profile.js'));
   const { NOT_CHECKED } = require(path.join(ROOT, 'src', 'verify', 'coverage.js'));
@@ -468,7 +465,4 @@ const tree = (dir) => {
       assert.strictEqual(fresh.length, 7, 'a new server process advertises the seven of core');
     });
   });
-
-  console.log(`\nsetup-table: ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})().catch((e) => { console.error(e); process.exit(1); });
+});

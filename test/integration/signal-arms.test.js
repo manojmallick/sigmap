@@ -3,6 +3,7 @@
 // Signal arms: the per-task comparison against plain and the xrepo gate's --signals report.
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -11,14 +12,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const XREPO = path.join(ROOT, 'scripts/run-xrepo-gate.mjs');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 const tmpDirs = [];
 const tmp = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); tmpDirs.push(d); return d; };
@@ -29,7 +22,8 @@ const filler = (n, from = 1) => Array.from({ length: n }, (_, i) => `x${from + i
 /** `file` placed at 1-based `rank` among fillers. */
 const at = (file, rank) => { const l = filler(60); l[rank - 1] = file; return l; };
 
-(async () => {
+nodeTest("signal-arms", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const arms = await import(path.join(ROOT, 'scripts/lib/signal-arms.mjs'));
 
   // ── comparing arms ─────────────────────────────────────────────────────────
@@ -229,6 +223,4 @@ const at = (file, rank) => { const l = filler(60); l[rank - 1] = file; return l;
   });
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

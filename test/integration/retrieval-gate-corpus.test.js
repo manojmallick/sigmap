@@ -12,6 +12,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -19,12 +20,6 @@ const { execFileSync, spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-gate-corpus-'));
 const repo = path.join(base, 'repo');
@@ -108,6 +103,3 @@ try {
 } finally {
   fs.rmSync(base, { recursive: true, force: true });
 }
-
-console.log(`\nretrieval-gate-corpus: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

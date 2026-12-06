@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -10,19 +11,6 @@ const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
 const { classify, classifyAll } = require('../../src/routing/classifier');
 const { TIERS, formatRoutingSection } = require('../../src/routing/hints');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempProject(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cf-routing-'));
@@ -302,7 +290,3 @@ test('get_routing returns helpful message when no context file', () => {
     assert.ok(text.includes('gen-context.js'), 'Should mention gen-context.js');
   });
 });
-
-console.log('');
-console.log(`routing: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

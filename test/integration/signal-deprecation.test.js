@@ -3,20 +3,13 @@
 // Deprecated retrieval signals: the once-per-process notice from loadConfig, and the config reference that says which keys are going.
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../..');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 const tmpDirs = [];
 const tmp = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); tmpDirs.push(d); return d; };
@@ -35,7 +28,8 @@ function warned(fn) {
   return warnings;
 }
 
-(async () => {
+nodeTest("signal-deprecation", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const { loadConfig } = require(path.join(ROOT, 'src/config/loader'));
 
   await test('a signal that earned no keep warns once per process when a config turns it on, and still works', () => {
@@ -78,6 +72,4 @@ function warned(fn) {
   });
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

@@ -9,6 +9,7 @@
 const { execSync } = require('child_process');
 const path = require('path');
 const assert = require('assert');
+const { test } = require('node:test');
 
 const ROOT = path.resolve(__dirname, '../..');
 
@@ -29,43 +30,43 @@ function run(args) {
 // ── --suggest-tool tests ─────────────────────────────────────────────────────
 
 // powerful: security audit
-{
+test('--suggest-tool: security audit → powerful', () => {
   const r = run('--suggest-tool "security audit of the auth module"');
   assert.ok(r.stdout.includes('powerful'), '--suggest-tool: security audit → powerful');
-}
+});
 
 // powerful: multi-file
-{
+test('--suggest-tool: multi-file refactor → powerful', () => {
   const r = run('--suggest-tool "multi-file refactor across the payments service"');
   assert.ok(r.stdout.includes('powerful'), '--suggest-tool: multi-file refactor → powerful');
-}
+});
 
 // fast: typo in yaml
-{
+test('--suggest-tool: typo in yaml → fast', () => {
   const r = run('--suggest-tool "fix a typo in the .yaml config"');
   assert.ok(r.stdout.includes('fast'), '--suggest-tool: typo in yaml → fast');
-}
+});
 
 // fast: dockerfile
-{
+test('--suggest-tool: dockerfile change → fast', () => {
   const r = run('--suggest-tool "add a new stage to the dockerfile"');
   assert.ok(r.stdout.includes('fast'), '--suggest-tool: dockerfile change → fast');
-}
+});
 
 // balanced: unit tests
-{
+test('--suggest-tool: write unit tests → balanced', () => {
   const r = run('--suggest-tool "write unit tests for the parser module"');
   assert.ok(r.stdout.includes('balanced'), '--suggest-tool: write unit tests → balanced');
-}
+});
 
 // balanced: implement feature
-{
+test('--suggest-tool: implement feature → balanced', () => {
   const r = run('--suggest-tool "implement the user notification feature"');
   assert.ok(r.stdout.includes('balanced'), '--suggest-tool: implement feature → balanced');
-}
+});
 
 // --json output shape
-{
+test('--suggest-tool --json output shape', () => {
   const r = run('--suggest-tool "owasp compliance audit" --json');
   assert.strictEqual(r.code, 0, '--suggest-tool --json exits 0');
   let parsed;
@@ -74,34 +75,34 @@ function run(args) {
   assert.ok(parsed.label, '--suggest-tool --json: label present');
   assert.ok(parsed.models, '--suggest-tool --json: models present');
   assert.ok(parsed.costHint, '--suggest-tool --json: costHint present');
-}
+});
 
 // missing description → non-zero exit
-{
+test('--suggest-tool with no description exits non-zero', () => {
   const r = run('--suggest-tool');
   assert.notStrictEqual(r.code, 0, '--suggest-tool with no description exits non-zero');
-}
+});
 
 // empty-string description → non-zero exit
-{
+test('--suggest-tool with empty description exits non-zero', () => {
   const r = run('--suggest-tool ""');
   assert.notStrictEqual(r.code, 0, '--suggest-tool with empty description exits non-zero');
-}
+});
 
 // ── --health tests ────────────────────────────────────────────────────────────
 
 // text output contains expected fields
-{
+test('--health text output contains expected fields', () => {
   const r = run('--health');
   assert.strictEqual(r.code, 0, '--health exits 0');
   assert.ok(r.stdout.includes('score'), '--health text: score present');
   assert.ok(r.stdout.includes('grade'), '--health text: grade present');
   assert.ok(r.stdout.includes('token reduction'), '--health text: token reduction line present');
   assert.ok(r.stdout.includes('days since regen'), '--health text: days since regen line present');
-}
+});
 
 // --json output shape
-{
+test('--health --json output shape', () => {
   const r = run('--health --json');
   assert.strictEqual(r.code, 0, '--health --json exits 0');
   let parsed;
@@ -112,31 +113,29 @@ function run(args) {
   assert.ok('daysSinceRegen' in parsed, '--health --json: daysSinceRegen field present');
   assert.ok('totalRuns' in parsed, '--health --json: totalRuns field present');
   assert.ok('overBudgetRuns' in parsed, '--health --json: overBudgetRuns field present');
-}
+});
 
 // score must be 0–100
-{
+test('--health --json: score in 0-100 range', () => {
   const r = run('--health --json');
   const parsed = JSON.parse(r.stdout.trim());
   assert.ok(
     typeof parsed.score === 'number' && parsed.score >= 0 && parsed.score <= 100,
     '--health --json: score in 0-100 range',
   );
-}
+});
 
 // grade must be one of A/B/C/D
-{
+test('--health --json: grade is A/B/C/D', () => {
   const r = run('--health --json');
   const parsed = JSON.parse(r.stdout.trim());
   assert.ok(['A', 'B', 'C', 'D'].includes(parsed.grade), '--health --json: grade is A/B/C/D');
-}
+});
 
 // totalRuns must be a non-negative integer
-{
+test('--health --json: totalRuns and overBudgetRuns are non-negative ints', () => {
   const r = run('--health --json');
   const parsed = JSON.parse(r.stdout.trim());
   assert.ok(Number.isInteger(parsed.totalRuns) && parsed.totalRuns >= 0, '--health --json: totalRuns is non-negative int');
   assert.ok(Number.isInteger(parsed.overBudgetRuns) && parsed.overBudgetRuns >= 0, '--health --json: overBudgetRuns is non-negative int');
-}
-
-console.log('\nsystem: 15 passed, 0 failed');
+});

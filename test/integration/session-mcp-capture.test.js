@@ -22,6 +22,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -31,19 +32,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 const store = require(path.join(ROOT, 'src', 'session', 'store'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function project(config) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-mcpcap-'));
@@ -194,7 +182,3 @@ test('a client name that matches no declaration still gets a usable agent', () =
   assert.ok(s.agent && s.agent !== 'unknown', `agent: ${s.agent}`);
   assert.ok(/^visualst-mcp-/.test(s.id), s.id);
 });
-
-console.log('');
-console.log(`[session-mcp-capture.test.js] ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

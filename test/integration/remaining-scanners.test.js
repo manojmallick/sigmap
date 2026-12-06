@@ -26,16 +26,12 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../..');
 const { extractFile } = require(path.join(ROOT, 'src', 'extractors', 'dispatch'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const bare = (sigs) => sigs.map((s) => s.replace(/\s+:\d+-\d+$/, ''));
 const one = (file, src) => {
@@ -181,6 +177,3 @@ test('every language in the adversarial ledger is now clean', () => {
   assert.deepStrictEqual(dirty, [],
     `still carrying defects: ${dirty.join(', ')} — clear them or explain why they remain`);
 });
-
-console.log(`\n  remaining-scanners: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

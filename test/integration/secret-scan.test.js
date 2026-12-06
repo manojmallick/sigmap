@@ -1,23 +1,11 @@
 'use strict';
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 
 const { scan } = require('../../src/security/scanner');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // --- AWS Access Key ---
 test('AWS Access Key is redacted', () => {
@@ -145,7 +133,3 @@ test('quoted secrets in signatures are still redacted', () => {
   assert.strictEqual(redacted, true);
   assert.ok(safe[0].includes('[REDACTED'), safe[0]);
 });
-
-console.log('');
-console.log(`secret-scan: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

@@ -18,6 +18,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
@@ -28,11 +29,6 @@ const LLMS = fs.readFileSync(path.join(ROOT, 'llms.txt'), 'utf8');
 // (The legacy docs/index.html this used to read was retired in #930.)
 const HOME_MD = fs.readFileSync(path.join(ROOT, 'docs-vp/index.md'), 'utf8');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 // Slice the "## What is SigMap?" section (up to the next "## ") so framing
 // checks are scoped to the headline region, not the whole README.
@@ -100,6 +96,3 @@ test('README documents the shipped evidence + doctor commands', () => {
   assert.ok(README.includes('sigmap evidence'), 'README missing "sigmap evidence"');
   assert.ok(README.includes('sigmap doctor'), 'README missing "sigmap doctor"');
 });
-
-console.log(`\nrepositioning: ${pass} passed, ${fail} failed`);
-process.exit(fail > 0 ? 1 : 0);

@@ -30,6 +30,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs     = require('fs');
 const path   = require('path');
 const { spawnSync } = require('child_process');
@@ -37,19 +38,6 @@ const { spawnSync } = require('child_process');
 const ROOT   = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -511,8 +499,3 @@ test('data holder: the entity is still retrievable by its own symbol', () => {
   assert.ok(results.length > 0 && results[0].score > 0,
     'demoting must not make the symbol unfindable — that was the bug #552 fixed');
 });
-
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-
-if (failed > 0) process.exit(1);

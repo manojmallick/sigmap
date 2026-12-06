@@ -26,6 +26,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -39,19 +40,6 @@ const render = require(path.join(ROOT, 'src', 'session', 'render'));
 const capabilities = require(path.join(ROOT, 'src', 'session', 'capabilities'));
 const dashboard = require(path.join(ROOT, 'src', 'format', 'dashboard'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function tmp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-report-'));
@@ -343,7 +331,3 @@ test('dashboard: sessions and coverage panels, escaped, and an empty store says 
   assert.ok(h.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(/\[measured\]|measured/.test(h) && /table as of 2026-10-04/.test(h));
 });
-
-console.log('');
-console.log(`[session-report.test.js] ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

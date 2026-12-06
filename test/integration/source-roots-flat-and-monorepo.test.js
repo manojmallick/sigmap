@@ -12,6 +12,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -26,19 +27,6 @@ const { outsideSrcDirs } = require(path.join(ROOT, 'src/analysis/coverage-score'
 const { PENALTY_DIRS } = require(path.join(ROOT, 'src/discovery/source-root-scorer'));
 const { diagnose } = require(path.join(ROOT, 'src/doctor/diagnose'));
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function tmp(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-roots-'));
@@ -327,6 +315,3 @@ test('#781 roots output names the evidence', () => {
   assert.ok(/Monorepo:\s*yes/.test(r.out), `expected a yes verdict on this repo:\n${r.out.slice(0, 400)}`);
   assert.ok(/layout: \d+ manifests/.test(r.out), `output must name the evidence:\n${r.out.slice(0, 400)}`);
 });
-
-console.log(`\nsource-roots-flat-and-monorepo: ${passed} passed, ${failed} failed`);
-process.exit(failed === 0 ? 0 : 1);

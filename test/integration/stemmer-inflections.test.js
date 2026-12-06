@@ -20,6 +20,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -29,12 +30,6 @@ const { stem, tokenize, STOP } = require(path.join(ROOT, 'src/retrieval/bm25'));
 const { rank } = require(path.join(ROOT, 'src/retrieval/ranker'));
 const mined = require(path.join(ROOT, 'src/retrieval/mined-expansions'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 console.log('[stemmer-inflections.test.js] inflection conflation (#875)');
 console.log('');
@@ -232,7 +227,3 @@ test('#875 a mined-expansions cache written by the old stemmer is rebuilt, not r
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
-
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

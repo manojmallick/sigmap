@@ -16,6 +16,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -25,12 +26,6 @@ const ROOT = path.join(__dirname, '..', '..');
 const CLI = path.join(ROOT, 'gen-context.js');
 const { buildSigIndex } = require(path.join(ROOT, 'src/retrieval/ranker'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /** A repo with two modules; returns its path. */
 function repo() {
@@ -109,6 +104,3 @@ test('regenerating with the same strategy keeps its splits', () => {
   assert.deepStrictEqual(splits(dir), first, 'a same-strategy regeneration lost its own splits');
   assert.ok(first.length > 0, 'expected per-module splits to exist');
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

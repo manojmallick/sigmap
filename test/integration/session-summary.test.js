@@ -24,6 +24,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -33,12 +34,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 const store = require(path.join(ROOT, 'src', 'session', 'store'));
 const summary = require(path.join(ROOT, 'src', 'session', 'summary'));
-
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; } catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 function tmp() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-summary-'));
@@ -321,7 +316,3 @@ test('the header is bounded however long the branch name is', () => {
   const odd = summary.buildSummary(cwd, { ...OPTS, branch: 'we ird\tbranch`$(x)' }).text.split('\n')[0];
   assert.match(odd, /· we_ird_branch___x_@abc1234 ·/, 'anything outside a git ref\'s characters is replaced');
 });
-
-console.log('');
-console.log(`[session-summary.test.js] ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

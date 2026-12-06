@@ -21,17 +21,12 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const { rank } = require(path.join(ROOT, 'src/retrieval/ranker'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const CWD = path.join('/tmp', 'sigmap-order-test');
 const abs = (rel) => path.resolve(CWD, rel);
@@ -99,6 +94,3 @@ test('hop-2 boost on a positively-scored file still applies', () => {
       `${label}: src/e.js scores on its own and is 2 hops from the seed — it must keep its hop-2 boost`);
   }
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

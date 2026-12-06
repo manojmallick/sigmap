@@ -34,15 +34,8 @@ const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../..');
+const { test: nodeTest } = require('node:test');
 const SCRIPT = path.join(ROOT, 'scripts/check-runtime-change.mjs');
-
-let pass = 0, fail = 0, skip = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); pass++; })
-    .catch((e) => { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; });
-}
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-rc-'));
 let n = 0;
@@ -98,7 +91,8 @@ function bump(dir, to) {
   write(dir, 'benchmarks/report.json', '{}\n');
 }
 
-(async () => {
+nodeTest('runtime-change', async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const { runtimeChange, previousReleaseTag, RUNTIME, SHIPPED_NON_RUNTIME, MANIFEST_FIELDS } = await import('../../scripts/check-runtime-change.mjs');
 
   // ── what counts as a runtime change ───────────────────────────────────────
@@ -313,11 +307,8 @@ function bump(dir, to) {
       }
     });
   } else {
-    skip++;
-    console.log('  SKIP  this repository\'s own tags are not fetched here (the fixture tests above carry the weight)');
+    await t.test("this repository's own tags are not fetched here (the fixture tests above carry the weight)", { skip: 'release tags not fetched' }, () => {});
   }
 
   fs.rmSync(tmp, { recursive: true, force: true });
-  console.log(`\nruntime-change: ${pass} passed, ${fail} failed${skip ? `, ${skip} skipped` : ''}`);
-  process.exit(fail > 0 ? 1 : 0);
-})();
+});

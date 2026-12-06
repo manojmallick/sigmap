@@ -3,6 +3,7 @@
 // The benchmark guide's "Where the misses come from": every figure in it is a saved report's, and its claims are the grid's.
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
@@ -10,14 +11,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const json = (rel) => JSON.parse(read(rel));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 const guide = read('docs-vp/guide/retrieval-benchmark.md');
 const start = guide.indexOf('## Where the misses come from');
@@ -40,7 +33,8 @@ const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st'
 const signed = (n) => `${n >= 0 ? '+' : ''}${n}`;
 const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 
-(async () => {
+nodeTest("retrieval-diagnosis-guide", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const xb = json('benchmarks/xrepo-baseline.json');
   const rb = json('benchmarks/retrieval-baseline.json');
   const au = json('benchmarks/reports/honest-autopsy.json');
@@ -303,7 +297,4 @@ const WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'e
     assert.ok(/--save/.test(scripts['benchmark:honest']), 'benchmark:honest saves, which is why the autopsy is not run through it');
     assert.ok(!/benchmark:honest -- --autopsy/.test(section), 'the section must not send a reader to save the honest report from an arbitrary layout');
   });
-
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
-})();
+});

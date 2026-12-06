@@ -20,6 +20,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -28,11 +29,6 @@ const { execFileSync, spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 /** stdout + stderr — the `--diff` summary and risk table go to stderr. */
 const run = (dir, args) => {
@@ -202,8 +198,3 @@ test('a symbol called only from outside srcDirs is not reported as zero-risk', (
   assert.ok(/lower bound/.test(out) && /searched src/.test(out),
     `must disclose that only srcDirs was searched: ${out}`);
 });
-
-// ---------------------------------------------------------------------------
-
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail === 0 ? 0 : 1);

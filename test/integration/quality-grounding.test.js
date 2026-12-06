@@ -19,18 +19,12 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '../..');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); pass++; })
-    .catch((e) => { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; });
-}
 
 // Signature shapes that the old keyword allowlist could not see.
 const IDENTIFIER_FIRST = [
@@ -40,7 +34,8 @@ const IDENTIFIER_FIRST = [
   ['JS assignment', 'handler = (req, res) => {}'],
 ];
 
-(async () => {
+nodeTest("quality-grounding", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const { countSignatureLines, countContextLines } =
     await import('../../scripts/lib/signature-count.mjs');
 
@@ -150,7 +145,4 @@ const IDENTIFIER_FIRST = [
     assert.ok(/contextLines > 0/.test(src) && /process\.exit\(1\)/.test(src),
       'no zero-grounding guard — the R undercount could publish again');
   });
-
-  console.log(`\n  quality-grounding: ${pass} passed, ${fail} failed`);
-  process.exit(fail ? 1 : 0);
-})().catch((e) => { console.error(e); process.exit(1); });
+});

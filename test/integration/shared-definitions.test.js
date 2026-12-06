@@ -23,6 +23,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -33,11 +34,6 @@ const GEN = path.join(ROOT, 'gen-context.js');
 const COV = require(path.join(ROOT, 'src', 'analysis', 'coverage-score'));
 const USAGE_SRC = require(path.join(ROOT, 'src', 'tracking', 'usage-source'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const source = fs.readFileSync(GEN, 'utf8');
 const CLI = source.slice(source.indexOf('// ═══ END SIGMAP BUNDLED MODULES ═══'));
@@ -222,7 +218,3 @@ test('every reduction surface reads through the shared source', () => {
     assert.strictEqual(typeof USAGE_SRC[fn], 'function', `usage-source must export ${fn}`);
   }
 });
-
-console.log('');
-console.log(`  shared-definitions: ${pass} passed, ${fail} failed`);
-if (fail > 0) process.exit(1);

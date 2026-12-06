@@ -15,6 +15,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -24,12 +25,6 @@ const ROOT = path.join(__dirname, '..', '..');
 const GATE = path.join(ROOT, 'scripts', 'run-source-root-gate.mjs');
 const BASELINE = path.join(ROOT, 'benchmarks', 'source-root-baseline.json');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /** Run the gate with `benchmarks/repos` pointed at a throwaway tree. */
 function runGate(args, cwd) {
@@ -143,7 +138,3 @@ test('npm exposes the gate as a validate script', () => {
   assert.ok(/--gate/.test(pkg.scripts['validate:source-roots']),
     'the validate script must enforce, not just report');
 });
-
-console.log('');
-console.log(`source-root-gate: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

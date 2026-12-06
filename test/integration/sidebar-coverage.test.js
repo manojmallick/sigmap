@@ -17,6 +17,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs     = require('fs');
 const path   = require('path');
 
@@ -24,12 +25,6 @@ const ROOT      = path.resolve(__dirname, '../..');
 const CONFIG    = path.join(ROOT, 'docs-vp', '.vitepress', 'config.mts');
 const GUIDE_DIR = path.join(ROOT, 'docs-vp', 'guide');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /** The sidebar array literal, bracket-matched so the nested item arrays are included. */
 function sidebarSource(src) {
@@ -86,8 +81,3 @@ test('every sidebar guide link resolves to a page that exists', () => {
   assert.deepStrictEqual(missing, [],
     `these sidebar links point at no guide page: ${missing.join(', ')}`);
 });
-
-console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-
-if (failed > 0) process.exit(1);

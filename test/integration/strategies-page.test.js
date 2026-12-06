@@ -29,16 +29,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const { pathToFileURL } = require('url');
 
 const ROOT = path.join(__dirname, '..', '..');
-let passed = 0;
-let failed = 0;
-async function test(name, fn) {
-  try { await fn(); console.log(`  PASS  ${name}`); passed++; } catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const num = (n) => Number(n).toLocaleString('en-US');
@@ -78,7 +74,8 @@ const project = (strategy, extra = {}, { alpha = 30, beta = 30, perFile = 6 } = 
 const sections = (text) => (text.match(/^### /gm) || []).length;
 const indexHash = (ctx) => { const j = JSON.parse(ctx.read('.context/sig-index.json')); return crypto.createHash('sha256').update(JSON.stringify([Object.entries(j.files).sort(), j.bare])).digest('hex').slice(0, 16); };
 
-(async () => {
+nodeTest("strategies-page", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   // ---------------------------------------------------------------------------
   // 1. The page and the data
   // ---------------------------------------------------------------------------
@@ -383,7 +380,4 @@ const indexHash = (ctx) => { const j = JSON.parse(ctx.read('.context/sig-index.j
     assert.deepStrictEqual(aggregate(fp.repos), aggregate(JSON.parse(JSON.stringify(fp.repos))));
     for (const s of Object.values(agg.always_on)) for (const x of Object.values(s)) assert.ok(x.min <= x.median && x.median <= x.max && x.n === agg.repos);
   });
-
-  console.log(`\nstrategies-page: ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-})().catch((e) => { console.error(e); process.exit(1); });
+});

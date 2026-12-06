@@ -6,24 +6,12 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execSync } = require('child_process');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -274,11 +262,3 @@ test('hot-cold: bundled MCP server finds cold signatures (issue #201)', () => {
   assert.ok(text.includes('### src/cold.js'), 'bundled MCP must include the cold file path');
   assert.ok(text.includes('coldOnlyFn'), 'bundled MCP must include cold symbol signatures');
 });
-
-// ---------------------------------------------------------------------------
-// Summary
-// ---------------------------------------------------------------------------
-
-console.log('');
-console.log(`strategy: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

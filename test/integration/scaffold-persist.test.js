@@ -6,6 +6,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -15,11 +16,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 const { renderScaffoldMarkdown, scaffoldPath } = require(path.join(ROOT, 'src/scaffold/persist'));
 
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 function withRepo(naming, fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scaffold-persist-'));
@@ -80,6 +76,3 @@ test('CLI: --json persists too and reports persistedTo', () => {
     assert.ok(fs.existsSync(path.join(dir, '.context', 'scaffold', 'latest.md')));
   });
 });
-
-console.log(`\nscaffold-persist: ${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

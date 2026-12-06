@@ -21,6 +21,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -29,12 +30,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const { resolveSourceRoots } = require(path.join(ROOT, 'src/discovery/source-root-resolver'));
 const { detectMonorepo, workspaceMarker } = require(path.join(ROOT, 'src/discovery/monorepo'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 function tmp(files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-roots-lang-'));
@@ -218,6 +213,3 @@ test('control: an Elixir file in a JS project does not move its roots', () => {
   const r = roots(tmp(files));
   assert.strictEqual(r[0], 'src', JSON.stringify(r));
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

@@ -11,14 +11,9 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const { extract } = require('../../src/extractors/javascript');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 test('a @returns hint binds to the immediately following declaration only', () => {
   const src = [
@@ -58,6 +53,3 @@ test('docblock-dense input extracts in linear-ish time', () => {
   assert.ok(Array.isArray(sigs) && sigs.length > 0);
   assert.ok(elapsed < 5000, `extraction took ${elapsed}ms — quadratic scanning is back`);
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

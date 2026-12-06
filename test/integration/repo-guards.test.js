@@ -10,6 +10,7 @@
  */
 
 const assert = require('assert');
+const { test, after } = require('node:test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -18,13 +19,6 @@ const { execFileSync, spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const ZERO = path.join(ROOT, 'scripts', 'check-zero-deps.mjs');
 const CLEAN = path.join(ROOT, 'scripts', 'check-clean-tree.mjs');
-
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}\n        ${err.message}`); failed++; }
-}
 
 const made = [];
 function tree(files) {
@@ -149,6 +143,6 @@ test('CI and test:ci remember the tree first, and check it last', () => {
   assert.strictEqual(script[script.length - 1], 'node scripts/check-clean-tree.mjs');
 });
 
-for (const dir of made) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
-console.log(`\nrepo-guards: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
+after(() => {
+  for (const dir of made) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
+});

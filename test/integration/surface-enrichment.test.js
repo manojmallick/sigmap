@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { spawnSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../gen-context.js');
@@ -19,19 +20,6 @@ const { collectRoutes, analyze } = require('../../src/map/route-table');
 const { enrichWithSurfaces } = require('../../src/retrieval/enrich-from-maps');
 const { rank, buildSigIndex } = require('../../src/retrieval/ranker');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 /** Express-style fixture: webhook route lives in a file whose sigs never say "webhook". */
 function withProject(fn, config) {
@@ -119,6 +107,3 @@ test('--query: route pseudo-sig appears only with retrieval.surfaceEnrichment on
     assert.ok(on.stdout.includes('route POST /api/payments/webhook'), 'pseudo-sig missing with config on');
   }, { retrieval: { surfaceEnrichment: true } });
 });
-
-console.log(`\nsurface-enrichment: ${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

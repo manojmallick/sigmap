@@ -21,6 +21,7 @@
  */
 
 const assert = require('assert');
+const { test: nodeTest } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -28,13 +29,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); pass++; })
-    .catch((e) => { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; });
-}
 
 /**
  * The single-line `run:` commands of one CI job, in order. A multi-line `run: |` block is provisioning (installing a tool the
@@ -53,7 +47,8 @@ function runLines(workflow, job) {
   return out;
 }
 
-(async () => {
+nodeTest("release-hygiene", async (t) => {
+  const test = (name, fn) => t.test(name, fn);
   const pkg = JSON.parse(read('package.json'));
   const contributing = read('CONTRIBUTING.md');
 
@@ -111,7 +106,4 @@ function runLines(workflow, job) {
     assert.ok(!cfg.some((l) => /^queries:/.test(l)), 'no `queries:` key: the default suite, as before');
     assert.ok(!cfg.some((l) => /^paths:/.test(l)), 'no `paths:` allow-list: it would narrow the scan to what it names');
   });
-
-  console.log(`\nrelease-hygiene: ${pass} passed, ${fail} failed`);
-  process.exit(fail > 0 ? 1 : 0);
-})();
+});
