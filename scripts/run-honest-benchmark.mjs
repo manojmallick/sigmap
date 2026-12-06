@@ -14,7 +14,10 @@
  * The baseline is implemented internally (pure Node fs scan — no ripgrep, no
  * child processes) so the benchmark is zero-dependency and deterministic.
  * Directories skipped mirror ripgrep defaults: VCS/vendor dirs plus top-level
- * directory patterns from the scanned repo's .gitignore.
+ * directory patterns from the scanned repo's .gitignore. Files SigMap itself
+ * wrote (.context/, the instruction files) are left out of the scan (#1103).
+ * A stronger one-shot baseline from the same scan, ranking by term rarity and
+ * path (scripts/lib/grep-baseline.mjs), is reported beside it.
  *
  * SigMap's side reads each repo's committed context output via
  * src/eval/runner.js — run scripts/run-retrieval-benchmark.mjs first if a
@@ -72,23 +75,25 @@ const taskFiles = fs.readdirSync(TASKS_DIR).filter((f) => f.endsWith('.jsonl')).
 const perRepo = [];
 const skipped = [];
 let nTasks = 0;
-const totals = { sigHit: 0, grepHit: 0, sigMrr: 0, grepMrr: 0 };
+const totals = { sigHit: 0, grepHit: 0, sigMrr: 0, grepMrr: 0, rarHit: 0, rarMrr: 0 };
 const autopsyRecords = []; // --autopsy: one per task
 const armParts = []; // --signals: one per repo
 let armFellBack = [];
 let polluted = { places: 0, polluted: 0 };
 
 // A3: per-split (easy/hard) and per-repo-size-bucket accumulators.
-const newAcc = () => ({ n: 0, sigHit: 0, grepHit: 0, sigMrr: 0, grepMrr: 0 });
+const newAcc = () => ({ n: 0, sigHit: 0, grepHit: 0, sigMrr: 0, grepMrr: 0, rarHit: 0, rarMrr: 0 });
 const splits = { easy: newAcc(), hard: newAcc() };
 const buckets = { small: newAcc(), medium: newAcc(), large: newAcc() };
-const accAdd = (acc, sigH, grepH, sigRr, grepRr) => {
+const accAdd = (acc, sigH, grepH, sigRr, grepRr, rarH, rarRr) => {
   acc.n++; acc.sigHit += sigH; acc.grepHit += grepH; acc.sigMrr += sigRr; acc.grepMrr += grepRr;
+  acc.rarHit += rarH; acc.rarMrr += rarRr;
 };
 const accSummary = (acc) => (acc.n === 0 ? null : {
   tasks: acc.n,
   sigmap: { hitAt5: round(acc.sigHit / acc.n), mrr: round(acc.sigMrr / acc.n) },
   grepBaseline: { hitAt5: round(acc.grepHit / acc.n), mrr: round(acc.grepMrr / acc.n) },
+  rarityBaseline: { hitAt5: round(acc.rarHit / acc.n), mrr: round(acc.rarMrr / acc.n) },
 });
 
 for (const f of taskFiles) {
@@ -103,14 +108,15 @@ for (const f of taskFiles) {
   }
 
   const tasks = loadTasks(path.join(TASKS_DIR, f));
-  const { ranked: grepRanked, filesScanned } = grepRank(repoPath, tasks);
+  const { ranked: grepRanked, rarityRanked, filesScanned } = grepRank(repoPath, tasks);
 
   if (AUTOPSY) {
     // The same question asked three ways: where SigMap ranks each answer (over its whole index, the
-    // way the honest side ranks), where the published grep scan does, and where the scan does with the
-    // files SigMap itself wrote left out of it — those hold every identifier in the repository.
+    // way the honest side ranks), where the published grep scan does (SigMap's own files left out),
+    // and where the scan published before #1103 did, counting those files — they hold every
+    // identifier in the repository. `cleanGrepRank` is the published scan, `grepRank` the old one.
     const isSigmapFile = sigmapOutputs(repoPath);
-    const { ranked: cleanRanked } = grepRank(repoPath, tasks, { skipFile: isSigmapFile });
+    const { ranked: ownFilesRanked } = grepRank(repoPath, tasks, { countSigmapFiles: true });
     const { docFreq, docCount } = docStats(sigIndex, repoPath);
     const attributed = attributeTasks({
       tasks: tasks.map((t) => ({ id: t.id, query: t.query, expected: t.expected_files || [] })),
@@ -126,11 +132,11 @@ for (const f of taskFiles) {
       const t = tasks.find((x) => x.id === a.id);
       autopsyRecords.push({
         repo: name, id: a.id, split: t.split === 'hard' ? 'hard' : 'easy', query: a.query, expected: a.expected,
-        sigRank: a.rank, grepRank: rankOf(grepRanked.get(a.id) || [], a.expected), cleanGrepRank: rankOf(cleanRanked.get(a.id) || [], a.expected),
+        sigRank: a.rank, grepRank: rankOf(ownFilesRanked.get(a.id) || [], a.expected), cleanGrepRank: rankOf(grepRanked.get(a.id) || [], a.expected),
         cls: a.cls, bucket: a.bucket, gap: a.gap, gapClass: a.gapClass,
       });
     }
-    const p = pollutedPlaces(tasks.map((t) => ({ top5: (grepRanked.get(t.id) || []).slice(0, 5) })), isSigmapFile);
+    const p = pollutedPlaces(tasks.map((t) => ({ top5: (ownFilesRanked.get(t.id) || []).slice(0, 5) })), isSigmapFile);
     polluted = { places: polluted.places + p.places, polluted: polluted.polluted + p.polluted };
   }
 
@@ -143,7 +149,7 @@ for (const f of taskFiles) {
   }
 
   const bucket = sizeBucket(filesScanned);
-  const row = { repo: name, tasks: tasks.length, sigHit: 0, grepHit: 0 };
+  const row = { repo: name, tasks: tasks.length, sigHit: 0, grepHit: 0, rarHit: 0 };
   for (const t of tasks) {
     const expected = t.expected_files || [];
     const split = t.split === 'hard' ? 'hard' : 'easy';
@@ -153,14 +159,20 @@ for (const f of taskFiles) {
     const grepH = scorer.hitAtK(grep, expected, 5);
     const sigRr = scorer.reciprocalRank(sig, expected);
     const grepRr = scorer.reciprocalRank(grep, expected);
+    const rar = rarityRanked.get(t.id) || [];
+    const rarH = scorer.hitAtK(rar, expected, 5);
+    const rarRr = scorer.reciprocalRank(rar, expected);
     row.sigHit += sigH;
     row.grepHit += grepH;
+    row.rarHit += rarH;
+    totals.rarHit += rarH ? 1 : 0;
+    totals.rarMrr += rarRr;
     totals.sigHit += sigH ? 1 : 0;
     totals.grepHit += grepH ? 1 : 0;
     totals.sigMrr += sigRr;
     totals.grepMrr += grepRr;
-    accAdd(splits[split], sigH, grepH, sigRr, grepRr);
-    accAdd(buckets[bucket], sigH, grepH, sigRr, grepRr);
+    accAdd(splits[split], sigH, grepH, sigRr, grepRr, rarH, rarRr);
+    accAdd(buckets[bucket], sigH, grepH, sigRr, grepRr, rarH, rarRr);
     nTasks++;
   }
   perRepo.push({
@@ -174,6 +186,7 @@ for (const f of taskFiles) {
     ...(repoPath === ROOT ? { selfRepo: true } : {}),
     sigmapHitAt5: round(row.sigHit / tasks.length),
     grepHitAt5: round(row.grepHit / tasks.length),
+    rarityHitAt5: round(row.rarHit / tasks.length),
   });
 }
 
@@ -184,13 +197,25 @@ if (nTasks === 0) {
 
 const sigHitAt5 = totals.sigHit / nTasks;
 const grepHitAt5 = totals.grepHit / nTasks;
+const rarityHitAt5 = totals.rarHit / nTasks;
+const splitSummaries = { easy: accSummary(splits.easy), hard: accSummary(splits.hard) };
+const bucketSummaries = { small: accSummary(buckets.small), medium: accSummary(buckets.medium), large: accSummary(buckets.large) };
+// Where the stronger baseline finds more answers than SigMap: every such split, size bucket and repo is named.
+const rarityAhead = [
+  ...Object.entries(splitSummaries).map(([k, a]) => [`split ${k}`, a]),
+  ...Object.entries(bucketSummaries).map(([k, a]) => [`repos ${k}`, a]),
+].filter(([, a]) => a && a.rarityBaseline.hitAt5 > a.sigmap.hitAt5)
+  .map(([label, a]) => ({ group: label, tasks: a.tasks, sigmapHitAt5: a.sigmap.hitAt5, rarityHitAt5: a.rarityBaseline.hitAt5 }))
+  .concat(perRepo.filter((r) => r.rarityHitAt5 > r.sigmapHitAt5)
+    .map((r) => ({ group: `repo ${r.repo}`, tasks: r.tasks, sigmapHitAt5: r.sigmapHitAt5, rarityHitAt5: r.rarityHitAt5 })));
 const report = {
   generated: new Date().toISOString(),
   methodology: {
     corpus: 'benchmarks/tasks/*.jsonl',
     scorer: 'src/eval/scorer.js hitAtK/reciprocalRank, k=5',
     sigmap: 'src/eval/runner.js buildSigIndex + rank over committed context output',
-    baseline: 'internal single-shot grep-agent: whole-repo term scan, ranked by distinct-term coverage then occurrences; skips VCS/vendor dirs + top-level .gitignore dirs; files ≤1MB, non-binary',
+    baseline: 'internal single-shot grep-agent: whole-repo term scan, ranked by distinct-term coverage then occurrences; skips VCS/vendor dirs + top-level .gitignore dirs + the files SigMap itself writes (.context/, instruction files; #1103); files ≤1MB, non-binary',
+    rarityBaseline: 'the same scan ranked by term rarity: each query term a file holds scores ln(1 + N/df) over the files scanned, and each term in its path scores it again, even one the content lacks; occurrences break ties (#1103, #1073)',
     note: 'Single-shot floor for agentic grep — a live agent iterates above this at the cost of extra turns and tokens.',
   },
   summary: {
@@ -200,12 +225,11 @@ const report = {
     grepBaseline: { hitAt5: round(grepHitAt5), mrr: round(totals.grepMrr / nTasks) },
     lift: round(grepHitAt5 > 0 ? sigHitAt5 / grepHitAt5 : 0, 2),
     deltaPts: round((sigHitAt5 - grepHitAt5) * 100, 1),
-    splits: { easy: accSummary(splits.easy), hard: accSummary(splits.hard) },
-    buckets: {
-      small: accSummary(buckets.small),
-      medium: accSummary(buckets.medium),
-      large: accSummary(buckets.large),
-    },
+    rarityBaseline: { hitAt5: round(rarityHitAt5), mrr: round(totals.rarMrr / nTasks) },
+    liftOverRarity: round(rarityHitAt5 > 0 ? sigHitAt5 / rarityHitAt5 : 0, 2),
+    rarityAhead,
+    splits: splitSummaries,
+    buckets: bucketSummaries,
   },
   repos: perRepo,
   skipped,
@@ -222,17 +246,18 @@ if (JSON_OUT) {
   console.log(JSON.stringify(signalsMerged ? { ...report, signals: { arms: signalsMerged, fellBack: armFellBack } } : report, null, 2));
 } else {
   const pct = (v) => `${(v * 100).toFixed(0)}%`.padStart(5);
-  console.log('\n  repo                 tasks  SigMap  grep-agent');
-  console.log('  -------------------- -----  ------  ----------');
+  console.log('\n  repo                 tasks  SigMap  grep-agent  rarity grep');
+  console.log('  -------------------- -----  ------  ----------  -----------');
   for (const r of perRepo) {
-    console.log(`  ${(r.repo + (r.selfRepo ? '*' : '')).padEnd(20)} ${String(r.tasks).padStart(5)}  ${pct(r.sigmapHitAt5)}  ${pct(r.grepHitAt5).padStart(9)}`);
+    console.log(`  ${(r.repo + (r.selfRepo ? '*' : '')).padEnd(20)} ${String(r.tasks).padStart(5)}  ${pct(r.sigmapHitAt5)}  ${pct(r.grepHitAt5).padStart(9)}  ${pct(r.rarityHitAt5).padStart(10)}`);
   }
   const s = report.summary;
   console.log(`\n  SigMap        hit@5 ${(s.sigmap.hitAt5 * 100).toFixed(1)}%   MRR ${s.sigmap.mrr.toFixed(3)}`);
   console.log(`  grep baseline hit@5 ${(s.grepBaseline.hitAt5 * 100).toFixed(1)}%   MRR ${s.grepBaseline.mrr.toFixed(3)}`);
   console.log(`  honest lift   ${s.lift}×  (+${s.deltaPts}pt over ${s.tasks} tasks, ${s.repos} repos)`);
+  console.log(`  rarity grep   hit@5 ${(s.rarityBaseline.hitAt5 * 100).toFixed(1)}%   MRR ${s.rarityBaseline.mrr.toFixed(3)}   (SigMap lift ${s.liftOverRarity}×)`);
   const line = (label, a) => a && console.log(
-    `  ${label.padEnd(13)} hit@5 ${(a.sigmap.hitAt5 * 100).toFixed(1)}%  MRR ${a.sigmap.mrr.toFixed(3)}  vs grep ${(a.grepBaseline.hitAt5 * 100).toFixed(1)}%  (${a.tasks} tasks)`);
+    `  ${label.padEnd(13)} hit@5 ${(a.sigmap.hitAt5 * 100).toFixed(1)}%  MRR ${a.sigmap.mrr.toFixed(3)}  vs grep ${(a.grepBaseline.hitAt5 * 100).toFixed(1)}%  rarity ${(a.rarityBaseline.hitAt5 * 100).toFixed(1)}%  (${a.tasks} tasks)`);
   line('split easy', s.splits.easy);
   line('split hard', s.splits.hard);
   line('repos small', s.buckets.small);
@@ -241,6 +266,9 @@ if (JSON_OUT) {
   if (perRepo.some((r) => r.selfRepo)) {
     console.log('  * self-repo task set — scored against the live SigMap repo; drifts with development by design');
   }
+  console.log(s.rarityAhead.length
+    ? `  rarity grep finds more than SigMap in: ${s.rarityAhead.map((g) => `${g.group} (${(g.rarityHitAt5 * 100).toFixed(0)}% vs ${(g.sigmapHitAt5 * 100).toFixed(0)}%)`).join(', ')}`
+    : '  rarity grep finds more than SigMap in: no split, size bucket or repo');
   for (const sk of skipped) console.log(`  [skipped] ${sk.repo}: ${sk.reason}`);
 }
 
@@ -262,15 +290,15 @@ if (signalsMerged && !JSON_OUT) {
 if (AUTOPSY && !JSON_OUT) {
   // The autopsy's own hit counts must be the table's, or it is describing another ranking.
   const counted = hitCounts(autopsyRecords);
-  if (counted.sigmap !== totals.sigHit || counted.grep !== totals.grepHit) {
-    console.error(`\n  --autopsy disagrees with the table: SigMap ${counted.sigmap} vs ${totals.sigHit}, grep ${counted.grep} vs ${totals.grepHit}`);
+  if (counted.sigmap !== totals.sigHit || counted.cleanGrep !== totals.grepHit) {
+    console.error(`\n  --autopsy disagrees with the table: SigMap ${counted.sigmap} vs ${totals.sigHit}, grep ${counted.cleanGrep} vs ${totals.grepHit}`);
     process.exit(1);
   }
   const pc = (n, d) => `${((100 * n) / d).toFixed(1)}%`;
   console.log('\n  autopsy: where SigMap and a whole-file grep scan disagree');
-  console.log(`\n    grep, as published                            ${counted.grep}/${counted.tasks} = ${pc(counted.grep, counted.tasks)}   (SigMap ${counted.sigmap}/${counted.tasks} = ${pc(counted.sigmap, counted.tasks)}, lift ${(counted.sigmap / counted.grep).toFixed(2)}x)`);
-  console.log(`    grep, SigMap's own files left out of the scan   ${counted.cleanGrep}/${counted.tasks} = ${pc(counted.cleanGrep, counted.tasks)}   (lift ${(counted.sigmap / counted.cleanGrep).toFixed(2)}x)`);
-  console.log(`    SigMap's output files held ${polluted.polluted} of the ${polluted.places} top-5 places in the published scan (.context/, copilot-instructions.md, ...): not answers, and they push answers out`);
+  console.log(`\n    grep, as published (SigMap's own files left out)   ${counted.cleanGrep}/${counted.tasks} = ${pc(counted.cleanGrep, counted.tasks)}   (SigMap ${counted.sigmap}/${counted.tasks} = ${pc(counted.sigmap, counted.tasks)}, lift ${(counted.sigmap / counted.cleanGrep).toFixed(2)}x)`);
+  console.log(`    grep counting SigMap's own files, as before #1103  ${counted.grep}/${counted.tasks} = ${pc(counted.grep, counted.tasks)}   (lift ${(counted.sigmap / counted.grep).toFixed(2)}x)`);
+  console.log(`    in that older scan SigMap's output files held ${polluted.polluted} of the ${polluted.places} top-5 places (.context/, copilot-instructions.md, ...): not answers, and they push answers out`);
 
   const missed = autopsyRecords.filter((r) => r.cls !== 'hit');
   const why = summarizeWhy(autopsyRecords.map((r) => ({ cls: r.cls, bucket: r.bucket })));
@@ -303,10 +331,10 @@ if (AUTOPSY && !JSON_OUT) {
     const counts = (recs) => { const x = crossTab(recs); return { both: x.both.length, sigmapOnly: x.sigmapOnly.length, grepOnly: x.grepOnly.length, neither: x.neither.length }; };
     const autopsyReport = {
       benchmark: 'honest-autopsy',
-      method: 'run-honest-benchmark.mjs --autopsy: SigMap scored without an import graph, against the published grep scan and against the same scan with the files SigMap itself writes left out',
+      method: 'run-honest-benchmark.mjs --autopsy: SigMap scored without an import graph, against the published grep scan (the files SigMap itself writes left out, since #1103) and against the older scan that counted them',
       tasks: counted.tasks,
       sigmapHits: counted.sigmap,
-      grepHits: { published: counted.grep, withoutSigmapFiles: counted.cleanGrep },
+      grepHits: { published: counted.cleanGrep, withoutSigmapFiles: counted.cleanGrep, countingSigmapFiles: counted.grep },
       sigmapFilesInGrepTop5: polluted,
       sigmapMisses: Object.fromEntries(why.rows.filter(([, n]) => n)),
       againstScanWithoutSigmapFiles: { allTasks: counts(autopsyRecords), hardSplit: counts(hardRecs) },

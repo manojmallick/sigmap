@@ -1,10 +1,11 @@
 {
-  "generated": "2026-12-01T12:12:23.168Z",
+  "generated": "2026-12-06T16:35:02.180Z",
   "methodology": {
     "corpus": "benchmarks/tasks/*.jsonl",
     "scorer": "src/eval/scorer.js hitAtK/reciprocalRank, k=5",
     "sigmap": "src/eval/runner.js buildSigIndex + rank over committed context output",
-    "baseline": "internal single-shot grep-agent: whole-repo term scan, ranked by distinct-term coverage then occurrences; skips VCS/vendor dirs + top-level .gitignore dirs; files ≤1MB, non-binary",
+    "baseline": "internal single-shot grep-agent: whole-repo term scan, ranked by distinct-term coverage then occurrences; skips VCS/vendor dirs + top-level .gitignore dirs + the files SigMap itself writes (.context/, instruction files; #1103); files ≤1MB, non-binary",
+    "rarityBaseline": "the same scan ranked by term rarity: each query term a file holds scores ln(1 + N/df) over the files scanned, and each term in its path scores it again, even one the content lacks; occurrences break ties (#1103, #1073)",
     "note": "Single-shot floor for agentic grep — a live agent iterates above this at the cost of extra turns and tokens."
   },
   "summary": {
@@ -15,11 +16,17 @@
       "mrr": 0.776
     },
     "grepBaseline": {
-      "hitAt5": 0.4,
-      "mrr": 0.185
+      "hitAt5": 0.456,
+      "mrr": 0.238
     },
-    "lift": 2.32,
-    "deltaPts": 52.8,
+    "lift": 2.04,
+    "deltaPts": 47.2,
+    "rarityBaseline": {
+      "hitAt5": 0.728,
+      "mrr": 0.491
+    },
+    "liftOverRarity": 1.27,
+    "rarityAhead": [],
     "splits": {
       "easy": {
         "tasks": 110,
@@ -28,8 +35,12 @@
           "mrr": 0.788
         },
         "grepBaseline": {
-          "hitAt5": 0.382,
-          "mrr": 0.178
+          "hitAt5": 0.445,
+          "mrr": 0.235
+        },
+        "rarityBaseline": {
+          "hitAt5": 0.745,
+          "mrr": 0.532
         }
       },
       "hard": {
@@ -40,7 +51,11 @@
         },
         "grepBaseline": {
           "hitAt5": 0.533,
-          "mrr": 0.236
+          "mrr": 0.26
+        },
+        "rarityBaseline": {
+          "hitAt5": 0.6,
+          "mrr": 0.191
         }
       }
     },
@@ -52,8 +67,12 @@
           "mrr": 0.962
         },
         "grepBaseline": {
-          "hitAt5": 0.615,
-          "mrr": 0.282
+          "hitAt5": 0.769,
+          "mrr": 0.371
+        },
+        "rarityBaseline": {
+          "hitAt5": 1,
+          "mrr": 0.647
         }
       },
       "medium": {
@@ -63,8 +82,12 @@
           "mrr": 0.738
         },
         "grepBaseline": {
-          "hitAt5": 0.442,
-          "mrr": 0.229
+          "hitAt5": 0.462,
+          "mrr": 0.25
+        },
+        "rarityBaseline": {
+          "hitAt5": 0.75,
+          "mrr": 0.479
         }
       },
       "large": {
@@ -74,8 +97,12 @@
           "mrr": 0.769
         },
         "grepBaseline": {
-          "hitAt5": 0.317,
-          "mrr": 0.126
+          "hitAt5": 0.383,
+          "mrr": 0.198
+        },
+        "rarityBaseline": {
+          "hitAt5": 0.65,
+          "mrr": 0.468
         }
       }
     }
@@ -86,77 +113,88 @@
       "tasks": 5,
       "bucket": "large",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0.8
+      "grepHitAt5": 0.8,
+      "rarityHitAt5": 0.8
     },
     {
       "repo": "akka",
       "tasks": 5,
       "bucket": "large",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0.4
+      "grepHitAt5": 0.4,
+      "rarityHitAt5": 0.4
     },
     {
       "repo": "axios",
       "tasks": 8,
       "bucket": "medium",
       "sigmapHitAt5": 0.75,
-      "grepHitAt5": 0
+      "grepHitAt5": 0,
+      "rarityHitAt5": 0.375
     },
     {
       "repo": "express",
       "tasks": 8,
       "bucket": "medium",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0.875
+      "grepHitAt5": 0.875,
+      "rarityHitAt5": 1
     },
     {
       "repo": "fastapi",
       "tasks": 5,
       "bucket": "large",
       "sigmapHitAt5": 0.8,
-      "grepHitAt5": 0.4
+      "grepHitAt5": 0.8,
+      "rarityHitAt5": 0.4
     },
     {
       "repo": "fastify",
       "tasks": 8,
       "bucket": "medium",
       "sigmapHitAt5": 0.75,
-      "grepHitAt5": 0.5
+      "grepHitAt5": 0.5,
+      "rarityHitAt5": 0.5
     },
     {
       "repo": "flask",
       "tasks": 8,
       "bucket": "medium",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0.75
+      "grepHitAt5": 0.875,
+      "rarityHitAt5": 0.875
     },
     {
       "repo": "gin",
       "tasks": 8,
       "bucket": "small",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0.75
+      "grepHitAt5": 1,
+      "rarityHitAt5": 1
     },
     {
       "repo": "laravel",
       "tasks": 5,
       "bucket": "large",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0.8
+      "grepHitAt5": 0.8,
+      "rarityHitAt5": 1
     },
     {
       "repo": "okhttp",
       "tasks": 5,
       "bucket": "medium",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0.4
+      "grepHitAt5": 0.4,
+      "rarityHitAt5": 1
     },
     {
       "repo": "rails",
       "tasks": 5,
       "bucket": "large",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0
+      "grepHitAt5": 0.2,
+      "rarityHitAt5": 1
     },
     {
       "repo": "retrieval",
@@ -164,56 +202,64 @@
       "bucket": "large",
       "selfRepo": true,
       "sigmapHitAt5": 0.9,
-      "grepHitAt5": 0.1
+      "grepHitAt5": 0.1,
+      "rarityHitAt5": 0.6
     },
     {
       "repo": "riverpod",
       "tasks": 5,
       "bucket": "large",
       "sigmapHitAt5": 0.8,
-      "grepHitAt5": 0.4
+      "grepHitAt5": 0.4,
+      "rarityHitAt5": 0.4
     },
     {
       "repo": "rust-analyzer",
       "tasks": 5,
       "bucket": "large",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0.2
+      "grepHitAt5": 0.2,
+      "rarityHitAt5": 0.4
     },
     {
       "repo": "serilog",
       "tasks": 5,
       "bucket": "medium",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0
+      "grepHitAt5": 0,
+      "rarityHitAt5": 0.6
     },
     {
       "repo": "spring-petclinic",
       "tasks": 5,
       "bucket": "small",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0.4
+      "grepHitAt5": 0.4,
+      "rarityHitAt5": 1
     },
     {
       "repo": "svelte",
       "tasks": 5,
       "bucket": "large",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0.4
+      "grepHitAt5": 0.6,
+      "rarityHitAt5": 1
     },
     {
       "repo": "vapor",
       "tasks": 5,
       "bucket": "medium",
       "sigmapHitAt5": 0.8,
-      "grepHitAt5": 0.4
+      "grepHitAt5": 0.4,
+      "rarityHitAt5": 0.8
     },
     {
       "repo": "vue-core",
       "tasks": 5,
       "bucket": "medium",
       "sigmapHitAt5": 1,
-      "grepHitAt5": 0.4
+      "grepHitAt5": 0.4,
+      "rarityHitAt5": 1
     }
   ],
   "skipped": [

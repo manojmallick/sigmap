@@ -21,9 +21,9 @@ head:
 | Metric | Value |
 |---|---:|
 | Hit@5 (retrieval corpus, 105 tasks / 18 repos) | **80.4%** |
-| Honest grep comparison (125 tasks / 19 repos) | **92.8%** vs 40.0% single-shot grep — **2.32× lift** |
+| Honest grep comparison (125 tasks / 19 repos) | **92.8%** vs 45.6% single-shot grep — **2.04× lift** · 72.8% for a grep that weights rare terms and paths — **1.27×** |
 | Graph-boosted hit@5 | **80.4%** |
-| Honest lift (vs grep agent) | **2.32×** |
+| Honest lift (vs grep agent) | **2.04×** |
 | Prompt reduction | **44.4%** (2.84 → 1.58) |
 | Task success proxy | **61.9%** |
 | Token reduction (21 repos) | **95.2%** |
@@ -77,7 +77,7 @@ The task benchmark models that outcome from the ranked file quality tiers:
 | Average prompts without SigMap | 2.84 |
 | Average prompts with SigMap | **1.6** |
 | Reduction | **44.4%** |
-| Honest hit@5 lift | **2.32x** — 92.8% vs 40.0% on the honest corpus (125 tasks / 19 repos); per-repo random lifts remain in the report as data |
+| Honest hit@5 lift | **2.04x** — 92.8% vs 45.6% on the honest corpus (125 tasks / 19 repos); per-repo random lifts remain in the report as data |
 
 ## What changed in the v5 story
 

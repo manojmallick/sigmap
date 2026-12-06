@@ -22,7 +22,7 @@ Cursor, GitHub Copilot, Aider, Windsurf, local LLMs, and MCP.
 | Metric | Without SigMap | With SigMap |
 |--------|----------------|-------------|
 | Retrieval hit@5 (retrieval corpus) | — | 80.4% |
-| Honest corpus hit@5 (125 tasks) | 40.0% (single-shot grep) | 92.8% (2.32× lift) |
+| Honest corpus hit@5 (125 tasks) | 45.6% (single-shot grep) | 92.8% (2.04× lift) |
 | Token reduction | — | 95.2% average |
 | Task-success proxy (modeled) | — | 61.9% |
 | Prompts per task | 2.84 | 1.58 (44.4% fewer) |

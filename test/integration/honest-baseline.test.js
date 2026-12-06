@@ -69,8 +69,61 @@ function test(name, fn) {
   });
 
   const { grepRank, NOT_COUNTED } = await import(require('url').pathToFileURL(path.join(ROOT, 'scripts/lib/grep-baseline.mjs')).href);
-  test('the published grep scan does not count the extraction cache, and counts every other SigMap file as before (#971)', () => {
-    const os = require('os');
+  const os = require('os');
+  const fixture = (files) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grepscan-'));
+    for (const [rel, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(dir, rel), text);
+    }
+    return dir;
+  };
+
+  test('the published grep scan leaves out every file SigMap writes (#1103)', () => {
+    const crowd = 'invoice billing refund ledger '.repeat(50);
+    const dir = fixture({
+      'src/billing.js': 'function invoice() {}\n',
+      '.context/sig-index.json': crowd,
+      '.context/extract-cache.json': crowd,
+      '.github/copilot-instructions.md': crowd,
+      'CLAUDE.md': crowd,
+      'AGENTS.md': crowd,
+    });
+    try {
+      const { ranked, rarityRanked, filesScanned } = grepRank(dir, [{ id: 't1', query: 'invoice billing refund ledger' }]);
+      assert.deepStrictEqual(ranked.get('t1'), ['src/billing.js'], `SigMap's files took places: ${ranked.get('t1')}`);
+      assert.deepStrictEqual(rarityRanked.get('t1'), ['src/billing.js'], 'the rarity baseline scans the same files');
+      assert.strictEqual(filesScanned, 1, 'SigMap\'s files are not part of the repository size that picks the bucket either');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the honest benchmark publishes that scan: its main call does not count SigMap files (#1103)', () => {
+    const src = fs.readFileSync(path.join(ROOT, 'scripts/run-honest-benchmark.mjs'), 'utf8');
+    const main = src.match(/const \{ ranked: grepRanked[^\n]*/);
+    assert.ok(main, 'the published scan call was not found');
+    assert.ok(!/countSigmapFiles|skipFile/.test(main[0]), `the published scan changed its options: ${main[0]}`);
+    assert.ok(/files SigMap itself writes/.test(report.methodology.baseline), 'the saved report does not say SigMap\'s files are left out');
+  });
+
+  test('the rarity baseline ranks a file holding the rare term, or naming it in its path, above one full of common words', () => {
+    const dir = fixture({
+      'src/common.js': 'handler request handler request handler request\n'.repeat(20),
+      'src/other.js': 'handler request\n',
+      'src/more.js': 'handler request\n',
+      'src/webhook.js': 'function retryDelivery() { handler() }\n',
+    });
+    try {
+      const { ranked, rarityRanked } = grepRank(dir, [{ id: 't1', query: 'webhook handler request' }]);
+      assert.strictEqual(ranked.get('t1')[0], 'src/common.js', 'the single-shot scan counts occurrences');
+      assert.strictEqual(rarityRanked.get('t1')[0], 'src/webhook.js', `rarity: ${rarityRanked.get('t1')}`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('the scan from before #1103 still counts SigMap files except the extraction cache (#971)', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grepscan-'));
     try {
       fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
@@ -80,7 +133,7 @@ function test(name, fn) {
       fs.writeFileSync(path.join(dir, '.context', 'extract-cache.json'), crowd);
       fs.writeFileSync(path.join(dir, '.context', 'sig-index.json'), crowd);
       const tasks = [{ id: 't1', query: 'invoice billing refund ledger' }];
-      const { ranked, filesScanned } = grepRank(dir, tasks);
+      const { ranked, filesScanned } = grepRank(dir, tasks, { countSigmapFiles: true });
       assert.deepStrictEqual([...NOT_COUNTED], ['.context/extract-cache.json']);
       assert.ok(!ranked.get('t1').includes('.context/extract-cache.json'), `the cache took a top-5 place: ${ranked.get('t1')}`);
       assert.ok(ranked.get('t1').includes('.context/sig-index.json'), 'the index is still counted, as in every earlier release');

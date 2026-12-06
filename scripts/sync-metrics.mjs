@@ -53,7 +53,7 @@ export function renderTokens(root = ROOT) {
   // pair is quoted as a separate, labelled clause.
   const honest = latest.honest;
   const honestClause = honest
-    ? `- **${pct(honest.sigmap_hit_at_5 * 100)} vs ${pct(honest.grep_baseline_hit_at_5 * 100)} single-shot grep baseline** — ${Number(honest.lift).toFixed(2)}× measured lift on the honest corpus (${honest.tasks} tasks / ${honest.repos} repos)`
+    ? `- **${pct(honest.sigmap_hit_at_5 * 100)} vs ${pct(honest.grep_baseline_hit_at_5 * 100)} single-shot grep baseline** — ${Number(honest.lift).toFixed(2)}× measured lift on the honest corpus (${honest.tasks} tasks / ${honest.repos} repos)${honest.rarity_baseline_hit_at_5 != null ? `; ${Number(honest.lift_over_rarity).toFixed(2)}× over a stronger grep that weights rare terms and file paths (${pct(honest.rarity_baseline_hit_at_5 * 100)})` : ''}`
     : null;
 
   // The third-party corpus sits beside the honest corpus because the two answer
@@ -83,7 +83,7 @@ export function renderTokens(root = ROOT) {
     '',
     `Hit@5          : ${pct(m.hit_at_5 * 100)}   (retrieval corpus, ${latest.repos_retrieval} repos)`,
     ...(honest
-      ? [`Honest vs grep : ${pct(honest.sigmap_hit_at_5 * 100)} vs ${pct(honest.grep_baseline_hit_at_5 * 100)} grep baseline — ${Number(honest.lift).toFixed(2)}× lift (${honest.tasks} tasks / ${honest.repos} repos)`]
+      ? [`Honest vs grep : ${pct(honest.sigmap_hit_at_5 * 100)} vs ${pct(honest.grep_baseline_hit_at_5 * 100)} grep baseline — ${Number(honest.lift).toFixed(2)}× lift (${honest.tasks} tasks / ${honest.repos} repos)${honest.rarity_baseline_hit_at_5 != null ? `; ${Number(honest.lift_over_rarity).toFixed(2)}× over a rarity-weighted grep (${pct(honest.rarity_baseline_hit_at_5 * 100)})` : ''}`]
       : []),
     ...(tp
       ? [`Third-party    : ${pct(tp.hit_at_5_pct)} hit@5 (${tp.hits} of ${tp.tasks} questions / ${tp.repos} repos, 95% interval ${tp.interval_low_pct.toFixed(1)}–${tp.interval_high_pct.toFixed(1)}%)`]
