@@ -428,8 +428,7 @@ nodeTest("cpp-extractor", async (t) => {
 
   const clangd = spawnSync('clangd', ['--version'], { encoding: 'utf8' });
   if (clangd.error || clangd.status !== 0) {
-    console.log('  SKIP  every case agrees with clangd (clangd is not on PATH)');
-    skipped++;
+    await t.test('every case agrees with clangd', { skip: 'clangd is not on PATH' }, () => {});
   } else {
     await test('every anchor clangd can judge is the range it gives that declaration (a template header above it excepted)', async () => {
       const cpp = await import(path.join(__dirname, '..', '..', 'scripts', 'extraction-recall', 'cpp.mjs'));
