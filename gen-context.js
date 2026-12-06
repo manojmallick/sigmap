@@ -46570,6 +46570,76 @@ function applyTokenBudget(fileEntries, maxTokens, cwd = process.cwd(), opts = {}
   return kept;
 }
 
+// The budget prices each file's entry, but what gets written also carries sections
+// it does not price (the dependency map, the recent-changes and commands blocks) and
+// a line anchor on every signature. So a budget that fits every entry can still write a
+// file over its own ceiling: 8,192 tokens at 8,000 on this repository, and the report
+// exited 1 for it. When the first render is over, find an entry budget whose rendered
+// output fits: step down by the overshoot, and bisect only if the steps do not fit. Output that already fits is returned
+// unchanged, so this only ever changes output that would have overflowed. Each probe is
+// a budget pass plus a render; a step usually needs one or two. A result that
+// still does not fit (the sections it cannot drop are alone over the ceiling) is
+// returned as over, and the caller reports it as it always has.
+const FIT_PROBES = 20;
+
+function budgetToRendered(fileEntries, maxTokens, cwd, render, opts = {}) {
+  // The disclosure names the budget the caller asked for, not the internal limit a
+  // probe used, so the omissions record is restated to it before each render.
+  const attempt = (limit, attemptOpts) => {
+    const entries = applyTokenBudget(fileEntries.slice(), limit, cwd, attemptOpts);
+    const o = entries.__omissions;
+    if (o && o.maxTokens !== maxTokens) {
+      Object.defineProperty(entries, '__omissions', { value: Object.assign({}, o, { maxTokens }), enumerable: false, writable: false, configurable: true });
+    }
+    const content = render(entries);
+    return { entries, content, tokens: estimateTokens(content) };
+  };
+  const first = attempt(maxTokens, opts);
+  if (first.tokens <= maxTokens) return first;
+
+  const quiet = { ...opts, quiet: true };
+  let probes = 0;
+  let lo = 0; // the largest limit known to fit
+  let hi = maxTokens; // the smallest known not to
+  let fitting = null;
+  // Step down by the overshoot and one average file. The output moves in whole-file steps,
+  // so a step that only removes the overshoot can land just over again; one file more makes
+  // the step drop at least one, and it usually fits in a render (at most one file under).
+  // A file's share of the budget, priced as the budget prices it.
+  const perFile = (entries) => {
+    if (!entries.length) return 0;
+    const total = entries.reduce((n, e) => n + estimateTokens(e.sigs.join('\n'))
+      + estimateTokens(path.relative(cwd, String(e.filePath || ''))) + 6, 0);
+    return total / entries.length;
+  };
+  let limit = maxTokens;
+  let tokens = first.tokens;
+  let share = perFile(first.entries);
+  for (let step = 0; step < 3 && tokens > maxTokens; step++) {
+    limit = Math.max(1, Math.min(hi - 1, Math.floor(limit - (tokens - maxTokens) - share)));
+    probes++;
+    const probe = attempt(limit, quiet);
+    if (probe.tokens <= maxTokens) { lo = limit; fitting = probe; break; }
+    hi = limit;
+    tokens = probe.tokens;
+    share = perFile(probe.entries);
+  }
+  // The steps did not fit: bisect, narrowing to 0.5% of the budget.
+  const tolerance = Math.max(1, Math.floor(maxTokens / 200));
+  while (!fitting && hi - lo > tolerance && probes < FIT_PROBES) {
+    const mid = Math.floor((lo + hi) / 2);
+    probes++;
+    const probe = attempt(mid, quiet);
+    if (probe.tokens <= maxTokens) { lo = mid; fitting = probe; } else { hi = mid; }
+  }
+  const result = fitting || attempt(Math.max(1, lo), quiet);
+  if (!opts.quiet) {
+    const verdict = result.tokens <= maxTokens ? 'fits' : 'still over';
+    console.warn(`[sigmap] budget: re-budgeted so the rendered output ${verdict} ${maxTokens} tokens (${probes} probe(s))`);
+  }
+  return result;
+}
+
 // ---------------------------------------------------------------------------
 // Recently committed files (git, optional)
 // ---------------------------------------------------------------------------
@@ -47888,9 +47958,11 @@ function runPerModuleStrategy(cwd, config, fileEntries, inputTokenTotal) {
     // Per-module budget: each module gets its own full effective budget
     // (per-module strategy is the recommended path for large repos — no sharing needed)
     const modBudget = Math.max(1000, config.maxTokens);
-    const budgeted = applyTokenBudget(modEntries, modBudget, cwd);
+    const modFit = budgetToRendered(modEntries, modBudget, cwd,
+      (entries) => formatOutput(entries, cwd, false, config, null));
+    const budgeted = modFit.entries;
 
-    const content = formatOutput(budgeted, cwd, false, config, null);
+    const content = modFit.content;
     ensureDir(outPath);
     fs.writeFileSync(outPath, content, 'utf8');
     const modTokens = estimateTokens(content);
@@ -48740,10 +48812,12 @@ function runGenerateOnce(cwd, config, reportMode, reportJson = false) {
       // strategy would still be merged into the index at read time (#555).
       pruneStaleContextSplits(cwd, []);
       const allEntries = fileEntries;
-      fileEntries = applyTokenBudget(fileEntries, effectiveMaxTokens, cwd);
-      const droppedCount = beforeCount - fileEntries.length;
       const routingEnabled = !!(config.routing || process.argv.includes('--routing'));
-      const content = formatOutput(fileEntries, cwd, routingEnabled, config, null);
+      const fit = budgetToRendered(allEntries, effectiveMaxTokens, cwd,
+        (entries) => formatOutput(entries, cwd, routingEnabled, config, null));
+      fileEntries = fit.entries;
+      const droppedCount = beforeCount - fileEntries.length;
+      const content = fit.content;
       // Re-sizes the same entries for a target whose host reads less than the main file (#995).
       const shrinkForHost = (tokens, lean) => {
         const kept = applyTokenBudget(allEntries.slice(), tokens, cwd, { quiet: true });
@@ -48812,10 +48886,12 @@ function runGenerateOnce(cwd, config, reportMode, reportJson = false) {
     }
   } else {
     // report mode: always run full pipeline for accurate stats
-    const budgeted = applyTokenBudget([...fileEntries], effectiveMaxTokens, cwd);
+    const fit = budgetToRendered([...fileEntries], effectiveMaxTokens, cwd,
+      (entries) => formatOutput(entries, cwd, false, configWithBudget, null));
+    const budgeted = fit.entries;
     const droppedCount = beforeCount - budgeted.length;
-    const content = formatOutput(budgeted, cwd, false, configWithBudget, null);
-    const finalTokens = estimateTokens(content);
+    const content = fit.content;
+    const finalTokens = fit.tokens;
     // v4.0: compute coverage score for --report heatmap
     let coverageResult = null;
     try {
