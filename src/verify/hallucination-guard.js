@@ -1,3 +1,4 @@
+// @ts-check
 'use strict';
 
 /**
@@ -216,9 +217,15 @@ function defaultRelativeResolvable(cwd, mod, fileBasenames) {
  * @param {string} cwd
  * @param {object} [opts]
  * @param {Set<string>} [opts.symbolSet]      override known symbols
+ * @param {Set<string>} [opts.fileBasenames]  override lowercase file basenames
  * @param {Array}       [opts.symbolCandidates] override { name, file, line } list
  * @param {Array<string>} [opts.fileCandidates]  override repo file paths (suggestions)
+ * @param {Record<string, any>|null} [opts.arityIndex] override arity index
  * @param {Set<string>} [opts.deps]           override package deps
+ * @param {Array<Record<string, any>>} [opts.libraries] override installed libraries
+ * @param {Set<string>} [opts.libSymbols]     override installed-library symbol set
+ * @param {boolean}     [opts.libIndex]       false skips installed-library indexing
+ * @param {string}      [opts.version]        sigmap version tag for library cache
  * @param {Map}         [opts.libraryNames]   override fully-read library name sets (lib-index `known`)
  * @param {Set<string>} [opts.scripts]        override package.json script names
  * @param {boolean}     [opts.hasPkg]         whether a package.json exists

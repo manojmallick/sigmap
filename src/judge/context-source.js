@@ -99,7 +99,7 @@ function _newestSource(cwd, srcDirs, config, covered) {
  * @param {string} cwd
  * @param {object} [config] loaded sigmap config (reads `srcDirs`, `exclude`)
  * @param {{honorOverlay?: boolean}} [opts] count files the live overlay describes as fresh
- * @returns {{ stale: boolean, ageHours: number, newest: string }|null} null when
+ * @returns {{ stale: boolean, gapMs: number, ageHours: number, newest: string }|null} null when
  *   freshness cannot be established (unreadable context, no source files found)
  */
 function contextStaleness(contextFile, cwd, config, opts) {

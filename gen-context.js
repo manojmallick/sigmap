@@ -27098,7 +27098,7 @@ __factories["./src/judge/context-source"] = function(module, exports) {
    * @param {string} cwd
    * @param {object} [config] loaded sigmap config (reads `srcDirs`, `exclude`)
    * @param {{honorOverlay?: boolean}} [opts] count files the live overlay describes as fresh
-   * @returns {{ stale: boolean, ageHours: number, newest: string }|null} null when
+   * @returns {{ stale: boolean, gapMs: number, ageHours: number, newest: string }|null} null when
    *   freshness cannot be established (unreadable context, no source files found)
    */
   function contextStaleness(contextFile, cwd, config, opts) {
@@ -41597,6 +41597,9 @@ __factories["./src/util/vendored-dir"] = function(module, exports) {
 // ── ./src/verify/arity ──
 __factories["./src/verify/arity"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Arity-checked verification (D1, #529).
    *
@@ -41803,6 +41806,9 @@ __factories["./src/verify/arity"] = function(module, exports) {
 // ── ./src/verify/closest-match ──
 __factories["./src/verify/closest-match"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Closest-match suggestions for the Hallucination Guard (v6.15.0).
    *
@@ -42003,6 +42009,9 @@ __factories["./src/verify/closest-match"] = function(module, exports) {
 // ── ./src/verify/code-calls ──
 __factories["./src/verify/code-calls"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Bare calls in the code of an answer (#989).
    *
@@ -42230,6 +42239,9 @@ __factories["./src/verify/code-calls"] = function(module, exports) {
 // ── ./src/verify/coverage ──
 __factories["./src/verify/coverage"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * What a `verify` run checked, what it could not, and whether the index it read
    * can be trusted (#989, #1007).
@@ -42278,8 +42290,8 @@ __factories["./src/verify/coverage"] = function(module, exports) {
    * Whether the index verify reads is there and current.
    *
    * @param {string} cwd
-   * @param {object} summary a `verify()` summary
-   * @param {object} [config] loaded sigmap config (reads `srcDirs`, `exclude`)
+   * @param {Record<string, any>} summary a `verify()` summary
+   * @param {Record<string, any>} [config] loaded sigmap config (reads `srcDirs`, `exclude`)
    * @returns {{ state: 'ok'|'missing'|'stale', symbolsRan?: boolean, warning: string|null }}
    */
   function indexState(cwd, summary, config) {
@@ -42308,9 +42320,9 @@ __factories["./src/verify/coverage"] = function(module, exports) {
   /**
    * The coverage of one run, as plain data (it goes into `--json` too).
    *
-   * @param {object} summary a `verify()` summary
+   * @param {Record<string, any>} summary a `verify()` summary
    * @param {{ state: string }} index from `indexState`
-   * @returns {{ claims: object, checked: string[], notChecked: string[], index: string, vacuous: boolean }}
+   * @returns {{ claims: Record<string, any>, checked: string[], notChecked: string[], index: string, vacuous: boolean }}
    */
   function coverageOf(summary, index) {
     const checks = (summary && summary.checks) || {};
@@ -42370,7 +42382,7 @@ __factories["./src/verify/coverage"] = function(module, exports) {
 
   /**
    * The listing of calls in code that were found nowhere, or no lines when there are none.
-   * @param {object} summary a `verify()` summary
+   * @param {Record<string, any>} summary a `verify()` summary
    */
   function notFoundLines(summary) {
     const calls = (summary && summary.callsNotFound) || [];
@@ -42409,6 +42421,9 @@ __factories["./src/verify/coverage"] = function(module, exports) {
 // ── ./src/verify/globals ──
 __factories["./src/verify/globals"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Language globals the Hallucination Guard must never flag (#777).
    *
@@ -42591,6 +42606,9 @@ __factories["./src/verify/globals"] = function(module, exports) {
 // ── ./src/verify/hallucination-guard ──
 __factories["./src/verify/hallucination-guard"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Hallucination Guard — deterministic core (Reliable MVP, v6.15.0).
    *
@@ -42807,9 +42825,15 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
    * @param {string} cwd
    * @param {object} [opts]
    * @param {Set<string>} [opts.symbolSet]      override known symbols
+   * @param {Set<string>} [opts.fileBasenames]  override lowercase file basenames
    * @param {Array}       [opts.symbolCandidates] override { name, file, line } list
    * @param {Array<string>} [opts.fileCandidates]  override repo file paths (suggestions)
+   * @param {Record<string, any>|null} [opts.arityIndex] override arity index
    * @param {Set<string>} [opts.deps]           override package deps
+   * @param {Array<Record<string, any>>} [opts.libraries] override installed libraries
+   * @param {Set<string>} [opts.libSymbols]     override installed-library symbol set
+   * @param {boolean}     [opts.libIndex]       false skips installed-library indexing
+   * @param {string}      [opts.version]        sigmap version tag for library cache
    * @param {Map}         [opts.libraryNames]   override fully-read library name sets (lib-index `known`)
    * @param {Set<string>} [opts.scripts]        override package.json script names
    * @param {boolean}     [opts.hasPkg]         whether a package.json exists
@@ -43221,6 +43245,9 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
 // ── ./src/verify/imports ──
 __factories["./src/verify/imports"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Local import resolution and named-import validity (J3 · D1, #909).
    *
@@ -43366,7 +43393,10 @@ __factories["./src/verify/imports"] = function(module, exports) {
     return ctx._py;
   }
 
-  /** `import a.b.c` / `from a.b import x` — the module path, absolute. */
+  /**
+   * `import a.b.c` / `from a.b import x` — the module path, absolute.
+   * @returns {{ status: 'resolved'|'unresolved'|'unknown', via?: string, file?: string }}
+   */
   function resolvePyModule(ctx, dotted) {
     const py = pyIndex(ctx);
     const segs = dotted.split('.');
@@ -43387,7 +43417,10 @@ __factories["./src/verify/imports"] = function(module, exports) {
     return { status: 'unresolved' };
   }
 
-  /** `from .x.y import z` / `from ..x import z` — relative to a file we cannot know. */
+  /**
+   * `from .x.y import z` / `from ..x import z` — relative to a file we cannot know.
+   * @returns {{ status: 'resolved'|'unresolved'|'unknown', via?: string, file?: string }}
+   */
   function resolvePyRelative(ctx, module) {
     const rest = module.replace(/^\.+/, '');
     if (!rest) return { status: 'resolved', via: 'package' };
@@ -43485,7 +43518,10 @@ __factories["./src/verify/imports"] = function(module, exports) {
     }
   }
 
-  /** A Go import path: local to a module, standard library, required, or unknown. */
+  /**
+   * A Go import path: local to a module, standard library, required, or unknown.
+   * @returns {{ status: 'resolved'|'unresolved'|'unknown', via?: string, file?: string }}
+   */
   function resolveGoImport(ctx, importPath) {
     let best = null;
     for (const m of goModules(ctx)) {
@@ -43605,6 +43641,9 @@ __factories["./src/verify/imports"] = function(module, exports) {
 // ── ./src/verify/lib-index ──
 __factories["./src/verify/lib-index"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Local-library signature index (v9.0 G5/D5 — the private-API grounding moat).
    *
@@ -44295,6 +44334,9 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
 // ── ./src/verify/parsers ──
 __factories["./src/verify/parsers"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Parsers for the Hallucination Guard (verify-ai-output).
    *
@@ -44697,6 +44739,9 @@ __factories["./src/verify/parsers"] = function(module, exports) {
 // ── ./src/verify/source-confirm ──
 __factories["./src/verify/source-confirm"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Source-confirmed symbols (#914, closes #910).
    *
@@ -44921,6 +44966,9 @@ __factories["./src/verify/source-confirm"] = function(module, exports) {
 // ── ./src/verify/stdlib-names ──
 __factories["./src/verify/stdlib-names"] = function(module, exports) {
   
+  // @ts-check
+  'use strict';
+
   /**
    * Standard-library names a snippet may call without showing the import (#989).
    *
