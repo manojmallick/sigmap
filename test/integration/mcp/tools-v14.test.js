@@ -5,26 +5,13 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../../gen-context.js');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function mcpCall(messages, cwd) {
   const input = (Array.isArray(messages) ? messages : [messages])
@@ -297,11 +284,3 @@ test('explain_file and list_modules work in the same session', () => {
     assert.ok(explainText.includes('getUser') || explainText.includes('routes'), 'explain_file should include routes signatures');
   });
 });
-
-// ─────────────────────────────────────────────────────────────
-// Summary
-// ─────────────────────────────────────────────────────────────
-
-console.log(`\n${'─'.repeat(50)}`);
-console.log(`mcp-v14: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

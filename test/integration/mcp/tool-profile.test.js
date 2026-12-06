@@ -21,6 +21,7 @@
  */
 
 const assert = require('assert');
+const { test } = require('node:test');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -33,15 +34,7 @@ const { TOOLS, LOG_SESSION_USAGE } = require(path.join(ROOT, 'src', 'mcp', 'tool
 const profile = require(path.join(ROOT, 'src', 'mcp', 'profile.js'));
 const { DEFAULTS } = require(path.join(ROOT, 'src', 'config', 'defaults.js'));
 
-let pass = 0;
-let fail = 0;
-const later = [];
-
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
-function testAsync(name, fn) { later.push([name, fn]); }
+const testAsync = test;
 
 const tokens = (o) => Math.ceil(JSON.stringify(o).length / 4);
 const names = (tools) => tools.map((t) => t.name);
@@ -630,12 +623,3 @@ function openSession(dir) {
     close() { child.stdin.end(); child.kill(); },
   };
 }
-
-(async () => {
-  for (const [name, fn] of later) {
-    try { await fn(); console.log(`  PASS  ${name}`); pass++; }
-    catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-  }
-  console.log(`\n${pass} passed, ${fail} failed`);
-  process.exit(fail === 0 ? 0 : 1);
-})();

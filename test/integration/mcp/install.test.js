@@ -4,23 +4,10 @@ const fs   = require('fs');
 const path = require('path');
 const os   = require('os');
 const assert = require('assert');
+const { test } = require('node:test');
 const { execFileSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../../gen-context.js');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function makeTmpDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-mcp-install-'));
@@ -533,7 +520,3 @@ test('mcp install exits non-zero when the host CLI does not report its new entry
     cleanup([dir, fakeHome, bin]);
   }
 });
-
-// ── Summary ───────────────────────────────────────────────────────────────────
-console.log(`\n${passed} passed, ${failed} failed\n`);
-if (failed > 0) process.exit(1);
