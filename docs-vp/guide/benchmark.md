@@ -21,9 +21,9 @@ head:
 | Metric | Value |
 |---|---:|
 | Hit@5 (retrieval corpus, 105 tasks / 18 repos) | **80.4%** |
-| Honest grep comparison (125 tasks / 19 repos) | **92.8%** vs 40.0% single-shot grep — **2.32× lift** |
+| Honest grep comparison (125 tasks / 19 repos) | **92.8%** vs 45.6% single-shot grep — **2.04× lift** · 72.8% for a grep that weights rare terms and paths — **1.27×** |
 | Token reduction (21 repos) | **95.2%** |
-| Honest lift (vs grep agent) | **2.32×** |
+| Honest lift (vs grep agent) | **2.04×** |
 | Prompt reduction | **44.4%** (2.84 → 1.58) |
 | Task success proxy | **61.9%** |
 | Test discovery (impl→test) | **F1 98.0%** · hit@1 97.4% (28 repos) |
@@ -45,7 +45,11 @@ Latest saved benchmark run: **2026-12-01 (v8.89.0)**
 
 Task selection, metric definitions, baselines, and the limits of what these tests cover are in [benchmark methodology](/guide/methodology).
 
-::: tip Why the honest lift reads 2.32× in v8.89.0 (it read 2.37×)
+::: tip Why the honest lift reads 2.04× (it read 2.32×)
+The grep baseline stopped counting SigMap's own output ([#1103](https://github.com/manojmallick/sigmap/issues/1103)). `.context/sig-index.json` and the generated instruction files hold every identifier in a repository, so the scan matched them first: they took 131 of its 625 top-5 places and pushed real answers out. Left out, the scan finds 57 of 125 answers (45.6%) where it found 50 (40.0%), and SigMap's side is unchanged at 116 of 125 (92.8%). A stronger baseline is now published beside it: the same scan ranked by how rare each matched term is, with a bonus for terms in the file path, reads 72.8% (91 of 125), a 1.27× lift.
+:::
+
+::: tip Why the honest lift read 2.32× in v8.89.0 (it read 2.37×)
 SigMap's side did not move: 116 of 125 (92.8%). The single-shot grep scan finds one answer more, 50 of 125 (40.0%) where it found 49 (39.2%), in the task set that is scored against this repository's own working tree. A control at the v8.88.0 tag, in the same layout, reproduces 39.2%, and `develop` before any release text reads 40.0%, so the merged code moved it. Token reduction (95.2%) and hit@5 (80.4%) are unchanged; two of the 21 maps changed size (`laravel` and `abseil-cpp`, from the PHP and large-file changes), 283,040 → 283,117 final tokens in total.
 :::
 
@@ -87,7 +91,8 @@ So this is a deliberate trade, not drift: more accurate Python grounding at slig
 | Average token reduction (all 21) | **95.2%** |
 | Retrieval hit@5 (18 core) | **80.4%** |
 | Graph-boosted hit@5 | **80.4%** |
-| Grep-agent baseline hit@5 (125 tasks, 19 repos) | 40.0% — **2.32× honest lift** |
+| Grep-agent baseline hit@5 (125 tasks, 19 repos) | 45.6% — **2.04× honest lift** |
+| Rarity-weighted grep hit@5 (same scan) | 72.8% — **1.27× lift** |
 | Random baseline hit@5 (data only, no longer quoted) | 13.6% |
 | Prompt reduction | **44.4%** (2.84 → 1.58 prompts) |
 | GPT-4o overflow repos without SigMap | **14 / 21** |
@@ -112,8 +117,9 @@ So this is a deliberate trade, not drift: more accurate Python grounding at slig
 
 - SigMap hit@5 (honest corpus, 125 tasks): **92.8%**
 - SigMap hit@5 (retrieval corpus, 105 tasks): **80.4%** — graph-boosted **80.4%** (+0.0pp)
-- Grep-agent baseline: **40.0%** (single-shot, `npm run benchmark:honest`)
-- Honest lift: **2.32x** (+52.8pt vs grep; random baseline 13.6% kept as data only)
+- Grep-agent baseline: **45.6%** (single-shot, `npm run benchmark:honest`, SigMap's own files left out)
+- Honest lift: **2.04x** (+47.2pt vs grep; random baseline 13.6% kept as data only)
+- Rarity-weighted grep: **72.8%** — lift **1.27x**; it finds more than SigMap in no split, size bucket or repository and ties it on the 13 small-repository tasks
 
 This is the best benchmark when the question is: *"Does SigMap actually put the right file in context?"*
 

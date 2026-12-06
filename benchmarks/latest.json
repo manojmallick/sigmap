@@ -13,15 +13,17 @@
     "baseline_prompts_per_task": 2.84,
     "prompt_reduction_pct": 44.4,
     "graph_boosted_hit_at_5": 0.804,
-    "grep_baseline_hit_at_5": 0.4,
-    "grep_lift": 2.32
+    "grep_baseline_hit_at_5": 0.456,
+    "grep_lift": 2.04
   },
   "honest": {
     "sigmap_hit_at_5": 0.928,
-    "grep_baseline_hit_at_5": 0.4,
-    "lift": 2.32,
+    "grep_baseline_hit_at_5": 0.456,
+    "lift": 2.04,
     "tasks": 125,
-    "repos": 19
+    "repos": 19,
+    "rarity_baseline_hit_at_5": 0.728,
+    "lift_over_rarity": 1.27
   },
   "third_party": {
     "repos": 35,
@@ -61,7 +63,7 @@
     },
     "honest-baseline.json": {
       "version": "8.89.0",
-      "generated": "2026-12-01"
+      "generated": "2026-12-06"
     },
     "task-benchmark.json": {
       "version": "8.89.0",
