@@ -322,7 +322,7 @@ test('skills injection: the block lands above the real section, never inside a p
 test('no writer or reader keeps its own first-occurrence marker lookup', () => {
   const files = [
     'packages/adapters/claude.js', 'packages/adapters/copilot.js', 'packages/adapters/gemini.js',
-    'packages/adapters/codex.js', 'src/skills/skills.js', 'src/retrieval/ranker.js', 'src/analysis/coverage-score.js',
+    'packages/adapters/codex.js', 'src/skills/skills.js', 'src/retrieval/ranker-index.js', 'src/analysis/coverage-score.js',
   ];
   for (const f of files) {
     const src = fs.readFileSync(path.join(ROOT, f), 'utf8');

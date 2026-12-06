@@ -297,7 +297,9 @@ test('"stale" has one definition, shared by judge, ask and MCP', () => {
   // One owner, not one per surface: the CLI and the MCP handlers must both
   // route through this module rather than re-deriving the threshold.
   const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  const handlers = code(fs.readFileSync(path.join(ROOT, 'src', 'mcp', 'handlers.js'), 'utf8'));
+  // the MCP handlers are one surface split over handlers*.js (#1115): read them together
+  const handlers = code(fs.readdirSync(path.join(ROOT, 'src', 'mcp')).filter((n) => /^handlers.*\.js$/.test(n))
+    .map((n) => fs.readFileSync(path.join(ROOT, 'src', 'mcp', n), 'utf8')).join('\n'));
   assert.ok(/judge\/context-source/.test(handlers),
     'the MCP handlers must reuse context-source, not grow a second staleness rule');
 });
