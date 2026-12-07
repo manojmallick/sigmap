@@ -11,6 +11,7 @@
  *   - missing/empty code → graceful usage message (no crash)
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const path = require('path');
 const fs = require('fs');
@@ -21,12 +22,6 @@ const ROOT = path.resolve(__dirname, '../../..');
 const { TOOLS } = require(path.join(ROOT, 'src', 'mcp', 'tools'));
 const { verifySuggestion } = require(path.join(ROOT, 'src', 'mcp', 'handlers'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 /** Temp project with an installed typed dependency. */
 function withProject(fn) {
@@ -91,6 +86,3 @@ test('missing / empty code → graceful usage message', () => {
     assert.ok(/Usage: verify_suggestion/.test(verifySuggestion({ code: '   ' }, dir)));
   });
 });
-
-console.log(`\nverify_suggestion: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

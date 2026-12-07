@@ -4,6 +4,7 @@
  * Integration tests for v1.4 MCP tools: explain_file and list_modules.
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -12,19 +13,6 @@ const { execSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../../gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function mcpCall(messages, cwd) {
   const input = (Array.isArray(messages) ? messages : [messages])
@@ -81,7 +69,7 @@ function seedContextFile(dir) {
 // Gate: tools/list now returns 12 tools including get_callee_signatures
 // ─────────────────────────────────────────────────────────────
 
-console.log('\nMCP v1.4 — tools/list\n');
+// MCP v1.4 — tools/list
 
 test('tools/list returns exactly 22 tools', () => {
   withTempProject((dir) => {
@@ -101,7 +89,7 @@ test('tools/list returns exactly 22 tools', () => {
 // explain_file — happy path
 // ─────────────────────────────────────────────────────────────
 
-console.log('\nMCP v1.4 — explain_file\n');
+// MCP v1.4 — explain_file
 
 test('explain_file returns signatures for a known file', () => {
   withTempProject((dir) => {
@@ -211,7 +199,7 @@ test('explain_file returns error when no context file exists', () => {
 // list_modules — happy path
 // ─────────────────────────────────────────────────────────────
 
-console.log('\nMCP v1.4 — list_modules\n');
+// MCP v1.4 — list_modules
 
 test('list_modules returns a module listing table', () => {
   withTempProject((dir) => {
@@ -276,7 +264,7 @@ test('list_modules returns error when no context file exists', () => {
 // Multiple v1.4 tools in one session
 // ─────────────────────────────────────────────────────────────
 
-console.log('\nMCP v1.4 — multi-call session\n');
+// MCP v1.4 — multi-call session
 
 test('explain_file and list_modules work in the same session', () => {
   withTempProject((dir) => {
@@ -297,11 +285,3 @@ test('explain_file and list_modules work in the same session', () => {
     assert.ok(explainText.includes('getUser') || explainText.includes('routes'), 'explain_file should include routes signatures');
   });
 });
-
-// ─────────────────────────────────────────────────────────────
-// Summary
-// ─────────────────────────────────────────────────────────────
-
-console.log(`\n${'─'.repeat(50)}`);
-console.log(`mcp-v14: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

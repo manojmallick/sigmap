@@ -1,5 +1,6 @@
 'use strict';
 
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -8,19 +9,6 @@ const { execSync } = require('child_process');
 
 const GEN_CONTEXT = path.resolve(__dirname, '../../../gen-context.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 /**
  * Send one or more newline-separated JSON-RPC messages to the MCP server
@@ -545,7 +533,3 @@ test('get_impact tool works without extractImports error', () => {
     assert.ok(text.includes('## Impact'), 'Should include Impact section');
   });
 });
-
-console.log('');
-console.log(`mcp-server: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

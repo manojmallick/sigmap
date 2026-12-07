@@ -1,0 +1,22 @@
+{
+  "about": "Cases each test file ran before it moved to node:test (#1114). test/integration/all.js fails if a converted file runs fewer. Counts are passing plus skipped cases, as the home-grown runner printed them.",
+  "batches": [
+    {
+      "batch": 1,
+      "directory": "test/integration/mcp",
+      "casesBefore": 151,
+      "files": {
+        "mcp/conformance.test.js": 8,
+        "mcp/diff-architecture-tools.test.js": 6,
+        "mcp/get-lines.test.js": 6,
+        "mcp/host-readers.test.js": 3,
+        "mcp/install.test.js": 28,
+        "mcp/register.test.js": 9,
+        "mcp/server.test.js": 29,
+        "mcp/tool-profile.test.js": 44,
+        "mcp/tools-v14.test.js": 13,
+        "mcp/verify-suggestion.test.js": 5
+      }
+    }
+  ]
+}

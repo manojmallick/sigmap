@@ -5,6 +5,7 @@
  * Drives the live stdio MCP server against controlled temp git repos.
  */
 
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -14,13 +15,6 @@ const { execFileSync } = require('child_process');
 const GEN_CONTEXT = path.resolve(__dirname, '../../../gen-context.js');
 const { TOOLS } = require('../../../src/mcp/tools.js');
 
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 function mcp(messages, cwd) {
   const input = (Array.isArray(messages) ? messages : [messages])
@@ -137,6 +131,3 @@ test('get_architecture_overview degrades gracefully without a context file', () 
     assert.ok(/No context file found|Architecture overview/.test(text), 'does not throw without context');
   });
 });
-
-console.log(`\nD3 MCP tools: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
