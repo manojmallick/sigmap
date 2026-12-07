@@ -52,6 +52,27 @@
         "features/v670-graph-boost-cache.test.js": 8,
         "features/version-json.test.js": 32
       }
+    },
+    {
+      "batch": 3,
+      "directory": "test/integration/extractors",
+      "casesBefore": 51,
+      "files": {
+        "extractors/audit-gates.test.js": 2,
+        "extractors/core.test.js": 4,
+        "extractors/line-anchors.test.js": 14,
+        "extractors/patterns.test.js": 10,
+        "extractors/typescript-guard-clauses.test.js": 18,
+        "extractors/ui-frameworks.test.js": 3
+      }
+    },
+    {
+      "batch": 4,
+      "directory": "test/integration/lsp",
+      "casesBefore": 7,
+      "files": {
+        "lsp/lsp-spike.test.js": 7
+      }
     }
   ]
 }

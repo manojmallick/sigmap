@@ -25,25 +25,14 @@
  * 18.  class with only guard clauses + one real method — correct output
  */
 
+const { test } = require('node:test');
 const path   = require('path');
 const assert = require('assert');
 
 const ROOT = path.resolve(__dirname, '../../..');
 const { extract } = require(path.join(ROOT, 'src', 'extractors', 'typescript'));
 
-let passed = 0;
-let failed = 0;
 
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function noCtrlFlow(sigs) {
   const s = sigs.join('\n');
@@ -352,5 +341,3 @@ export class Validator {
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log('\n--- typescript-guard-clauses ---');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

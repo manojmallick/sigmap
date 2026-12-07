@@ -8,6 +8,7 @@
  * the PR.
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -19,12 +20,6 @@ const CLI = path.join(ROOT, 'gen-context.js');
 const FAKE = path.join(__dirname, 'fake-server.js');
 const { parseFrames, frame } = require(path.join(ROOT, 'src/lsp/client'));
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const CPP_SRC = 'class Widget {\npublic:\n  void spin(int n) {\n    (void)n;\n  }\n};\n';
 
@@ -106,6 +101,3 @@ test('cache invalidates on content change (server spawns again)', () => {
   generate(dir, { FAKE_LSP_COUNT_FILE: counter });
   assert.strictEqual(fs.readFileSync(counter, 'utf8').length, 2, 'edited file must re-query the server');
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
