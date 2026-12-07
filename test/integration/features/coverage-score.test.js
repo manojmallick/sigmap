@@ -14,6 +14,7 @@
  * 10.  --health output contains "file access" label (not "coverage ... source files")
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs     = require('fs');
 const path   = require('path');
@@ -22,20 +23,6 @@ const { execSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '../../..');
 const { coverageScore, CODE_EXTS } = require(path.join(ROOT, 'src/analysis/coverage-score'));
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -183,6 +170,3 @@ test('--health output label says "file access"', () => {
 });
 
 // ── Summary ───────────────────────────────────────────────────────────────────
-
-console.log(`\n${passed} passed, ${failed} failed\n`);
-if (failed > 0) process.exit(1);

@@ -5,25 +5,12 @@
  * Verifies: 15-section structure, exact benchmark numbers, no conflicting versions.
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs     = require('fs');
 const path   = require('path');
 
 const ROOT = path.resolve(__dirname, '../../..');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 const src = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
 const versionMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf8'));
@@ -305,6 +292,3 @@ test('consistency: no stale 1.69 prompts per task', () => {
 });
 
 // ── Summary ───────────────────────────────────────────────────────────────────
-
-console.log(`\n  ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

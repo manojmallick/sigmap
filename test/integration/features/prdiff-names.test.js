@@ -7,15 +7,10 @@
  * 2-char fragment like `is` (seen as a phantom `+is ~is` in AGENTS.md).
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const path = require('path');
 const { extractName, diffSignatures } = require(path.resolve(__dirname, '../../..', 'src/extractors/prdiff'));
-
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.error(`  FAIL  ${name}`); console.error(`        ${err.message}`); failed++; }
-}
 
 const CASES = [
   // declared forms (+ trailing :anchor and → return-type)
@@ -65,6 +60,3 @@ test('diffSignatures attributes added/removed/modified by clean names', () => {
   // No phantom 2-char names leak in.
   assert.ok(![...added, ...removed].some((s) => extractName(s) === 'is'), 'phantom "is" leaked');
 });
-
-console.log(`\nprdiff-names: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

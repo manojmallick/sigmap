@@ -5,14 +5,9 @@
  * auditable `components` breakdown (v8.11).
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const { composeHealth } = require('../../../src/health/scorer');
-
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}: ${e.message}`); failed++; }
-}
 
 const HEALTHY = {
   strategy: 'full',
@@ -79,6 +74,3 @@ test('every component carries id, label, penalty>0, and a detail string', () => 
     assert.ok(c.penalty > 0, 'penalty must be positive');
   }
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

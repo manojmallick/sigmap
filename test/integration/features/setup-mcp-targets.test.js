@@ -14,6 +14,7 @@
  * 12.  Snippet output includes new target names
  */
 
+const { test } = require('node:test');
 const fs     = require('fs');
 const path   = require('path');
 const assert = require('assert');
@@ -21,20 +22,6 @@ const os     = require('os');
 const { spawnSync } = require('child_process');
 
 const GEN = path.resolve(__dirname, '../../../gen-context.js');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-setup-'));
@@ -261,5 +248,3 @@ test('16. --setup output names the Codex TOML config', () => {
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log('\n--- setup-mcp-targets ---');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
