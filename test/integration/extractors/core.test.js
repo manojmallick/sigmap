@@ -1,5 +1,6 @@
 'use strict';
 
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -8,24 +9,11 @@ const assert = require('assert');
 const ROOT = path.resolve(__dirname, '../../..');
 const { analyzeFiles } = require(path.join(ROOT, 'src', 'eval', 'analyzer'));
 
-let passed = 0;
-let failed = 0;
-let skipped = 0;
 
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
+// A skipped case is still a case: node:test reports it under its total, with its reason.
 function skip(name, reason) {
-  console.log(`  SKIP  ${name}: ${reason}`);
-  skipped++;
+  test(name, { skip: reason }, () => {});
 }
 
 function withTempDir(fn) {
@@ -94,5 +82,3 @@ maybeRunExtractorCase(
 );
 
 console.log('');
-console.log(`phase3-extractors: ${passed} passed, ${failed} failed, ${skipped} skipped`);
-if (failed > 0) process.exit(1);

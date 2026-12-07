@@ -8,6 +8,7 @@
  * appear before a declaration (the newline-preserving comment-strip fix).
  */
 
+const { test } = require('node:test');
 const path   = require('path');
 const assert = require('assert');
 
@@ -17,19 +18,7 @@ const js   = require(path.join(ROOT, 'src', 'extractors', 'javascript'));
 const py   = require(path.join(ROOT, 'src', 'extractors', 'python'));
 const { lineAt, anchor, withAnchor } = require(path.join(ROOT, 'src', 'extractors', 'line-anchor'));
 
-let passed = 0;
-let failed = 0;
 
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ── line-anchor helper ────────────────────────────────────────────────────────
 
@@ -206,5 +195,3 @@ module.exports = { a, b };`;
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log('\n--- line-anchors ---');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
