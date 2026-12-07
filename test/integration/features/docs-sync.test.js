@@ -7,26 +7,13 @@
  * These tests would have failed before the v5.6 changes.
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs     = require('fs');
 const path   = require('path');
 
 const ROOT      = path.resolve(__dirname, '../../..');
 const GUIDE_DIR = path.join(ROOT, 'docs-vp', 'guide');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function readGuide(file) {
   return fs.readFileSync(path.join(GUIDE_DIR, file), 'utf8');
@@ -126,6 +113,3 @@ test('troubleshooting.md: has Issue 16 (coverage grade vs health grade)', () => 
 });
 
 // ── Summary ───────────────────────────────────────────────────────────────────
-
-console.log(`\n${passed} passed, ${failed} failed\n`);
-if (failed > 0) process.exit(1);

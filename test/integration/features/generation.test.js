@@ -1,24 +1,11 @@
 'use strict';
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execSync, spawnSync } = require('child_process');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function makeRepo(name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `cf-v2plus-${name}-`));
@@ -100,5 +87,3 @@ test('--diff <base-ref> writes diff section', () => {
 });
 
 console.log('\nv2plus:');
-console.log(`  ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

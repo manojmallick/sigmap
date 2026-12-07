@@ -25,6 +25,7 @@
  * 15.  bundled claude write() injects ## Bash allowlist
  */
 
+const { test } = require('node:test');
 const path   = require('fs');
 const fs     = require('fs');
 const assert = require('assert');
@@ -34,20 +35,6 @@ const ROOT  = require('path').resolve(__dirname, '../../..');
 
 const codex = require(require('path').join(ROOT, 'packages', 'adapters', 'codex'));
 const claude = require(require('path').join(ROOT, 'packages', 'adapters', 'claude'));
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function withTempDir(fn) {
   const dir = fs.mkdtempSync(require('path').join(os.tmpdir(), 'sigmap-l3-'));
@@ -179,5 +166,3 @@ test('15. bundled claude write() injects ## Bash allowlist', () => {
 
 // ── Summary ───────────────────────────────────────────────────────────────────
 console.log('\n--- native-tool-registration ---');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

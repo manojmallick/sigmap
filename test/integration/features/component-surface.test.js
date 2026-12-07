@@ -7,16 +7,10 @@
  * classes must stay byte-identical.
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const tsx = require('../../../src/extractors/typescript');
 const jsx = require('../../../src/extractors/javascript');
-
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 const LIT = [
   "import { LitElement, html } from 'lit';",
@@ -88,6 +82,3 @@ test('a decorator separated from the class by real code does not attach', () => 
   const sigs = tsx.extract(src);
   assert.ok(!sigs.some((s) => s.includes('custom element')), 'marker crossed real code to a later class');
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

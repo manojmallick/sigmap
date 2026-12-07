@@ -24,7 +24,8 @@ test('every recorded file exists and runs on node:test', () => {
   for (const rel of recordedCases().keys()) {
     const src = fs.readFileSync(path.join(DIR, rel), 'utf8');
     assert.match(src, /require\('node:test'\)/, `${rel} is recorded as converted`);
-    assert.ok(!/process\.exit\(/.test(src), `${rel} still exits on its own, which hides node:test's result`);
+    // a statement that exits hides node:test's result; the text inside an assertion about source does not
+    assert.ok(!/^\s*(?:if\s*\(.*\)\s*)?process\.exit\(/m.test(src), `${rel} still exits on its own, which hides node:test's result`);
   }
 });
 

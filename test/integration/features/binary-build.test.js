@@ -7,6 +7,7 @@
  * verify-binary.mjs covers the full v5.x workflow.
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs     = require('fs');
 const path   = require('path');
@@ -14,20 +15,6 @@ const { spawnSync } = require('child_process');
 
 const ROOT    = path.resolve(__dirname, '../../..');
 const GC      = path.join(ROOT, 'gen-context.js');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 function readRoot(file) {
   return fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -225,6 +212,3 @@ test('gen-context.js: bench --submit --json stays exit 0 — the payload says lo
 });
 
 // ── Summary ───────────────────────────────────────────────────────────────────
-
-console.log(`\n  ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

@@ -17,6 +17,41 @@
         "mcp/tools-v14.test.js": 13,
         "mcp/verify-suggestion.test.js": 5
       }
+    },
+    {
+      "batch": 2,
+      "directory": "test/integration/features",
+      "casesBefore": 409,
+      "files": {
+        "features/adapter-tool-instructions.test.js": 10,
+        "features/benchmark-history.test.js": 7,
+        "features/binary-build.test.js": 23,
+        "features/codex-adapter-format.test.js": 22,
+        "features/component-surface.test.js": 5,
+        "features/coverage-flag-weights-export-import.test.js": 12,
+        "features/coverage-score.test.js": 10,
+        "features/cwd-flag.test.js": 12,
+        "features/docs-sync.test.js": 15,
+        "features/each-flag.test.js": 11,
+        "features/extractor-truncation.test.js": 7,
+        "features/generation.test.js": 3,
+        "features/graph-aliases.test.js": 7,
+        "features/health-scorer.test.js": 8,
+        "features/intent-detection.test.js": 12,
+        "features/judge.test.js": 49,
+        "features/learned-weights.test.js": 12,
+        "features/llms-current.test.js": 3,
+        "features/native-tool-registration.test.js": 10,
+        "features/no-duplicate-headers.test.js": 12,
+        "features/nudge-generation.test.js": 4,
+        "features/package-structure.test.js": 13,
+        "features/prdiff-names.test.js": 19,
+        "features/query-validate.test.js": 15,
+        "features/readme-structure.test.js": 52,
+        "features/setup-mcp-targets.test.js": 16,
+        "features/v670-graph-boost-cache.test.js": 8,
+        "features/version-json.test.js": 32
+      }
     }
   ]
 }

@@ -17,26 +17,13 @@
  * 13.  sigmap ask --json — does NOT emit warning field when coverage OK
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const path   = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT   = path.resolve(__dirname, '../../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
-
-let passed = 0;
-let failed = 0;
-
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Helper — load extractQuerySymbols from the main script indirectly by
@@ -221,5 +208,3 @@ test('sigmap ask --json → exits 0 with coverage in output', () => {
 
 // ---------------------------------------------------------------------------
 console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);

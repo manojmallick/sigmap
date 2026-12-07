@@ -13,6 +13,7 @@
  *     verification lives in test/integration/context-consistency.test.js)
  */
 
+const { test } = require('node:test');
 const path = require('path');
 const assert = require('assert');
 
@@ -20,12 +21,6 @@ const ROOT = path.resolve(__dirname, '../../..');
 function loadAdapter(name) { return require(path.join(ROOT, 'packages', 'adapters', name)); }
 
 const CTX = '## src\n\n### src/api/routes.ts\n```\nexport function getUsers(req, res)\n```';
-
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 // Stale per-adapter guidance strings that must NOT reappear in format() output —
 // they would mean an adapter went back to inventing its own divergent block.
@@ -90,6 +85,3 @@ test('the block stays small enough to ship in every context file', () => {
   const tokens = Math.round(usageBlock().length / 4);
   assert.ok(tokens < 320, `usage block is ${tokens} tokens — too large to ship always-on`);
 });
-
-console.log(`\nadapter-tool-instructions: ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

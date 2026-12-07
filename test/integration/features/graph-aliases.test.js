@@ -6,17 +6,12 @@
  * relative-only resolver missed.
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { build, loadAliasMap, resolveAlias } = require('../../../src/graph/builder');
-
-let passed = 0, failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}: ${e.message}`); failed++; }
-}
 
 function withProject(files, fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sm-alias-'));
@@ -110,6 +105,3 @@ test('bare npm imports do NOT create false edges', () => {
     assert.deepStrictEqual(graph.forward.get(norm(path.join(dir, 'src/app.ts'))) || [], [], 'npm packages are not repo files');
   });
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
