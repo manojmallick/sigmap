@@ -9,6 +9,7 @@
  * Run: node test/integration/benchmark-determinism.test.js
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -16,11 +17,6 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '../..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 test('benchmarks/config-overrides.json exists, parses, and covers the skew repos', () => {
   const overrides = JSON.parse(read('benchmarks/config-overrides.json'));
@@ -78,6 +74,3 @@ test('determinism gate exists and is wired as an npm script', () => {
   assert.ok(pkg.scripts['validate:benchmark-determinism'], 'validate:benchmark-determinism npm script missing');
   assert.ok(pkg.scripts['validate:benchmark-determinism'].includes('--cross-suite'), 'gate must run in cross-suite mode');
 });
-
-console.log(`\n  benchmark-determinism: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

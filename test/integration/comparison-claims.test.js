@@ -26,6 +26,7 @@
  * Run: node test/integration/comparison-claims.test.js
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -44,13 +45,6 @@ const CATEGORY_COLUMNS = new Set(['Embeddings / RAG', 'IDE context (Copilot, etc
 const CATEGORY_NOTE = 'typical figures for the category, not measurements of a named product';
 const EARLIEST = '2026-10-17';
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve().then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((e) => { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; });
-}
 
 /** Markdown tables: [{ header: string[], rows: string[][], line: number, after: string }]. */
 function tables(md) {
@@ -226,6 +220,4 @@ function withoutRivalColumns(md) {
     assert.ok((readme[blockHonest + 1] || '').startsWith(`Third-party    : ${tp.hit_at_5_pct.toFixed(1)}% hit@5 (${tp.hits} of ${tp.tasks} questions / ${tp.repos} repos, 95% interval ${interval})`), 'the benchmark block lacks the third-party line');
   });
 
-  console.log(`\n  comparison-claims: ${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
 })();

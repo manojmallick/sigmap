@@ -73,6 +73,50 @@
       "files": {
         "lsp/lsp-spike.test.js": 7
       }
+    },
+    {
+      "batch": 5,
+      "directory": "test/integration",
+      "partial": true,
+      "casesBefore": 458,
+      "files": {
+        "adapters.test.js": 21,
+        "adr-records.test.js": 35,
+        "adversarial-fixtures.test.js": 21,
+        "analyze.test.js": 14,
+        "arity-verify.test.js": 8,
+        "artifact-omission-notice.test.js": 5,
+        "ask-files-first.test.js": 28,
+        "ask-source-and-honesty.test.js": 19,
+        "audit-criticals.test.js": 15,
+        "audit-high.test.js": 9,
+        "auto-budget.test.js": 12,
+        "bare-files.test.js": 32,
+        "benchmark-determinism.test.js": 5,
+        "benchmark-html.test.js": 2,
+        "benchmark-isolation.test.js": 11,
+        "benchmark-latest.test.js": 8,
+        "benchmark.test.js": 12,
+        "bm25.test.js": 17,
+        "body-words-sweep.test.js": 3,
+        "body-words.test.js": 36,
+        "budget-drop-order.test.js": 4,
+        "budget-module-floor.test.js": 5,
+        "budget.test.js": 7,
+        "bundle-integrity.test.js": 4,
+        "bundle-repro.test.js": 6,
+        "bundle-smoke.test.js": 3,
+        "cache.test.js": 21,
+        "call-graph-languages.test.js": 9,
+        "call-graph.test.js": 10,
+        "callgraph-boost.test.js": 5,
+        "callgraph-receiver-caveat.test.js": 16,
+        "command-table.test.js": 16,
+        "compare-contract.test.js": 11,
+        "comparison-claims.test.js": 10,
+        "config-docs.test.js": 12,
+        "config-loader.test.js": 6
+      }
     }
   ]
 }

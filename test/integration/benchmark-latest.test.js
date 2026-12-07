@@ -6,6 +6,7 @@
  * Run: node test/integration/benchmark-latest.test.js
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -15,11 +16,6 @@ const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'scripts', 'gen-benchmark-latest.mjs');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 (async () => {
   const mod = await import('url').then((u) => import(u.pathToFileURL(SCRIPT).href));
@@ -105,6 +101,4 @@ function test(name, fn) {
     assert.strictEqual(td.repos, require(path.join(ROOT, 'benchmarks/reports/test-discovery.json')).repos);
   });
 
-  console.log(`\nbenchmark-latest: ${pass} passed, ${fail} failed`);
-  process.exit(fail > 0 ? 1 : 0);
 })();

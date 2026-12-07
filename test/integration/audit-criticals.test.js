@@ -21,6 +21,7 @@
  * 15.  C4 #658: CLI --impact --json emits no parent-climbing paths
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs     = require('fs');
 const os     = require('os');
@@ -38,19 +39,7 @@ const {
   updateWeights,
 } = require('../../src/learning/weights');
 
-let passed = 0;
-let failed = 0;
 
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 /** A project whose path contains uppercase letters, like every macOS checkout. */
 function makeProject(extraConfig) {
@@ -323,6 +312,3 @@ test('C4: CLI --impact --json emits no parent-climbing paths', () => {
 // Results
 // ---------------------------------------------------------------------------
 console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-
-if (failed > 0) process.exit(1);

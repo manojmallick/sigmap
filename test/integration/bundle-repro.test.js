@@ -7,6 +7,7 @@
  * Run: node test/integration/bundle-repro.test.js
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -16,11 +17,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'scripts', 'build-bundle.mjs');
 const BUNDLE = fs.readFileSync(path.join(ROOT, 'gen-context.js'), 'utf8');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 (async () => {
   const mod = await import('url').then((u) => import(u.pathToFileURL(SCRIPT).href));
@@ -79,6 +75,4 @@ function test(name, fn) {
     assert.ok(/reproducible from src\//.test(out), out);
   });
 
-  console.log(`\nbundle-repro: ${pass} passed, ${fail} failed`);
-  process.exit(fail > 0 ? 1 : 0);
 })();

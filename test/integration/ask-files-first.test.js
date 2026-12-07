@@ -21,6 +21,7 @@
  * Run: node test/integration/ask-files-first.test.js
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -31,12 +32,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 const out = require(path.join(ROOT, 'src', 'format', 'ask-output.js'));
 
-let pass = 0;
-let fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const run = (dir, args) => {
   const r = spawnSync(process.execPath, [GEN, ...args], { cwd: dir, encoding: 'utf8', timeout: 60000 });
@@ -499,6 +494,3 @@ test('formatSourceStatus reports a request that put nothing in, and stays silent
     out.formatSourceStatus({ included: 2, candidates: 4, spentTokens: 90, budgetTokens: 1200, truncated: true, skipped: 2 }, true),
     'source: 2 of 4 top symbol(s), 90 of 1,200 budget token(s); 2 omitted (over budget)');
 });
-
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail === 0 ? 0 : 1);

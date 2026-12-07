@@ -24,6 +24,7 @@
  * Run: node test/integration/adversarial-fixtures.test.js
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -35,11 +36,6 @@ const LEDGER = path.join(ROOT, 'test', 'adversarial-defects.json');
 
 const { extractFile } = require(path.join(ROOT, 'src', 'extractors', 'dispatch'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const ledger = JSON.parse(fs.readFileSync(LEDGER, 'utf8'));
 const fixtures = fs.readdirSync(FIXTURES).sort();
@@ -191,6 +187,3 @@ test('no committed expectation contains a duplicate signature (#735)', () => {
     }
   }
 });
-
-console.log(`\n  adversarial-fixtures: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

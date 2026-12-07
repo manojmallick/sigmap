@@ -16,6 +16,7 @@
  * 10.  CLI --benchmark --json produces valid JSON with correct fields
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -25,19 +26,7 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
 
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Load modules directly from src/ (tests run from ROOT with src/ available)
@@ -218,5 +207,3 @@ test('CLI --benchmark --json: valid JSON with required fields', () => {
 // Summary
 // ---------------------------------------------------------------------------
 console.log('');
-console.log(`[benchmark.test.js] ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
