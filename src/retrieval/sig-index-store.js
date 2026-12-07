@@ -24,6 +24,7 @@
  * Zero-dependency, bundle-safe (fs + path only).
  */
 
+const { swallow } = require('../util/swallow');
 const fs = require('fs');
 const path = require('path');
 
@@ -137,7 +138,7 @@ function readFullIndexMeta(cwd) {
     }
     if (Number.isFinite(data.startedAt)) baseMs = data.startedAt;
     else if (data.generated && Number.isFinite(Date.parse(data.generated))) baseMs = Date.parse(data.generated);
-  } catch (_) { /* absent or corrupt → caller falls back to the context file */ }
+  } catch (_) { /* absent or corrupt → caller falls back to the context file */ swallow(_, 'retrieval/sig-index-store readFullIndexMeta'); }
   return { index, baseMs, more, bare };
 }
 
@@ -169,7 +170,7 @@ function readIndexStamp(cwd) {
   } catch (_) {
     return null; // absent
   } finally {
-    if (fd !== null) { try { fs.closeSync(fd); } catch (_) {} }
+    if (fd !== null) { try { fs.closeSync(fd); } catch (_) { swallow(_, 'retrieval/sig-index-store readIndexStamp'); } }
   }
   return readFullIndexMeta(cwd).baseMs;
 }

@@ -1,6 +1,8 @@
 // @ts-check
 'use strict';
 
+const { swallow } = require('../util/swallow');
+
 /**
  * What a `verify` run checked, what it could not, and whether the index it read
  * can be trusted (#989, #1007).
@@ -72,7 +74,7 @@ function indexState(cwd, summary, config) {
       { tail: cs.STALE_TAILS.verify }
     );
     if (warning) return { state: 'stale', warning };
-  } catch (_) { /* freshness is advisory: never fail a verdict over its own check */ }
+  } catch (_) { /* freshness is advisory: never fail a verdict over its own check */ swallow(_, 'verify/coverage indexState'); }
   return { state: 'ok', warning: null };
 }
 

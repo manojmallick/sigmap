@@ -19,6 +19,7 @@
  * Zero dependencies, deterministic (ordered by rank, never by filesystem).
  */
 
+const { swallow } = require('../util/swallow');
 const fs = require('fs');
 const path = require('path');
 
@@ -111,7 +112,7 @@ function sliceSymbol(cwd, sym) {
   try {
     const { scan } = require('../security/scanner');
     lines = scan(lines, sym.file).safe;
-  } catch (_) {} // non-fatal: a missing scanner must not drop the body
+  } catch (_) { swallow(_, 'retrieval/with-source sliceSymbol'); } // non-fatal: a missing scanner must not drop the body
   return { lines, from, to };
 }
 

@@ -31,6 +31,7 @@
  * is injectable via `opts` so the core stays unit-testable.
  */
 
+const { swallow } = require('../util/swallow');
 const fs = require('fs');
 const path = require('path');
 const parsers = require('./parsers');
@@ -110,7 +111,7 @@ function buildSymbolSet(cwd) {
       }
     }
     symbolCandidates = buildSymbolCandidates(idx);
-  } catch (_) {}
+  } catch (_) { swallow(_, 'verify/hallucination-guard buildSymbolSet'); }
   return { set, fileKeys, symbolCandidates, sigIndex };
 }
 
@@ -126,7 +127,7 @@ function loadDeps(cwd) {
         for (const name of Object.keys(pkg[k])) deps.add(name);
       }
     }
-  } catch (_) {}
+  } catch (_) { swallow(_, 'verify/hallucination-guard loadDeps'); }
   return { deps, hasPkg };
 }
 
@@ -138,7 +139,7 @@ function loadScripts(cwd) {
     if (pkg.scripts && typeof pkg.scripts === 'object') {
       for (const name of Object.keys(pkg.scripts)) scripts.add(name);
     }
-  } catch (_) {}
+  } catch (_) { swallow(_, 'verify/hallucination-guard loadScripts'); }
   return scripts;
 }
 
@@ -148,7 +149,7 @@ function defaultFileExists(cwd, ref) {
   for (const c of [path.resolve(cwd, clean), path.resolve(cwd, ref)]) {
     try {
       if (fs.existsSync(c)) return true;
-    } catch (_) {}
+    } catch (_) { swallow(_, 'verify/hallucination-guard defaultFileExists'); }
   }
   return false;
 }
@@ -190,12 +191,12 @@ function defaultRelativeResolvable(cwd, mod, fileBasenames) {
   for (const e of REL_EXTS) {
     try {
       if (fs.existsSync(base + e)) return true;
-    } catch (_) {}
+    } catch (_) { swallow(_, 'verify/hallucination-guard defaultRelativeResolvable'); }
   }
   for (const idx of REL_INDEX) {
     try {
       if (fs.existsSync(path.join(base, idx))) return true;
-    } catch (_) {}
+    } catch (_) { swallow(_, 'verify/hallucination-guard defaultRelativeResolvable'); }
   }
   // Fall back to basename match against the indexed file set (the answer's
   // import is relative to a file we cannot know, so a name match is enough
@@ -254,7 +255,7 @@ function verify(answerText, cwd, opts = {}) {
     symbolCandidates = built.symbolCandidates;
     fileCandidates = built.fileKeys;
     if (!arityIndex && built.sigIndex) {
-      try { arityIndex = buildArityIndex(built.sigIndex); } catch (_) {}
+      try { arityIndex = buildArityIndex(built.sigIndex); } catch (_) { swallow(_, 'verify/hallucination-guard verify'); }
     }
   }
   if (!fileBasenames) fileBasenames = new Set();

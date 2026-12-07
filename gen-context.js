@@ -4328,6 +4328,7 @@ __factories["./src/config/loader"] = function(module, exports) {
   // @ts-check
   'use strict';
 
+  const { swallow } = __require('./src/util/swallow');
   const fs = require('fs');
   const path = require('path');
   const { DEFAULTS } = __require('./src/config/defaults');
@@ -4432,7 +4433,7 @@ __factories["./src/config/loader"] = function(module, exports) {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       let parsed = null;
-      try { parsed = JSON.parse(out); } catch (_) { /* reported below */ }
+      try { parsed = JSON.parse(out); } catch (_) { /* reported below */ swallow(_, 'config/loader loadRemoteBase'); }
       if (!isPlainObject(parsed)) throw new Error('the body is not a JSON object');
       stripRemoteCommands(parsed);
       if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
@@ -4528,7 +4529,7 @@ __factories["./src/config/loader"] = function(module, exports) {
         }
         return result.roots;
       }
-    } catch (_) {}
+    } catch (_) { swallow(_, 'config/loader detectAutoSrcDirs'); }
 
     return _legacyDetectAutoSrcDirs(cwd, excludeList);
   }
@@ -4568,7 +4569,7 @@ __factories["./src/config/loader"] = function(module, exports) {
         if (allDeps.nx || allDeps.turbo || allDeps.lerna || pkg.workspaces) {
           for (const d of ['packages', 'apps', 'libs', 'services']) candidates.add(d);
         }
-      } catch (_) {}
+      } catch (_) { swallow(_, 'config/loader _legacyDetectAutoSrcDirs'); }
     }
 
     const hasPyproject = fs.existsSync(path.join(cwd, 'pyproject.toml'));
@@ -4637,9 +4638,9 @@ __factories["./src/config/loader"] = function(module, exports) {
           const hasSrcSub = subs.some((s) =>
             s.isDirectory() && ['src', 'lib', 'main', 'java', 'kotlin', 'scala', 'python'].includes(s.name));
           if (hasSrcSub) candidates.add(entry.name);
-        } catch (_) {}
+        } catch (_) { swallow(_, 'config/loader _legacyDetectAutoSrcDirs'); }
       }
-    } catch (_) {}
+    } catch (_) { swallow(_, 'config/loader _legacyDetectAutoSrcDirs'); }
 
     // Only return those that exist
     return Array.from(candidates).filter((d) => {
@@ -4670,10 +4671,10 @@ __factories["./src/config/loader"] = function(module, exports) {
   function _isJvmLayout(cwd) {
     const MARKERS = ['pom.xml', 'build.gradle', 'build.gradle.kts', 'build.sbt', 'settings.gradle', 'settings.gradle.kts'];
     for (const m of MARKERS) {
-      try { if (fs.existsSync(path.join(cwd, m))) return true; } catch { /* unreadable cwd */ }
+      try { if (fs.existsSync(path.join(cwd, m))) return true; } catch (err) { /* unreadable cwd */ swallow(err, 'config/loader _isJvmLayout'); }
     }
     for (const d of ['src/main/java', 'src/main/kotlin', 'src/main/scala']) {
-      try { if (fs.existsSync(path.join(cwd, d))) return true; } catch { /* ignore */ }
+      try { if (fs.existsSync(path.join(cwd, d))) return true; } catch (err) { /* ignore */ swallow(err, 'config/loader _isJvmLayout'); }
     }
     return false;
   }
@@ -32682,6 +32683,7 @@ __factories["./src/retrieval/body-words"] = function(module, exports) {
    * file or to anything rendered into a prompt.
    */
 
+  const { swallow } = __require('./src/util/swallow');
   const fs = require('fs');
   const path = require('path');
   const { tokenize } = __require('./src/retrieval/tokenizer');
@@ -32881,7 +32883,7 @@ __factories["./src/retrieval/body-words"] = function(module, exports) {
    */
   function buildFor(cwd, index) {
     let root = path.resolve(cwd);
-    try { root = fs.realpathSync(root); } catch (_) { /* keep the resolved path */ }
+    try { root = fs.realpathSync(root); } catch (_) { /* keep the resolved path */ swallow(_, 'retrieval/body-words buildFor'); }
     return buildBodyWords(index, (file) => _readUnder(root, file));
   }
 
@@ -32901,10 +32903,10 @@ __factories["./src/retrieval/body-words"] = function(module, exports) {
    * @returns {Map<string, string>}
    */
   function loadOrBuild(cwd, index) {
-    try { cwd = fs.realpathSync(cwd); } catch (_) { /* keep the path as given */ }
+    try { cwd = fs.realpathSync(cwd); } catch (_) { /* keep the path as given */ swallow(_, 'retrieval/body-words loadOrBuild'); }
     const cachePath = path.join(cwd, '.context', CACHE_FILE);
     let stamp = 0;
-    try { stamp = fs.statSync(__require('./src/retrieval/sig-index-store').indexPath(cwd)).mtimeMs; } catch (_) { /* no complete index */ }
+    try { stamp = fs.statSync(__require('./src/retrieval/sig-index-store').indexPath(cwd)).mtimeMs; } catch (_) { /* no complete index */ swallow(_, 'retrieval/body-words loadOrBuild'); }
     // A cache that cannot be written (a read-only checkout, a sandbox) would be rebuilt by every query
     // of a long-lived process (the MCP server). The words of such a repository are kept for the life of
     // the process, per index stamp; where the cache can be written the file is the source of truth.
@@ -32916,7 +32918,7 @@ __factories["./src/retrieval/body-words"] = function(module, exports) {
           && cached.perFile === PER_FILE && cached.words && typeof cached.words === 'object') {
         return new Map(Object.entries(cached.words));
       }
-    } catch (_) { /* absent, stale or unreadable: rebuild */ }
+    } catch (_) { /* absent, stale or unreadable: rebuild */ swallow(_, 'retrieval/body-words loadOrBuild'); }
 
     let built = new Map();
     try {
@@ -32934,7 +32936,7 @@ __factories["./src/retrieval/body-words"] = function(module, exports) {
       fs.writeFileSync(tmp, JSON.stringify({
         schema: SCHEMA_VERSION, builtFor: stamp, share: DISTINCTIVE_SHARE, perFile: PER_FILE, files: built.size, words,
       }), 'utf8');
-      try { fs.renameSync(tmp, cachePath); } catch (e) { try { fs.unlinkSync(tmp); } catch (_) { /* gone */ } throw e; }
+      try { fs.renameSync(tmp, cachePath); } catch (e) { try { fs.unlinkSync(tmp); } catch (_) { /* gone */ swallow(_, 'retrieval/body-words loadOrBuild'); } throw e; }
     } catch (_) {
       // a cache that cannot be written is only slower — once per index stamp, not once per query
       if (_unwritable.size >= 8) _unwritable.delete(_unwritable.keys().next().value);
@@ -32960,7 +32962,7 @@ __factories["./src/retrieval/body-words"] = function(module, exports) {
     try {
       const cfg = config && config.retrieval ? config : __require('./src/config/loader').loadConfig(cwd);
       if (cfg && cfg.retrieval && cfg.retrieval.bodyWords) return loadOrBuild(cwd, index);
-    } catch (_) { /* never fatal: ranking without the signal is the fallback */ }
+    } catch (_) { /* never fatal: ranking without the signal is the fallback */ swallow(_, 'retrieval/body-words forRepo'); }
     return null;
   }
 
@@ -33036,6 +33038,7 @@ __factories["./src/retrieval/mined-expansions"] = function(module, exports) {
   // @ts-check
   'use strict';
 
+  const { swallow } = __require('./src/util/swallow');
   const fs = require('fs');
   const path = require('path');
   const { tokenize, EXPANSIONS, stripAnchor } = __require('./src/retrieval/bm25');
@@ -33149,7 +33152,7 @@ __factories["./src/retrieval/mined-expansions"] = function(module, exports) {
    * @returns {{ schema: number, files: number, expansions: object }}
    */
   function loadOrMine(cwd) {
-    try { cwd = fs.realpathSync(cwd); } catch (_) {}
+    try { cwd = fs.realpathSync(cwd); } catch (_) { swallow(_, 'retrieval/mined-expansions loadOrMine'); }
     const cachePath = path.join(cwd, '.context', CACHE_FILE);
     let ctxMtime = 0;
     try {
@@ -33160,11 +33163,11 @@ __factories["./src/retrieval/mined-expansions"] = function(module, exports) {
         const st = fs.statSync(path.join(cwd, '.context', f));
         if (st.mtimeMs > ctxMtime) ctxMtime = st.mtimeMs;
       }
-    } catch (_) {}
+    } catch (_) { swallow(_, 'retrieval/mined-expansions loadOrMine'); }
     try {
       const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
       if (cached.schema === SCHEMA_VERSION && cached.builtFor === ctxMtime) return cached;
-    } catch (_) {}
+    } catch (_) { swallow(_, 'retrieval/mined-expansions loadOrMine'); }
     let mined;
     try {
       const { buildSigIndex } = __require('./src/retrieval/ranker');
@@ -33176,7 +33179,7 @@ __factories["./src/retrieval/mined-expansions"] = function(module, exports) {
     try {
       fs.mkdirSync(path.dirname(cachePath), { recursive: true });
       fs.writeFileSync(cachePath, canonicalJson(mined));
-    } catch (_) {}
+    } catch (_) { swallow(_, 'retrieval/mined-expansions loadOrMine'); }
     return mined;
   }
 
@@ -33895,6 +33898,7 @@ __factories["./src/retrieval/ranker-index"] = function(module, exports) {
   // @ts-check
   'use strict';
 
+  const { swallow } = __require('./src/util/swallow'); // silent catches route through here (#1113)
   const path = require('path');
 
   /**
@@ -33990,14 +33994,14 @@ __factories["./src/retrieval/ranker-index"] = function(module, exports) {
       // merged under the rule "the entry with more signatures wins", so it is cut to what the
       // index file's entries hold, or a raw, unredacted list would outrank a redacted one.
       let limit = 25;
-      try { limit = __require('./src/cache/entry').entryConfig(cwd).maxSigsPerFile; } catch (_) { /* default */ }
+      try { limit = __require('./src/cache/entry').entryConfig(cwd).maxSigsPerFile; } catch (_) { /* default */ swallow(_, 'retrieval/ranker-index _buildSigIndexFromCache'); }
       for (const [absPath, entry] of cache.entries()) {
         if (!entry || !entry.sigs || entry.sigs.length === 0) continue;
         const rel = path.relative(cwd, absPath).replace(/\\/g, '/');
         if (!rel || rel.startsWith('..')) continue;
         index.set(rel, entry.sigs.length > limit ? entry.sigs.slice(0, limit) : entry.sigs);
       }
-    } catch (_) {}
+    } catch (_) { swallow(_, 'retrieval/ranker-index _buildSigIndexFromCache'); }
     return index;
   }
 
@@ -34023,12 +34027,12 @@ __factories["./src/retrieval/ranker-index"] = function(module, exports) {
       for (const f of splits) {
         _mergeSigIndex(index, _parseContextFile(path.join(ghDir, f)));
       }
-    } catch (_) {}
+    } catch (_) { swallow(_, 'retrieval/ranker-index _enrichSigIndexFromStrategy'); }
     // The extraction cache is a fallback for a repo with no complete retrieval index. With one
     // it adds nothing, and a raw entry (unredacted, from a run under other settings) must not
     // outrank the index's own (#982).
     let full = null;
-    try { full = __require('./src/retrieval/sig-index-store').readFullIndexMeta(cwd); } catch (_) { /* absent */ }
+    try { full = __require('./src/retrieval/sig-index-store').readFullIndexMeta(cwd); } catch (_) { /* absent */ swallow(_, 'retrieval/ranker-index _enrichSigIndexFromStrategy'); }
     if (!full || full.index.size === 0) _mergeSigIndex(index, _buildSigIndexFromCache(cwd));
 
     // The complete retrieval index (written by generate before applyTokenBudget)
@@ -34053,7 +34057,7 @@ __factories["./src/retrieval/ranker-index"] = function(module, exports) {
           for (const rel of [...more.keys()]) if (merged.get(rel) !== base.get(rel)) more.delete(rel);
         }
       }
-    } catch (_) { /* absent → budgeted view is still served */ }
+    } catch (_) { /* absent → budgeted view is still served */ swallow(_, 'retrieval/ranker-index _enrichSigIndexFromStrategy'); }
 
     // Source files the extractors read nothing from (src/retrieval/bare-files.js): an entry with no
     // signatures, so the ranker can match them on their path. Only for a caller that ranks and asks;
@@ -34090,11 +34094,11 @@ __factories["./src/retrieval/ranker-index"] = function(module, exports) {
         const path = require('path');
         since = 0;
         for (const parts of ADAPTER_OUTPUT_PATHS) {
-          try { since = Math.max(since, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (_) {}
+          try { since = Math.max(since, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (_) { swallow(_, 'retrieval/ranker-index _applyLiveOverlay'); }
         }
       }
       overlay.apply(index, entries, since, more);
-    } catch (_) { /* the overlay is an accelerator; the base index stands without it */ }
+    } catch (_) { /* the overlay is an accelerator; the base index stands without it */ swallow(_, 'retrieval/ranker-index _applyLiveOverlay'); }
     return index;
   }
 
@@ -34139,7 +34143,7 @@ __factories["./src/retrieval/ranker-index"] = function(module, exports) {
           if (index.size > 0) return _enrichSigIndexFromStrategy(cwd, index, opts);
         }
       }
-    } catch (_) {}
+    } catch (_) { swallow(_, 'retrieval/ranker-index buildSigIndex'); }
 
     // 3. Probe all known adapter output paths; return first non-empty index.
     for (const parts of ADAPTER_OUTPUT_PATHS) {
@@ -34660,6 +34664,7 @@ __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
    * Zero-dependency, bundle-safe (fs + path only).
    */
 
+  const { swallow } = __require('./src/util/swallow');
   const fs = require('fs');
   const path = require('path');
 
@@ -34773,7 +34778,7 @@ __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
       }
       if (Number.isFinite(data.startedAt)) baseMs = data.startedAt;
       else if (data.generated && Number.isFinite(Date.parse(data.generated))) baseMs = Date.parse(data.generated);
-    } catch (_) { /* absent or corrupt → caller falls back to the context file */ }
+    } catch (_) { /* absent or corrupt → caller falls back to the context file */ swallow(_, 'retrieval/sig-index-store readFullIndexMeta'); }
     return { index, baseMs, more, bare };
   }
 
@@ -34805,7 +34810,7 @@ __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
     } catch (_) {
       return null; // absent
     } finally {
-      if (fd !== null) { try { fs.closeSync(fd); } catch (_) {} }
+      if (fd !== null) { try { fs.closeSync(fd); } catch (_) { swallow(_, 'retrieval/sig-index-store readIndexStamp'); } }
     }
     return readFullIndexMeta(cwd).baseMs;
   }
@@ -34899,6 +34904,7 @@ __factories["./src/retrieval/with-source"] = function(module, exports) {
    * Zero dependencies, deterministic (ordered by rank, never by filesystem).
    */
 
+  const { swallow } = __require('./src/util/swallow');
   const fs = require('fs');
   const path = require('path');
 
@@ -34991,7 +34997,7 @@ __factories["./src/retrieval/with-source"] = function(module, exports) {
     try {
       const { scan } = __require('./src/security/scanner');
       lines = scan(lines, sym.file).safe;
-    } catch (_) {} // non-fatal: a missing scanner must not drop the body
+    } catch (_) { swallow(_, 'retrieval/with-source sliceSymbol'); } // non-fatal: a missing scanner must not drop the body
     return { lines, from, to };
   }
 
@@ -41619,6 +41625,35 @@ __factories["./src/util/statement-start"] = function(module, exports) {
   
 };
 
+// ── ./src/util/swallow ──
+__factories["./src/util/swallow"] = function(module, exports) {
+  
+  /**
+   * A failure SigMap deliberately carries on past: a fallback, a missing optional
+   * file, an unreadable directory skipped (#1113).
+   *
+   * Silent by default, so output does not change. With `SIGMAP_DEBUG=1` it names
+   * where it happened and why on stderr. stderr is used because stdout carries
+   * the MCP protocol and machine-readable output.
+   *
+   *   try { ... } catch (err) { swallow(err, 'retrieval/ranker buildSigIndex'); }
+   *
+   * A failure the user must hear about is reported where it happens, not routed
+   * through this.
+   *
+   * @param {unknown} err the caught value
+   * @param {string} where module and function, e.g. `config/loader loadRemoteBase`
+   */
+  function swallow(err, where) {
+    if (process.env.SIGMAP_DEBUG !== '1') return;
+    const why = err && typeof err === 'object' && 'message' in err ? String(err.message) : String(err);
+    process.stderr.write(`[sigmap debug] ${where}: ${why}\n`);
+  }
+
+  module.exports = { swallow };
+  
+};
+
 // ── ./src/util/truncate ──
 __factories["./src/util/truncate"] = function(module, exports) {
   
@@ -42399,6 +42434,8 @@ __factories["./src/verify/coverage"] = function(module, exports) {
   // @ts-check
   'use strict';
 
+  const { swallow } = __require('./src/util/swallow');
+
   /**
    * What a `verify` run checked, what it could not, and whether the index it read
    * can be trusted (#989, #1007).
@@ -42470,7 +42507,7 @@ __factories["./src/verify/coverage"] = function(module, exports) {
         { tail: cs.STALE_TAILS.verify }
       );
       if (warning) return { state: 'stale', warning };
-    } catch (_) { /* freshness is advisory: never fail a verdict over its own check */ }
+    } catch (_) { /* freshness is advisory: never fail a verdict over its own check */ swallow(_, 'verify/coverage indexState'); }
     return { state: 'ok', warning: null };
   }
 
@@ -42796,6 +42833,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
    * is injectable via `opts` so the core stays unit-testable.
    */
 
+  const { swallow } = __require('./src/util/swallow');
   const fs = require('fs');
   const path = require('path');
   const parsers = __require('./src/verify/parsers');
@@ -42875,7 +42913,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
         }
       }
       symbolCandidates = buildSymbolCandidates(idx);
-    } catch (_) {}
+    } catch (_) { swallow(_, 'verify/hallucination-guard buildSymbolSet'); }
     return { set, fileKeys, symbolCandidates, sigIndex };
   }
 
@@ -42891,7 +42929,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
           for (const name of Object.keys(pkg[k])) deps.add(name);
         }
       }
-    } catch (_) {}
+    } catch (_) { swallow(_, 'verify/hallucination-guard loadDeps'); }
     return { deps, hasPkg };
   }
 
@@ -42903,7 +42941,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
       if (pkg.scripts && typeof pkg.scripts === 'object') {
         for (const name of Object.keys(pkg.scripts)) scripts.add(name);
       }
-    } catch (_) {}
+    } catch (_) { swallow(_, 'verify/hallucination-guard loadScripts'); }
     return scripts;
   }
 
@@ -42913,7 +42951,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
     for (const c of [path.resolve(cwd, clean), path.resolve(cwd, ref)]) {
       try {
         if (fs.existsSync(c)) return true;
-      } catch (_) {}
+      } catch (_) { swallow(_, 'verify/hallucination-guard defaultFileExists'); }
     }
     return false;
   }
@@ -42955,12 +42993,12 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
     for (const e of REL_EXTS) {
       try {
         if (fs.existsSync(base + e)) return true;
-      } catch (_) {}
+      } catch (_) { swallow(_, 'verify/hallucination-guard defaultRelativeResolvable'); }
     }
     for (const idx of REL_INDEX) {
       try {
         if (fs.existsSync(path.join(base, idx))) return true;
-      } catch (_) {}
+      } catch (_) { swallow(_, 'verify/hallucination-guard defaultRelativeResolvable'); }
     }
     // Fall back to basename match against the indexed file set (the answer's
     // import is relative to a file we cannot know, so a name match is enough
@@ -43019,7 +43057,7 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
       symbolCandidates = built.symbolCandidates;
       fileCandidates = built.fileKeys;
       if (!arityIndex && built.sigIndex) {
-        try { arityIndex = buildArityIndex(built.sigIndex); } catch (_) {}
+        try { arityIndex = buildArityIndex(built.sigIndex); } catch (_) { swallow(_, 'verify/hallucination-guard verify'); }
       }
     }
     if (!fileBasenames) fileBasenames = new Set();
@@ -43431,6 +43469,7 @@ __factories["./src/verify/imports"] = function(module, exports) {
    * and, where an empty file leaves no index entry (`__init__.py`), the disk.
    */
 
+  const { swallow } = __require('./src/util/swallow');
   const fs = require('fs');
   const path = require('path');
   const { PY_STDLIB, GO_STDLIB } = __require('./src/verify/globals');
@@ -43485,7 +43524,7 @@ __factories["./src/verify/imports"] = function(module, exports) {
         if (this.keySet.has(rel)) return true;
         if (!exists.has(rel)) {
           let ok = false;
-          try { ok = fs.existsSync(path.join(cwd, rel)); } catch (_) {}
+          try { ok = fs.existsSync(path.join(cwd, rel)); } catch (_) { swallow(_, 'verify/imports exists'); }
           exists.set(rel, ok);
         }
         return exists.get(rel);
@@ -43501,7 +43540,7 @@ __factories["./src/verify/imports"] = function(module, exports) {
           try {
             const abs = path.join(cwd, rel);
             if (fs.statSync(abs).size <= MAX_TEXT_BYTES) text = fs.readFileSync(abs, 'utf8');
-          } catch (_) {}
+          } catch (_) { swallow(_, 'verify/imports readText'); }
           texts.set(rel, text);
         }
         return texts.get(rel);
@@ -43824,6 +43863,7 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
    * `src/cache/sig-cache.js` so repeat builds are near-free.
    */
 
+  const { swallow } = __require('./src/util/swallow');
   const fs = require('fs');
   const path = require('path');
   const { loadCache, saveCache, getChangedFiles, updateCacheEntries } = __require('./src/cache/sig-cache');
@@ -43968,7 +44008,7 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
           for (const n of Object.keys(pkg[k])) names.add(n);
         }
       }
-    } catch (_) { /* no/invalid package.json → no deps */ }
+    } catch (_) { /* no/invalid package.json → no deps */ swallow(_, 'verify/lib-index directDeps'); }
     return [...names].sort();
   }
 
@@ -44280,7 +44320,7 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
         const m = t.match(/^([A-Za-z0-9][A-Za-z0-9._-]*)/);
         if (m) names.add(m[1]);
       }
-    } catch (_) { /* none */ }
+    } catch (_) { /* none */ swallow(_, 'verify/lib-index pythonDirectDeps'); }
     try {
       const py = fs.readFileSync(path.join(cwd, 'pyproject.toml'), 'utf8');
       // PEP 621: [project] dependencies = ["foo>=1", "bar"]
@@ -44291,7 +44331,7 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
       if (poetry) for (const m of poetry[1].matchAll(/^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/gm)) {
         if (m[1] !== 'python') names.add(m[1]);
       }
-    } catch (_) { /* none */ }
+    } catch (_) { /* none */ swallow(_, 'verify/lib-index pythonDirectDeps'); }
     return [...names].sort();
   }
 
@@ -44302,13 +44342,13 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
       const base = path.join(cwd, v);
       const libDir = path.join(base, 'lib'); // POSIX: <venv>/lib/pythonX.Y/site-packages
       let pyDirs = [];
-      try { pyDirs = fs.readdirSync(libDir).filter((d) => /^python\d/.test(d)).sort(); } catch (_) { /* none */ }
+      try { pyDirs = fs.readdirSync(libDir).filter((d) => /^python\d/.test(d)).sort(); } catch (_) { /* none */ swallow(_, 'verify/lib-index findSitePackages'); }
       for (const py of pyDirs) {
         const sp = path.join(libDir, py, 'site-packages');
-        try { if (fs.statSync(sp).isDirectory()) out.push(sp); } catch (_) { /* next */ }
+        try { if (fs.statSync(sp).isDirectory()) out.push(sp); } catch (_) { /* next */ swallow(_, 'verify/lib-index findSitePackages'); }
       }
       const winSp = path.join(base, 'Lib', 'site-packages'); // Windows
-      try { if (fs.statSync(winSp).isDirectory()) out.push(winSp); } catch (_) { /* next */ }
+      try { if (fs.statSync(winSp).isDirectory()) out.push(winSp); } catch (_) { /* next */ swallow(_, 'verify/lib-index findSitePackages'); }
     }
     return out;
   }
@@ -44341,11 +44381,11 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
       for (const cand of candidates) {
         for (const entry of ['__init__.pyi', '__init__.py']) { // package
           const p = path.join(sp, cand, entry);
-          try { if (fs.statSync(p).isFile()) return { version, sourcePath: p }; } catch (_) { /* next */ }
+          try { if (fs.statSync(p).isFile()) return { version, sourcePath: p }; } catch (_) { /* next */ swallow(_, 'verify/lib-index resolvePyEntry'); }
         }
         for (const ext of ['.pyi', '.py']) { // single-module
           const p = path.join(sp, cand + ext);
-          try { if (fs.statSync(p).isFile()) return { version, sourcePath: p }; } catch (_) { /* next */ }
+          try { if (fs.statSync(p).isFile()) return { version, sourcePath: p }; } catch (_) { /* next */ swallow(_, 'verify/lib-index resolvePyEntry'); }
         }
       }
     }
@@ -44425,7 +44465,7 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
         let src = '';
         try {
           if (fs.statSync(e.sourcePath).size <= MAX_DTS_BYTES) src = fs.readFileSync(e.sourcePath, 'utf8');
-        } catch (_) { /* unreadable → empty */ }
+        } catch (_) { /* unreadable → empty */ swallow(_, 'verify/lib-index partsCurrent'); }
         names = extractPyExports(src);
         fresh.push({ file: e.sourcePath, sigs: names });
       }
@@ -44942,6 +44982,7 @@ __factories["./src/verify/source-confirm"] = function(module, exports) {
    * Zero dependencies, offline.
    */
 
+  const { swallow } = __require('./src/util/swallow');
   const fs = require('fs');
   const path = require('path');
   const { DEFAULTS } = __require('./src/config/defaults');
@@ -44988,7 +45029,7 @@ __factories["./src/verify/source-confirm"] = function(module, exports) {
     try {
       const cfg = JSON.parse(fs.readFileSync(path.join(cwd, 'gen-context.config.json'), 'utf8'));
       if (cfg && Array.isArray(cfg.exclude)) for (const n of cfg.exclude) if (typeof n === 'string') names.add(n);
-    } catch (_) { /* no project config, or an unreadable one: the defaults stand */ }
+    } catch (_) { /* no project config, or an unreadable one: the defaults stand */ swallow(_, 'verify/source-confirm excludedNames'); }
     return names;
   }
 

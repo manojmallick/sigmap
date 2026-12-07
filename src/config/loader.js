@@ -1,6 +1,7 @@
 // @ts-check
 'use strict';
 
+const { swallow } = require('../util/swallow');
 const fs = require('fs');
 const path = require('path');
 const { DEFAULTS } = require('./defaults');
@@ -105,7 +106,7 @@ function loadRemoteBase(extendsVal, cwd) {
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let parsed = null;
-    try { parsed = JSON.parse(out); } catch (_) { /* reported below */ }
+    try { parsed = JSON.parse(out); } catch (_) { /* reported below */ swallow(_, 'config/loader loadRemoteBase'); }
     if (!isPlainObject(parsed)) throw new Error('the body is not a JSON object');
     stripRemoteCommands(parsed);
     if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
@@ -201,7 +202,7 @@ function detectAutoSrcDirs(cwd, excludeList) {
       }
       return result.roots;
     }
-  } catch (_) {}
+  } catch (_) { swallow(_, 'config/loader detectAutoSrcDirs'); }
 
   return _legacyDetectAutoSrcDirs(cwd, excludeList);
 }
@@ -241,7 +242,7 @@ function _legacyDetectAutoSrcDirs(cwd, excludeList) {
       if (allDeps.nx || allDeps.turbo || allDeps.lerna || pkg.workspaces) {
         for (const d of ['packages', 'apps', 'libs', 'services']) candidates.add(d);
       }
-    } catch (_) {}
+    } catch (_) { swallow(_, 'config/loader _legacyDetectAutoSrcDirs'); }
   }
 
   const hasPyproject = fs.existsSync(path.join(cwd, 'pyproject.toml'));
@@ -310,9 +311,9 @@ function _legacyDetectAutoSrcDirs(cwd, excludeList) {
         const hasSrcSub = subs.some((s) =>
           s.isDirectory() && ['src', 'lib', 'main', 'java', 'kotlin', 'scala', 'python'].includes(s.name));
         if (hasSrcSub) candidates.add(entry.name);
-      } catch (_) {}
+      } catch (_) { swallow(_, 'config/loader _legacyDetectAutoSrcDirs'); }
     }
-  } catch (_) {}
+  } catch (_) { swallow(_, 'config/loader _legacyDetectAutoSrcDirs'); }
 
   // Only return those that exist
   return Array.from(candidates).filter((d) => {
@@ -343,10 +344,10 @@ function _legacyDetectAutoSrcDirs(cwd, excludeList) {
 function _isJvmLayout(cwd) {
   const MARKERS = ['pom.xml', 'build.gradle', 'build.gradle.kts', 'build.sbt', 'settings.gradle', 'settings.gradle.kts'];
   for (const m of MARKERS) {
-    try { if (fs.existsSync(path.join(cwd, m))) return true; } catch { /* unreadable cwd */ }
+    try { if (fs.existsSync(path.join(cwd, m))) return true; } catch (err) { /* unreadable cwd */ swallow(err, 'config/loader _isJvmLayout'); }
   }
   for (const d of ['src/main/java', 'src/main/kotlin', 'src/main/scala']) {
-    try { if (fs.existsSync(path.join(cwd, d))) return true; } catch { /* ignore */ }
+    try { if (fs.existsSync(path.join(cwd, d))) return true; } catch (err) { /* ignore */ swallow(err, 'config/loader _isJvmLayout'); }
   }
   return false;
 }

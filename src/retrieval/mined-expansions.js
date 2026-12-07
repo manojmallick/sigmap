@@ -1,6 +1,7 @@
 // @ts-check
 'use strict';
 
+const { swallow } = require('../util/swallow');
 const fs = require('fs');
 const path = require('path');
 const { tokenize, EXPANSIONS, stripAnchor } = require('./bm25');
@@ -114,7 +115,7 @@ function canonicalJson(mined) {
  * @returns {{ schema: number, files: number, expansions: object }}
  */
 function loadOrMine(cwd) {
-  try { cwd = fs.realpathSync(cwd); } catch (_) {}
+  try { cwd = fs.realpathSync(cwd); } catch (_) { swallow(_, 'retrieval/mined-expansions loadOrMine'); }
   const cachePath = path.join(cwd, '.context', CACHE_FILE);
   let ctxMtime = 0;
   try {
@@ -125,11 +126,11 @@ function loadOrMine(cwd) {
       const st = fs.statSync(path.join(cwd, '.context', f));
       if (st.mtimeMs > ctxMtime) ctxMtime = st.mtimeMs;
     }
-  } catch (_) {}
+  } catch (_) { swallow(_, 'retrieval/mined-expansions loadOrMine'); }
   try {
     const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
     if (cached.schema === SCHEMA_VERSION && cached.builtFor === ctxMtime) return cached;
-  } catch (_) {}
+  } catch (_) { swallow(_, 'retrieval/mined-expansions loadOrMine'); }
   let mined;
   try {
     const { buildSigIndex } = require('./ranker');
@@ -141,7 +142,7 @@ function loadOrMine(cwd) {
   try {
     fs.mkdirSync(path.dirname(cachePath), { recursive: true });
     fs.writeFileSync(cachePath, canonicalJson(mined));
-  } catch (_) {}
+  } catch (_) { swallow(_, 'retrieval/mined-expansions loadOrMine'); }
   return mined;
 }
 

@@ -17,6 +17,7 @@
  * file or to anything rendered into a prompt.
  */
 
+const { swallow } = require('../util/swallow');
 const fs = require('fs');
 const path = require('path');
 const { tokenize } = require('./tokenizer');
@@ -216,7 +217,7 @@ function _readUnder(root, file) {
  */
 function buildFor(cwd, index) {
   let root = path.resolve(cwd);
-  try { root = fs.realpathSync(root); } catch (_) { /* keep the resolved path */ }
+  try { root = fs.realpathSync(root); } catch (_) { /* keep the resolved path */ swallow(_, 'retrieval/body-words buildFor'); }
   return buildBodyWords(index, (file) => _readUnder(root, file));
 }
 
@@ -236,10 +237,10 @@ function buildFor(cwd, index) {
  * @returns {Map<string, string>}
  */
 function loadOrBuild(cwd, index) {
-  try { cwd = fs.realpathSync(cwd); } catch (_) { /* keep the path as given */ }
+  try { cwd = fs.realpathSync(cwd); } catch (_) { /* keep the path as given */ swallow(_, 'retrieval/body-words loadOrBuild'); }
   const cachePath = path.join(cwd, '.context', CACHE_FILE);
   let stamp = 0;
-  try { stamp = fs.statSync(require('./sig-index-store').indexPath(cwd)).mtimeMs; } catch (_) { /* no complete index */ }
+  try { stamp = fs.statSync(require('./sig-index-store').indexPath(cwd)).mtimeMs; } catch (_) { /* no complete index */ swallow(_, 'retrieval/body-words loadOrBuild'); }
   // A cache that cannot be written (a read-only checkout, a sandbox) would be rebuilt by every query
   // of a long-lived process (the MCP server). The words of such a repository are kept for the life of
   // the process, per index stamp; where the cache can be written the file is the source of truth.
@@ -251,7 +252,7 @@ function loadOrBuild(cwd, index) {
         && cached.perFile === PER_FILE && cached.words && typeof cached.words === 'object') {
       return new Map(Object.entries(cached.words));
     }
-  } catch (_) { /* absent, stale or unreadable: rebuild */ }
+  } catch (_) { /* absent, stale or unreadable: rebuild */ swallow(_, 'retrieval/body-words loadOrBuild'); }
 
   let built = new Map();
   try {
@@ -269,7 +270,7 @@ function loadOrBuild(cwd, index) {
     fs.writeFileSync(tmp, JSON.stringify({
       schema: SCHEMA_VERSION, builtFor: stamp, share: DISTINCTIVE_SHARE, perFile: PER_FILE, files: built.size, words,
     }), 'utf8');
-    try { fs.renameSync(tmp, cachePath); } catch (e) { try { fs.unlinkSync(tmp); } catch (_) { /* gone */ } throw e; }
+    try { fs.renameSync(tmp, cachePath); } catch (e) { try { fs.unlinkSync(tmp); } catch (_) { /* gone */ swallow(_, 'retrieval/body-words loadOrBuild'); } throw e; }
   } catch (_) {
     // a cache that cannot be written is only slower — once per index stamp, not once per query
     if (_unwritable.size >= 8) _unwritable.delete(_unwritable.keys().next().value);
@@ -295,7 +296,7 @@ function forRepo(cwd, index, config) {
   try {
     const cfg = config && config.retrieval ? config : require('../config/loader').loadConfig(cwd);
     if (cfg && cfg.retrieval && cfg.retrieval.bodyWords) return loadOrBuild(cwd, index);
-  } catch (_) { /* never fatal: ranking without the signal is the fallback */ }
+  } catch (_) { /* never fatal: ranking without the signal is the fallback */ swallow(_, 'retrieval/body-words forRepo'); }
   return null;
 }
 

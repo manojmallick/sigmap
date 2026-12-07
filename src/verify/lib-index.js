@@ -24,6 +24,7 @@
  * `src/cache/sig-cache.js` so repeat builds are near-free.
  */
 
+const { swallow } = require('../util/swallow');
 const fs = require('fs');
 const path = require('path');
 const { loadCache, saveCache, getChangedFiles, updateCacheEntries } = require('../cache/sig-cache');
@@ -168,7 +169,7 @@ function directDeps(cwd) {
         for (const n of Object.keys(pkg[k])) names.add(n);
       }
     }
-  } catch (_) { /* no/invalid package.json → no deps */ }
+  } catch (_) { /* no/invalid package.json → no deps */ swallow(_, 'verify/lib-index directDeps'); }
   return [...names].sort();
 }
 
@@ -480,7 +481,7 @@ function pythonDirectDeps(cwd) {
       const m = t.match(/^([A-Za-z0-9][A-Za-z0-9._-]*)/);
       if (m) names.add(m[1]);
     }
-  } catch (_) { /* none */ }
+  } catch (_) { /* none */ swallow(_, 'verify/lib-index pythonDirectDeps'); }
   try {
     const py = fs.readFileSync(path.join(cwd, 'pyproject.toml'), 'utf8');
     // PEP 621: [project] dependencies = ["foo>=1", "bar"]
@@ -491,7 +492,7 @@ function pythonDirectDeps(cwd) {
     if (poetry) for (const m of poetry[1].matchAll(/^([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/gm)) {
       if (m[1] !== 'python') names.add(m[1]);
     }
-  } catch (_) { /* none */ }
+  } catch (_) { /* none */ swallow(_, 'verify/lib-index pythonDirectDeps'); }
   return [...names].sort();
 }
 
@@ -502,13 +503,13 @@ function findSitePackages(cwd) {
     const base = path.join(cwd, v);
     const libDir = path.join(base, 'lib'); // POSIX: <venv>/lib/pythonX.Y/site-packages
     let pyDirs = [];
-    try { pyDirs = fs.readdirSync(libDir).filter((d) => /^python\d/.test(d)).sort(); } catch (_) { /* none */ }
+    try { pyDirs = fs.readdirSync(libDir).filter((d) => /^python\d/.test(d)).sort(); } catch (_) { /* none */ swallow(_, 'verify/lib-index findSitePackages'); }
     for (const py of pyDirs) {
       const sp = path.join(libDir, py, 'site-packages');
-      try { if (fs.statSync(sp).isDirectory()) out.push(sp); } catch (_) { /* next */ }
+      try { if (fs.statSync(sp).isDirectory()) out.push(sp); } catch (_) { /* next */ swallow(_, 'verify/lib-index findSitePackages'); }
     }
     const winSp = path.join(base, 'Lib', 'site-packages'); // Windows
-    try { if (fs.statSync(winSp).isDirectory()) out.push(winSp); } catch (_) { /* next */ }
+    try { if (fs.statSync(winSp).isDirectory()) out.push(winSp); } catch (_) { /* next */ swallow(_, 'verify/lib-index findSitePackages'); }
   }
   return out;
 }
@@ -541,11 +542,11 @@ function resolvePyEntry(sitePkgsDirs, dep) {
     for (const cand of candidates) {
       for (const entry of ['__init__.pyi', '__init__.py']) { // package
         const p = path.join(sp, cand, entry);
-        try { if (fs.statSync(p).isFile()) return { version, sourcePath: p }; } catch (_) { /* next */ }
+        try { if (fs.statSync(p).isFile()) return { version, sourcePath: p }; } catch (_) { /* next */ swallow(_, 'verify/lib-index resolvePyEntry'); }
       }
       for (const ext of ['.pyi', '.py']) { // single-module
         const p = path.join(sp, cand + ext);
-        try { if (fs.statSync(p).isFile()) return { version, sourcePath: p }; } catch (_) { /* next */ }
+        try { if (fs.statSync(p).isFile()) return { version, sourcePath: p }; } catch (_) { /* next */ swallow(_, 'verify/lib-index resolvePyEntry'); }
       }
     }
   }
@@ -625,7 +626,7 @@ function buildLibraryIndex(cwd, opts = {}) {
       let src = '';
       try {
         if (fs.statSync(e.sourcePath).size <= MAX_DTS_BYTES) src = fs.readFileSync(e.sourcePath, 'utf8');
-      } catch (_) { /* unreadable → empty */ }
+      } catch (_) { /* unreadable → empty */ swallow(_, 'verify/lib-index partsCurrent'); }
       names = extractPyExports(src);
       fresh.push({ file: e.sourcePath, sigs: names });
     }
