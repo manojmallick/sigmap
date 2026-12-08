@@ -9,6 +9,7 @@
  * through the --query CLI path.
  */
 
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -21,19 +22,7 @@ const { graphKey } = require('../../src/graph/path-key');
 const { buildFromCwd } = require('../../src/graph/builder');
 const { rank, buildSigIndex } = require('../../src/retrieval/ranker');
 
-let passed = 0;
-let failed = 0;
 
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 /** Go same-package fixture: app.go calls util.go's Helper with NO import. */
 function withGoProject(fn, config) {
@@ -132,6 +121,3 @@ test('--query: callGraphBoost signal appears only when retrieval.callGraphBoost 
     assert.ok(on.stdout.includes('callGraphBoost'), 'boost signal missing with config on');
   }, { retrieval: { callGraphBoost: true } });
 });
-
-console.log(`\ncallgraph-boost: ${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

@@ -5,6 +5,7 @@
  * Run: node test/integration/arity-verify.test.js
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -14,11 +15,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const { parseParams, buildArityIndex, extractCallArgCounts, checkArity } = require(path.join(ROOT, 'src/verify/arity.js'));
 const { verify } = require(path.join(ROOT, 'src/verify/hallucination-guard.js'));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 // ── parseParams ─────────────────────────────────────────────────────────────
 
@@ -153,6 +149,3 @@ test('verify(): in-range call is clean; unknown symbol stays fake-symbol, not ar
     assert.ok(!unknown.issues.find((i) => i.type === 'arity-mismatch'), 'unknown symbol must not be arity-checked');
   });
 });
-
-console.log(`\n  arity-verify: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

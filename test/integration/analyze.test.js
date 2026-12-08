@@ -20,6 +20,7 @@
  * 14.  CLI --version returns 2.4.0
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs     = require('fs');
 const path   = require('path');
@@ -28,19 +29,7 @@ const { spawnSync } = require('child_process');
 const ROOT   = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
 
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Load modules directly from src/
@@ -241,5 +230,3 @@ test('CLI --version: returns current package version', () => {
 // Summary
 // ---------------------------------------------------------------------------
 console.log('');
-console.log(`${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

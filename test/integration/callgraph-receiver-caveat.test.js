@@ -15,6 +15,7 @@
  *   4. the CLI and the MCP tool print the same note.
  */
 
+const { test } = require('node:test');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -25,11 +26,6 @@ const ROOT = path.join(__dirname, '..', '..');
 const { methodImpact, methodCallees, formatCallGraph, formatCallGraphJSON } = require('../../src/graph/call-graph');
 const support = require('../../src/graph/language-support');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; } catch (err) { console.log(`  FAIL  ${name}: ${err.message}`); failed++; }
-}
 
 function withDir(files, fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-rc-'));
@@ -199,6 +195,3 @@ test('the MCP tool prints the same note', () => {
     assert.ok(String(out).includes('not resolved for Go'), String(out));
   });
 });
-
-console.log(`\ncallgraph-receiver-caveat: ${passed} passed, ${failed} failed`);
-process.exit(failed ? 1 : 0);

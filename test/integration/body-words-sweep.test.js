@@ -2,6 +2,7 @@
 
 // The body-words sweep script: the grid of settings, the shipped one marked, and a task that only body words can win, scored on throwaway repositories.
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -11,14 +12,6 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const SWEEP = path.join(ROOT, 'scripts/run-body-words-sweep.mjs');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  return Promise.resolve()
-    .then(fn)
-    .then(() => { console.log(`  PASS  ${name}`); passed++; })
-    .catch((err) => { console.log(`  FAIL  ${name}: ${err.message}`); failed++; });
-}
 
 const tmpDirs = [];
 const tmp = (prefix) => { const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix)); tmpDirs.push(d); return d; };
@@ -114,6 +107,4 @@ const sweep = (args) => spawnSync('node', [SWEEP, ...args], {
   });
 
   for (const d of tmpDirs) fs.rmSync(d, { recursive: true, force: true });
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
 })();

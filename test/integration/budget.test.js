@@ -13,6 +13,7 @@
  *  7.  MCP get_budget handler returns the ledger text; TOOLS has 22 entries
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -22,19 +23,7 @@ const { spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
 
-function test(name, fn) {
-  try {
-    fn();
-    console.log(`  PASS  ${name}`);
-    passed++;
-  } catch (err) {
-    console.log(`  FAIL  ${name}: ${err.message}`);
-    failed++;
-  }
-}
 
 const { recordUsage, readGainLog } = require(path.join(ROOT, 'src', 'tracking', 'logger'));
 const { budgetStatus, sessionKey } = require(path.join(ROOT, 'src', 'tracking', 'budget'));
@@ -147,5 +136,3 @@ test('MCP get_budget returns ledger text; TOOLS has 22 entries', () => {
 // Summary
 // ---------------------------------------------------------------------------
 console.log('');
-console.log(`[budget.test.js] ${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

@@ -12,6 +12,7 @@
  * Run: node test/integration/adr-records.test.js
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -21,11 +22,6 @@ const ADR_DIR = 'docs-vp/adr';
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const exists = (p) => fs.existsSync(path.join(ROOT, p));
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const records = fs.readdirSync(path.join(ROOT, ADR_DIR))
   .filter((f) => /^\d{4}-.+\.md$/.test(f))
@@ -120,6 +116,3 @@ test('the template carries every section a record must have', () => {
   const t = read(`${ADR_DIR}/template.md`);
   for (const s of SECTIONS) assert.ok(new RegExp(`^## ${s}\\s*$`, 'm').test(t), `template is missing "## ${s}"`);
 });
-
-console.log(`\nadr-records: ${pass} passed, ${fail} failed`);
-process.exit(fail > 0 ? 1 : 0);

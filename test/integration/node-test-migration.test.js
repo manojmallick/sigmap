@@ -33,13 +33,20 @@ test('each batch records the cases it ran before, file by file', () => {
   for (const b of record.batches) {
     const sum = Object.values(b.files).reduce((a, n) => a + n, 0);
     assert.strictEqual(sum, b.casesBefore, `batch ${b.batch}`);
-    for (const rel of Object.keys(b.files)) assert.ok(rel.startsWith(path.relative(path.join(DIR), path.join(DIR, '..', '..', b.directory)).replace(/\\/g, '/') + '/'), `${rel} is in ${b.directory}`);
+    // keys are relative to test/integration; a batch's files live under its directory
+    // (a partial batch is a top-level directory converted file by file, so any top-level file may appear)
+    const under = path.posix.relative('test/integration', b.directory) || '.';
+    for (const key of Object.keys(b.files)) {
+      const inBatch = under === '.' ? !key.includes('/') : key.startsWith(under + '/');
+      assert.ok(inBatch, `${key} is not in ${b.directory}`);
+    }
   }
 });
 
-test('a converted directory is converted whole', () => {
+test('a converted directory is converted whole, unless its batch is marked partial', () => {
   const recorded = recordedCases();
   for (const b of record.batches) {
+    if (b.partial) continue;
     const dir = path.join(DIR, '..', '..', b.directory);
     for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.test.js'))) {
       const rel = path.relative(DIR, path.join(dir, f)).replace(/\\/g, '/');

@@ -28,6 +28,7 @@
  * Run: node test/integration/compare-contract.test.js
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -36,11 +37,6 @@ const ROOT = path.resolve(__dirname, '../..');
 const SCRIPT = path.join(ROOT, 'scripts', 'run-retrieval-benchmark.mjs');
 const GEN = path.join(ROOT, 'gen-context.js');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 const src = fs.readFileSync(SCRIPT, 'utf8');
 const gen = fs.readFileSync(GEN, 'utf8');
@@ -158,6 +154,3 @@ test('progress output goes to stderr so --json stays pipeable', () => {
   assert.ok(/console\.error\('\[sigmap\] Running comparison benchmark/.test(gen),
     'compare progress must go to stderr, not stdout');
 });
-
-console.log(`\n  compare-contract: ${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);

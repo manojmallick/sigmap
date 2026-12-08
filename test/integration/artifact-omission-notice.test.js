@@ -9,6 +9,7 @@
  * as an undisclosed truncation cap (#576), one level up.
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -18,12 +19,6 @@ const { execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..', '..');
 const CLI = path.join(ROOT, 'gen-context.js');
 
-let passed = 0;
-let failed = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); passed++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); failed++; }
-}
 
 /** Build a repo of `n` source files and generate with a fixed token budget. */
 function generate(n, maxTokens) {
@@ -80,6 +75,3 @@ test('the notice does not claim files are unreachable', () => {
   const line = content.split('\n').find((l) => NOTICE.test(l));
   assert.ok(!/(lost|unavailable|cannot be)/i.test(line), `overstates the loss: ${line}`);
 });
-
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);

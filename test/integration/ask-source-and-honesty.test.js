@@ -23,6 +23,7 @@
  * Run: node test/integration/ask-source-and-honesty.test.js
  */
 
+const { test } = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
@@ -32,11 +33,6 @@ const { execFileSync, spawnSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..');
 const GEN = path.join(ROOT, 'gen-context.js');
 
-let pass = 0, fail = 0;
-function test(name, fn) {
-  try { fn(); console.log(`  PASS  ${name}`); pass++; }
-  catch (e) { console.log(`  FAIL  ${name}\n        ${e.message}`); fail++; }
-}
 
 /** stdout + stderr — the warnings go to stderr, the table to stdout. */
 const run = (dir, args) => {
@@ -419,6 +415,3 @@ test('an all-support selection is recognised across every support class', () => 
 });
 
 // ---------------------------------------------------------------------------
-
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail === 0 ? 0 : 1);
