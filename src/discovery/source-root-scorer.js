@@ -3,6 +3,7 @@
 const fs   = require('fs');
 const path = require('path');
 const { git } = require('../util/git');
+const { swallow } = require('../util/swallow');
 
 const CODE_EXTS = new Set([
   '.js','.mjs','.cjs','.ts','.tsx','.jsx',
@@ -161,7 +162,7 @@ function _countSourceFiles(dir, depth) {
       if (e.isFile() && CODE_EXTS.has(path.extname(e.name).toLowerCase())) count++;
       else if (e.isDirectory() && depth > 1) count += _countSourceFiles(path.join(dir, e.name), depth - 1);
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'discovery/source-root-scorer.js:sourceFileCountFor'); }
   return count;
 }
 

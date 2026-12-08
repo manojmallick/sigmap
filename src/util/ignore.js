@@ -13,6 +13,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { swallow } = require('./swallow');
 
 /**
  * Patterns from `.contextignore` then `.repomixignore`, comments and blanks
@@ -57,8 +58,9 @@ function matchesIgnore(relPath, patterns) {
     try {
       const regex = new RegExp(`(^|/)${regexStr}($|/)`);
       if (regex.test(relPath)) return true;
-    } catch (_) {
+    } catch (err) {
       // Malformed bracket syntax or invalid regex — skip this pattern
+      swallow(err, 'util/ignore.js:matchesIgnore:regex');
     }
   }
   return false;

@@ -4,6 +4,7 @@ const fs   = require('fs');
 const path = require('path');
 const { git } = require('../util/git');
 const { CONTEXT_FILE } = require('./handlers-shared');
+const { swallow } = require('../util/swallow');
 
 /**
  * create_checkpoint({ note? }) → string
@@ -42,7 +43,7 @@ function createCheckpoint(args, cwd) {
       lines.push('**Recent commits:**');
       for (const l of log.split('\n')) lines.push(`- ${l}`);
     }
-  } catch (_) {} // ignore — not every project uses git
+  } catch (err) { swallow(err, 'mcp/handlers-session getArchitectureOverview'); }
   lines.push('');
 
   // ── Context stats ────────────────────────────────────────────────────────
@@ -107,7 +108,7 @@ function logSessionUsage(args, cwd, conn) {
   const store = require('../session/store');
   const { formatUsage } = require('../session/render');
   let config = {};
-  try { config = require('../config/loader').loadConfig(cwd) || {}; } catch (_) {}
+  try { config = require('../config/loader').loadConfig(cwd) || {}; } catch (err) { swallow(err, 'mcp/handlers-session logSessionUsage'); }
   const r = recordFromMcp(cwd, args, conn, { config });
   const rec = store.readSessions(cwd).sessions.find((s) => s.id === r.id);
   const out = [`logged ${r.id} [${rec ? rec.provenance : 'unavailable'}] ${formatUsage(rec ? rec.usage : null)}`];
@@ -185,7 +186,7 @@ function notifySymbolAdded(args, cwd) {
     try {
       const total = require('../retrieval/ranker').buildSigIndex(cwd).get(key);
       if (total) count = total.length;
-    } catch (_) { /* the live-added count stands */ }
+    } catch (err) { swallow(err, 'mcp/handlers-session notifySymbolAdded'); }
     return `Added signature to ${args.file} (${count} total).`;
   } catch (err) {
     return `_notify_symbol_added failed: ${err.message}_`;
@@ -201,7 +202,7 @@ function notifyFileDeleted(args, cwd) {
     const key = overlay.relKey(cwd, path.resolve(cwd, rel));
     if (!key) return `${rel} is outside the project.`;
     let had = false;
-    try { had = require('../retrieval/ranker').buildSigIndex(cwd).has(key); } catch (_) {}
+    try { had = require('../retrieval/ranker').buildSigIndex(cwd).has(key); } catch (err) { swallow(err, 'mcp/handlers-session notifyFileDeleted'); }
     // A tombstone, not a dropped entry: the file may live in the base index,
     // which only a full run rewrites.
     if (!overlay.update(cwd, (entries) => overlay.put(entries, key, { at: Date.now(), deleted: true }))) {
@@ -250,7 +251,7 @@ function getDiffContext(args, cwd) {
     try {
       const impacts = analyzeImpact(srcFiles, cwd, { depth });
       impactByFile = new Map(impacts.map((r) => [r.file, r.impact]));
-    } catch (_) { /* graph optional */ }
+    } catch (err) { swallow(err, 'mcp/handlers-session getDiffContext'); }
 
     const scope = a.base ? `vs ${a.base}` : (a.staged ? 'staged' : 'working tree');
     const out = [
@@ -288,7 +289,7 @@ function getDiffContext(args, cwd) {
       out.push('');
 
       let src = '';
-      try { src = fs.readFileSync(path.resolve(cwd, rel), 'utf8'); } catch (_) {}
+      try { src = fs.readFileSync(path.resolve(cwd, rel), 'utf8'); } catch (err) { swallow(err, 'mcp/handlers-session getDiffContext'); }
       const sigs = src ? extractFile(rel, src) : [];
       if (sigs.length) {
         out.push('```');

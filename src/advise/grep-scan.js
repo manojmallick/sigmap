@@ -15,6 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const { STOP } = require('../retrieval/bm25');
+const { swallow } = require('../util/swallow');
 
 // Dirs a grep agent never scans (ripgrep skips VCS + honors .gitignore).
 const SKIP_DIRS = new Set(['.git', '.hg', '.svn', 'node_modules', 'vendor', 'dist', 'build', 'target', 'out', 'coverage', '.next', '__pycache__', '.venv', 'venv', '.tox']);
@@ -38,7 +39,7 @@ function gitignoreDirs(repoPath) {
       const m = line.match(/^\/?([A-Za-z0-9._-]+)\/?$/);
       if (m) dirs.add(m[1]);
     }
-  } catch (_) { /* no .gitignore: nothing to skip */ }
+  } catch (err) { swallow(err, 'advise/grep-scan.js:gitIgnoredDirs'); }
   return dirs;
 }
 
@@ -62,9 +63,9 @@ function sigmapOutputs(repoPath) {
       try {
         const out = adapters.getAdapter(name).outputPath(repoPath);
         if (typeof out === 'string') written.add(String(path.isAbsolute(out) ? path.relative(repoPath, out) : out).replace(/\\/g, '/'));
-      } catch (_) { /* an adapter without a file output writes nothing here */ }
+      } catch (err) { swallow(err, 'advise/grep-scan.js:sigmapOutputs:adapter'); }
     }
-  } catch (_) { /* adapters unavailable: only .context/ is skipped */ }
+  } catch (err) { swallow(err, 'advise/grep-scan.js:sigmapOutputs:adapters'); }
   return (rel) => rel === '.context' || rel.startsWith('.context/') || written.has(rel);
 }
 

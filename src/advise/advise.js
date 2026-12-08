@@ -19,6 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const { mineQuestions, DEFAULT_SINCE, DEFAULT_MAX } = require('./mine');
 const { grepRank, sigmapOutputs } = require('./grep-scan');
+const { swallow } = require('../util/swallow');
 
 // Fewer than this many questions and the interval is too wide to read: the numbers are still printed, with that said.
 const MIN_QUESTIONS = 8;
@@ -69,7 +70,7 @@ function _alwaysOn(cwd) {
     try {
       const st = fs.statSync(path.join(cwd, rel));
       if (st.isFile()) out.push({ file: rel.replace(/\\/g, '/'), tokens: tokensOf(st.size) });
-    } catch (_) { /* absent */ }
+    } catch (err) { swallow(err, 'advise/advise.js:contextFiles:stat'); }
   }
   return out;
 }

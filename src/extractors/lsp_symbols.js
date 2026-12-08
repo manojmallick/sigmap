@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { documentSymbols } = require('../lsp/client');
 const { anchor } = require('./line-anchor');
 const { capWithNotice, capMembersWithNotice } = require('../util/truncate');
+const { swallow } = require('../util/swallow');
 
 // LSP documentSymbol → signature lines (#612, tier T3 of #542). One client,
 // every LSP language: symbols come back language-neutral (SymbolKind + name
@@ -98,7 +99,7 @@ function _resolveServer(cmd0, projectDir) {
     try {
       const st = fs.statSync(program);
       if (st.isFile()) out = { program, stat: `${st.size}:${Math.round(st.mtimeMs)}` };
-    } catch (_) {}
+    } catch (err) { swallow(err, 'extractors/lsp_symbols.js:resolveServerStat'); }
   }
   _serverStat.set(key, out);
   return out;
@@ -123,7 +124,7 @@ function _saveCache() {
     const tmp = _cachePath + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(_cache));
     fs.renameSync(tmp, _cachePath);
-  } catch (_) {}
+  } catch (err) { swallow(err, 'extractors/lsp_symbols.js:saveCache'); }
 }
 
 function _compact(s) {

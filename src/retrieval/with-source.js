@@ -109,10 +109,17 @@ function sliceSymbol(cwd, sym) {
   const to = Math.min(all.length, sym.end);
   if (from > all.length) return null;
   let lines = all.slice(from - 1, to);
+  let scan = null;
   try {
-    const { scan } = require('../security/scanner');
-    lines = scan(lines, sym.file).safe;
-  } catch (_) { swallow(_, 'retrieval/with-source sliceSymbol'); } // non-fatal: a missing scanner must not drop the body
+    ({ scan } = require('../security/scanner'));
+  } catch (err) {
+    if (err && err.code === 'MODULE_NOT_FOUND') {
+      swallow(err, 'retrieval/with-source sliceSymbol');
+    } else {
+      throw err;
+    }
+  }
+  if (scan) lines = scan(lines, sym.file).safe;
   return { lines, from, to };
 }
 

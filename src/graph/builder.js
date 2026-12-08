@@ -19,6 +19,7 @@ const path = require('path');
 const { graphKey } = require('./path-key');
 const { resolveGraphDirs, configuredSrcDirs } = require('./src-dirs');
 const RESOLVERS = require('./import-resolvers');   // the families added in #980
+const { swallow } = require('../util/swallow');
 const { ancestorDirs } = RESOLVERS;
 function normalizePath(p) {
   return graphKey(p);
@@ -720,7 +721,7 @@ function buildFromCwd(cwd, opts) {
         ctx = { families, rPackage: desc.package, rLocalDefs: collectLocalDefs(rFiles) };
       }
     }
-  } catch (_) { /* manifest module missing or read failed — proceed without ctx */ }
+  } catch (err) { swallow(err, 'graph/builder.js:buildFromCwd:manifestCtx'); }
 
   return build(files, cwd, ctx);
 }

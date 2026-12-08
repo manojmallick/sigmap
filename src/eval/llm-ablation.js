@@ -14,6 +14,7 @@
 const { verify } = require('../verify/hallucination-guard');
 
 const path = require('path');
+const { swallow } = require('../util/swallow');
 
 /** Strip a signature's trailing line anchor (` :12-20`) for prompt cleanliness. */
 function _cleanSig(sig) {
@@ -39,14 +40,14 @@ function buildGrounding(cwd, opts = {}) {
   try {
     const { buildSigIndex } = require('../retrieval/ranker');
     index = buildSigIndex(cwd);
-  } catch (_) {}
+  } catch (err) { swallow(err, 'eval/llm-ablation.js:buildPrompt:sigIndex'); }
 
   try {
     const { extractConventions } = require('../conventions/extract');
     const { renderConventionsBlock } = require('../conventions/inject');
     const files = index ? [...index.keys()] : [];
     parts.push(renderConventionsBlock(extractConventions(cwd, files)));
-  } catch (_) {}
+  } catch (err) { swallow(err, 'eval/llm-ablation.js:buildPrompt:conventions'); }
 
   if (index) {
     const lines = ['## Exact signatures (use these — do not invent symbols or paths)'];

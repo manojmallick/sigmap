@@ -21,6 +21,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { resolveProgram, notFoundResult } = require('../util/resolve-program');
 const { CODE } = require('./mine');
+const { swallow } = require('../util/swallow');
 
 const MARK = 'written by sigmap advise --emit-root';
 
@@ -63,12 +64,12 @@ function emitRoot(cwd, outDir, questions) {
   const manifestPath = path.join(out, 'benchmarks', 'xrepo-repos.json');
   if (fs.existsSync(out) && fs.readdirSync(out).length > 0) {
     let ours = false;
-    try { ours = String(JSON.parse(fs.readFileSync(manifestPath, 'utf8'))._comment || '').includes(MARK); } catch (_) { /* not a root of ours */ }
+    try { ours = String(JSON.parse(fs.readFileSync(manifestPath, 'utf8'))._comment || '').includes(MARK); } catch (err) { swallow(err, 'advise/emit.js:checkOutDir:manifest'); }
     if (!ours) throw new Error(`${outDir} is not empty and is not a root this command wrote; use a new directory`);
   }
 
   let dotGit = null;
-  try { dotGit = fs.lstatSync(path.join(project, '.git')); } catch (_) { /* absent: reported below */ }
+  try { dotGit = fs.lstatSync(path.join(project, '.git')); } catch (err) { swallow(err, 'advise/emit.js:checkGitDir'); }
   if (!dotGit || dotGit.isSymbolicLink() || !dotGit.isDirectory()) {
     throw new Error('this project\'s .git is not a directory of its own (a linked worktree or a submodule keeps it elsewhere), and the harness copies the project and resets the copy, which would write into that other repository; run advise in a plain clone (git clone <path> <dir>)');
   }
@@ -91,7 +92,7 @@ function emitRoot(cwd, outDir, questions) {
   fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   fs.writeFileSync(tasksPath, `${tasks.map((t) => JSON.stringify(t)).join('\n')}\n`);
   let existing = null;
-  try { existing = fs.lstatSync(link); } catch (_) { /* nothing there */ }
+  try { existing = fs.lstatSync(link); } catch (err) { swallow(err, 'advise/emit.js:linkSource:lstat'); }
   if (existing) {
     if (!existing.isSymbolicLink()) throw new Error(`${link} exists and is not a link this command made; remove it or use a new directory`);
     fs.unlinkSync(link); // our own link from an earlier run

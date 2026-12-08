@@ -19,6 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readGainLog } = require('./logger');
+const { swallow } = require('../util/swallow');
 
 // Same generated-context surfaces cache/freshen.js watches.
 const CONTEXT_PATHS = [
@@ -37,7 +38,7 @@ function sessionKey(env) {
 function contextMtime(cwd) {
   let newest = 0;
   for (const parts of CONTEXT_PATHS) {
-    try { newest = Math.max(newest, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (_) {}
+    try { newest = Math.max(newest, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (err) { swallow(err, 'tracking/budget.js:contextMtime'); }
   }
   return newest;
 }
@@ -119,7 +120,7 @@ function budgetStatus(cwd, opts = {}) {
     const { measuredBlock } = require('../session/render');
     const found = readSessions(cwd).sessions.find((s) => s.id === session);
     if (found) status.measured = measuredBlock(found);
-  } catch (_) { /* the ledger works without the session store */ }
+  } catch (err) { swallow(err, 'tracking/budget.js:budgetStatus:measured'); }
 
   return status;
 }

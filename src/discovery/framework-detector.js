@@ -3,6 +3,7 @@
 const fs   = require('fs');
 const path = require('path');
 const { REGISTRY } = require('./source-root-registry');
+const { swallow } = require('../util/swallow');
 
 function detectFrameworks(cwd) {
   const detected = [];
@@ -85,7 +86,7 @@ function _walkNames(dir, depth, out = new Set()) {
       out.add(e.name);
       if (e.isDirectory() && depth > 1) _walkNames(path.join(dir, e.name), depth - 1, out);
     }
-  } catch (_) { /* an unreadable directory has no names */ }
+  } catch (err) { swallow(err, 'discovery/framework-detector.js:detectFrameworks:readDir'); }
   return out;
 }
 

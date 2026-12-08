@@ -21,6 +21,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { swallow } = require('./swallow');
 
 const CODEX_DEFAULT_BYTES = 32 * 1024;
 const CLAUDE_DEFAULT_LINES = 200;
@@ -38,7 +39,7 @@ function codexConfiguredBytes(env, home) {
       const n = parseInt(m[1].replace(/_/g, ''), 10); // TOML allows 65_536
       if (n > 0) return n;
     }
-  } catch (_) { /* no Codex config: the default applies */ }
+  } catch (err) { swallow(err, 'util/host-limits.js:codexConfiguredBytes'); }
   return null;
 }
 

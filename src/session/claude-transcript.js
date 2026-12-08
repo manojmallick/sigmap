@@ -29,6 +29,7 @@
 
 const fs = require('fs');
 const { cleanStr, cleanIso } = require('./store');
+const { swallow } = require('../util/swallow');
 
 const CHUNK = 1 << 20;
 const DEFAULT_DEADLINE_MS = 1500;
@@ -78,7 +79,7 @@ function parseTranscript(file, opts = {}) {
     if (!st.isFile()) { fs.closeSync(fd); res.error = 'not a regular file'; return res; }
     res.size = st.size;
   } catch (e) {
-    if (fd !== undefined) { try { fs.closeSync(fd); } catch (_) { /* ignore */ } }
+    if (fd !== undefined) { try { fs.closeSync(fd); } catch (err) { swallow(err, 'session/claude-transcript.js:readHead:closeFd'); } }
     res.error = e.code || e.message;
     return res;
   }
@@ -169,7 +170,7 @@ function parseTranscript(file, opts = {}) {
       // tail (the host is still appending) is left for the next parse, not counted as damage.
       const tail = carry.toString('utf8');
       let whole = false;
-      try { JSON.parse(tail); whole = true; } catch (_) { /* mid-write */ }
+      try { JSON.parse(tail); whole = true; } catch (err) { swallow(err, 'session/claude-transcript.js:parseTranscript:tailParse'); }
       if (whole) { onLine(tail); res.offset = pos + carry.length; }
     }
     if (!res.partial && res.offset < res.size && read < res.size) res.partial = true; // stopped at maxBytes
@@ -177,7 +178,7 @@ function parseTranscript(file, opts = {}) {
   } catch (e) {
     res.error = e.code || e.message;
   } finally {
-    try { fs.closeSync(fd); } catch (_) { /* ignore */ }
+    try { fs.closeSync(fd); } catch (err) { swallow(err, 'session/claude-transcript.js:parseTranscript:closeFd'); }
   }
 
   if (res.ok && res.messages > 0) {

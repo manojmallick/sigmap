@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { displayPath } = require('../graph/path-key');
+const { swallow } = require('../util/swallow');
 
 const HUB_LIMIT = 8;
 const ENTRY_LIMIT = 8;
@@ -34,7 +35,7 @@ function _identity(cwd) {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
     if (pkg && pkg.name) return { name: pkg.name, version: pkg.version || null };
-  } catch (_) {}
+  } catch (err) { swallow(err, 'wiki/generate.js:readPackageInfo'); }
   return { name: path.basename(cwd), version: null };
 }
 
@@ -91,7 +92,7 @@ function _flow(cwd) {
       .slice(0, ENTRY_LIMIT);
 
     let cycles = 0;
-    try { cycles = detectCycles(graph.forward).length; } catch (_) {}
+    try { cycles = detectCycles(graph.forward).length; } catch (err) { swallow(err, 'wiki/generate.js:generateWiki:detectCycles'); }
 
     return { hubs, entryPoints, cycles, edges: graph.forward.size };
   } catch (_) {
@@ -147,7 +148,7 @@ function buildWiki(cwd, opts = {}) {
   try {
     const { buildSigIndex } = require('../retrieval/ranker');
     index = buildSigIndex(cwd);
-  } catch (_) {}
+  } catch (err) { swallow(err, 'wiki/generate.js:generateWiki:buildSigIndex'); }
 
   const identity = _identity(cwd);
   const { modules, totalTokens } = _modules(index);

@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readLog } = require('../tracking/logger');
+const { swallow } = require('../util/swallow');
 
 function toNumber(v) {
   const n = Number(v);
@@ -140,9 +141,9 @@ function readBenchmarkTrend(cwd) {
             const v = toNumber(obj.hitAt5Pct);
             if (v !== null) values.push(v);
           }
-        } catch (_) {}
+        } catch (err) { swallow(err, 'format/dashboard.js:readHistoricalHitRates:historyLine'); }
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'format/dashboard.js:readHistoricalHitRates:historyFile'); }
     if (values.length > 0) return values.slice(-30);
   }
 
@@ -171,7 +172,7 @@ function readBenchmarkTrend(cwd) {
         const nested = toNumber(obj && obj.metrics && obj.metrics.hitAt5);
         if (direct !== null) values.push(direct);
         else if (nested !== null) values.push(nested);
-      } catch (_) {}
+      } catch (err) { swallow(err, 'format/dashboard.js:readHistoricalHitRates:jsonResult'); }
       continue;
     }
 
@@ -183,7 +184,7 @@ function readBenchmarkTrend(cwd) {
         const nested = toNumber(obj && obj.metrics && obj.metrics.hitAt5);
         if (direct !== null) values.push(direct);
         else if (nested !== null) values.push(nested);
-      } catch (_) {}
+      } catch (err) { swallow(err, 'format/dashboard.js:readHistoricalHitRates:jsonlLine'); }
     }
   }
 

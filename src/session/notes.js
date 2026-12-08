@@ -16,6 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const { tryGit } = require('../util/git');
+const { swallow } = require('../util/swallow');
 
 const NOTES_FILE = path.join('.context', 'notes.ndjson');
 const MAX_TEXT = 2000;
@@ -65,7 +66,7 @@ function readNotes(cwd, limit = 0) {
   for (const line of raw.split('\n')) {
     const t = line.trim();
     if (!t) continue;
-    try { out.push(JSON.parse(t)); } catch (_) { /* skip corrupt line */ }
+    try { out.push(JSON.parse(t)); } catch (err) { swallow(err, 'session/notes.js:readNotes:parse'); }
   }
   if (limit > 0 && out.length > limit) return out.slice(out.length - limit);
   return out;

@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { swallow } = require('../util/swallow');
 
 const DECAY = 0.95;
 const MAX_MULT = 3.0;
@@ -64,7 +65,7 @@ function saveWeights(cwd, weights) {
   if (Object.keys(cleaned).length === 0) {
     try {
       if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
-    } catch (_) {}
+    } catch (err) { swallow(err, 'learning/weights.js:resetWeights'); }
     return;
   }
 

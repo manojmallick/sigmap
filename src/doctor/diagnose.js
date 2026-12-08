@@ -13,6 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { swallow } = require('../util/swallow');
 
 // Generated context files a `read_context`/`ask` flow can consume.
 const ADAPTER_OUTPUTS = [
@@ -51,7 +52,7 @@ function _contextFiles(cwd) {
   const out = [];
   for (const parts of ADAPTER_OUTPUTS) {
     const p = path.join(cwd, ...parts);
-    try { if (fs.existsSync(p)) out.push(p); } catch (_) {}
+    try { if (fs.existsSync(p)) out.push(p); } catch (err) { swallow(err, 'doctor/diagnose findContextFiles'); }
   }
   return out;
 }
@@ -119,7 +120,7 @@ function diagnose(cwd, opts = {}) {
       // default candidate list (just report which ones actually exist).
       let explicitSrcDirs = null;
       if (fs.existsSync(cfgPath)) {
-        try { const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); if (Array.isArray(raw.srcDirs)) explicitSrcDirs = raw.srcDirs; } catch (_) {}
+        try { const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); if (Array.isArray(raw.srcDirs)) explicitSrcDirs = raw.srcDirs; } catch (err) { swallow(err, 'doctor/diagnose roots readConfig'); }
       }
       const exists = (d) => { try { return fs.existsSync(path.isAbsolute(d) ? d : path.join(cwd, d)); } catch (_) { return false; } };
       const srcDirs = Array.isArray(config.srcDirs) ? config.srcDirs : [];
@@ -158,7 +159,7 @@ function diagnose(cwd, opts = {}) {
             `${outside.total} of ${outside.inScope + outside.total} implementation file(s) are OUTSIDE srcDirs (${pct}%) — ${exts} in ${outside.dirs.slice(0, 5).join(', ')}`,
             'run: sigmap roots --fix   or widen "srcDirs" in gen-context.config.json');
         }
-      } catch (_) {}
+      } catch (err) { swallow(err, 'doctor/diagnose roots resolveSourceRoots'); }
     }
   } catch (e) {
     if (!checks.some((c) => c.id === 'config')) add('config', 'Config & source roots', 'warn', `could not load config: ${e.message}`);
@@ -180,7 +181,7 @@ function diagnose(cwd, opts = {}) {
         }
       }
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose contextFiles'); }
 
   // 3. Generated context file
   const ctxFiles = _contextFiles(cwd);
@@ -204,7 +205,7 @@ function diagnose(cwd, opts = {}) {
     indexSize = sigIndex.size;
     const { classifyIndexEntries } = require('../analysis/index-state');
     indexClass = classifyIndexEntries(cwd, sigIndex.keys(), config);
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose indexClass'); }
   if (indexSize === 0) {
     add('index', 'Signature index', ctxFiles.length === 0 ? 'fail' : 'warn', 'no signatures indexed', 'run: npx sigmap   then: sigmap ask "<query>"');
   } else if (!indexClass) {
@@ -236,14 +237,14 @@ function diagnose(cwd, opts = {}) {
       // is not a change the index is missing (#926); the static files it leaves
       // behind are reported by the "Live index" check below.
       let covered = null;
-      try { covered = require('../analysis/index-state').liveIndexState(cwd).overlay; } catch (_) {}
+      try { covered = require('../analysis/index-state').liveIndexState(cwd).overlay; } catch (err) { swallow(err, 'doctor/diagnose freshness liveIndexState'); }
       const changed = _countChangedSince(cwd, srcDirs, config, refMs, covered);
       const from = fresh.source ? ` (from ${fresh.source})` : '';
       if (changed > 0) add('freshness', 'Index freshness', 'warn', `${changed} source file(s) changed since last generate${from}`, 'run: sigmap   (or: sigmap --watch to auto-refresh)');
       else if (indexClass && indexClass.stale) add('freshness', 'Index freshness', 'warn', `sources unchanged${from}, but the index holds ${indexClass.stale} stale entry/entries`, 'run: sigmap   (prunes deleted files), then: sigmap validate');
       else add('freshness', 'Index freshness', 'ok', `index is up to date with sources${from}`);
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose freshness'); }
 
   // 5b. Live index (#926)
   //
@@ -268,7 +269,7 @@ function diagnose(cwd, opts = {}) {
         }
       }
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose liveIndex'); }
 
   // 6. Coverage
   try {
@@ -284,7 +285,7 @@ function diagnose(cwd, opts = {}) {
       if (cov.score < 70) add('coverage', 'Coverage', 'warn', line, 'increase maxTokens or expand srcDirs in gen-context.config.json');
       else add('coverage', 'Coverage', 'ok', line);
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose coverage'); }
 
   // 6b. Instruction files against what the host reads (#995)
   //
@@ -322,7 +323,7 @@ function diagnose(cwd, opts = {}) {
         add('instructions', 'Instruction files', 'ok', rows.join(' · '));
       }
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose hostLimits'); }
 
   // 7. Model profile (#688)
   //
@@ -346,7 +347,7 @@ function diagnose(cwd, opts = {}) {
     } else {
       add('models', 'Model profile', 'ok', `${asOfLabel(profile)} · ${roster}`);
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose models'); }
 
   // 8. MCP wiring
   try {
@@ -358,11 +359,11 @@ function diagnose(cwd, opts = {}) {
       try {
         if (!fs.existsSync(t)) continue;
         if (/sigmap/.test(fs.readFileSync(t, 'utf8'))) { wired = t; break; }
-      } catch (_) {}
+      } catch (err) { swallow(err, 'doctor/diagnose mcpWiring readTarget'); }
     }
     if (wired) add('mcp', 'MCP wiring', 'ok', `registered in ${_short(wired, cwd)}`);
     else add('mcp', 'MCP wiring', 'warn', 'MCP server not registered in any editor config', 'run: sigmap --setup   (auto-wires Claude, Cursor, Windsurf, VS Code, …)');
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose mcpWiring'); }
 
   // 8b. MCP tool profile (#878). Every definition is paid for in tokens at the
   // start of every MCP session, so the active profile and its cost are shown — and,
@@ -373,7 +374,7 @@ function diagnose(cwd, opts = {}) {
     const resolved = profile.resolveProfile(config);
     // `session.mcpCapture` adds a tool the profile does not own; the figure is what the client receives.
     let captureOn = false;
-    try { captureOn = require('../session/store').sessionConfig(config).mcpCapture === true; } catch (_) {}
+    try { captureOn = require('../session/store').sessionConfig(config).mcpCapture === true; } catch (err) { swallow(err, 'doctor/diagnose mcpTools sessionConfig'); }
     const shown = profile.label(resolved, captureOn);
     if (resolved.notes.length > 0) {
       add('mcp-tools', 'MCP tool profile', 'warn', `${resolved.notes.join('; ')} · ${shown}`,
@@ -384,7 +385,7 @@ function diagnose(cwd, opts = {}) {
     } else {
       add('mcp-tools', 'MCP tool profile', 'ok', shown);
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose mcpTools'); }
 
   // 9. Git hook (#784)
   //
@@ -420,7 +421,7 @@ function diagnose(cwd, opts = {}) {
         add('hook', 'Git hook', 'ok', `${rel} regenerates context after each commit (runs ${_short(hook.script, cwd)})`);
       }
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose gitHook'); }
 
   // 10. Session capture (#922). Optional: a repo that never captured a session gets no
   // check at all, so this adds nothing for anyone who has not opted in.
@@ -455,7 +456,7 @@ function diagnose(cwd, opts = {}) {
         add('session-hooks', 'Session hooks', 'ok', 'not installed — sessions are only recorded by `sigmap session log` (optional: sigmap hooks install claude)');
       }
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose sessionCapture'); }
 
   // 11. Local state stays out of git (#947). `.context/` holds derived indexes, run telemetry
   // and session records. SigMap now writes `.context/.gitignore` itself, but a repo that
@@ -478,7 +479,7 @@ function diagnose(cwd, opts = {}) {
           'run: sigmap   (writes .context/.gitignore), or add ".context/" to your .gitignore');
       }
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose localState'); }
 
   // 12. Import-graph reach (#979). The graph reads eight language families; a
   // file in any other language has no edges, so --impact / get_impact answer
@@ -499,7 +500,7 @@ function diagnose(cwd, opts = {}) {
         `${census.tracked} file(s) readable; ${census.untracked} in languages it does not read (${list}) — --impact and get_impact report these as "not tracked", not as having no dependents`,
         share < UNTRACKED_WARN_SHARE ? null : `the import graph reads ${graphLanguageList()} only; signatures, ranking and ask still cover every language`);
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'doctor/diagnose importGraphReach'); }
 
   const errors = checks.filter((c) => c.status === 'fail').length;
   const warnings = checks.filter((c) => c.status === 'warn').length;

@@ -20,6 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const { GRAPH_FAMILIES, GRAPH_EXTS, DEFAULT_SRC_DIRS, DEFAULT_WALK_DEPTH } = require('./builder');
+const { swallow } = require('../util/swallow');
 
 /** The value of the machine-readable `graph` field and of the `graph:` token in text. */
 const UNSUPPORTED = 'unsupported-language';
@@ -212,7 +213,7 @@ function markImpact(result, opts) {
   if (!result || result.totalImpact > 0) return result;
   const cwd = opts && opts.cwd;
   if (cwd) {
-    try { if (fs.statSync(path.resolve(cwd, result.changed)).isDirectory()) return result; } catch (_) { /* absent: judged by its extension */ }
+    try { if (fs.statSync(path.resolve(cwd, result.changed)).isDirectory()) return result; } catch (err) { swallow(err, 'graph/language-support.js:classifyUnsupported:stat'); }
   }
   const s = graphSupport(result.changed);
   if (!s.tracked) { result.graph = UNSUPPORTED; result.language = s.label; }

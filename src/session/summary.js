@@ -33,6 +33,7 @@ const { redactText } = require('../security/redact');
 const { tryGit } = require('../util/git');
 const { formatUsage } = require('./render');
 const { managedSectionLineStart } = require('../util/managed-section');
+const { swallow } = require('../util/swallow');
 
 const SUMMARY_VERSION = 1;
 const MAX_TOKENS = 400;
@@ -65,7 +66,7 @@ function _neutral(text) {
 
 function _clean(text) {
   let t = _neutral(text).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
-  try { t = redactText(t).text; } catch (_) { /* redactText never throws */ }
+  try { t = redactText(t).text; } catch (err) { swallow(err, 'session/summary.js:clean:redact'); }
   return t.length > MAX_LINE ? t.slice(0, MAX_LINE - 1) + '…' : t;
 }
 

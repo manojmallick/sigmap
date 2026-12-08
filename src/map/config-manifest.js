@@ -20,6 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const { collectDependencies, versionPins } = require('../deps/inventory');
+const { swallow } = require('../util/swallow');
 
 const CONFIG_FILES = [
   'tsconfig.json', 'jsconfig.json', '.eslintrc', '.eslintrc.json', '.eslintrc.js',
@@ -63,7 +64,7 @@ function analyze(files, cwd) {
   let inventory = { deps: [], manifests: [], ecosystems: [], truncated: 0 };
   try {
     inventory = collectDependencies(cwd);
-  } catch (_) { /* a repo with no readable manifest still lists config files */ }
+  } catch (err) { swallow(err, 'map/config-manifest collectManifests'); }
 
   const configs = configFiles(cwd);
   if (inventory.manifests.length === 0 && configs.length === 0) return '';

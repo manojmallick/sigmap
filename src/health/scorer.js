@@ -34,6 +34,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { swallow } = require('../util/swallow');
 
 // Every path a SigMap adapter may write context to (freshness looks at the
 // freshest existing one). Mirrors the ranker's adapter-output probe order.
@@ -127,7 +128,7 @@ function score(cwd) {
     if (fs.existsSync(cfgPath)) {
       strategy = JSON.parse(fs.readFileSync(cfgPath, 'utf8')).strategy || 'full';
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'health/scorer.js:score:readConfig'); }
 
   // ── Usage-log signals (only present when tracking has recorded runs) ────────
   let tokenReductionPct = null;
@@ -155,7 +156,7 @@ function score(cwd) {
     p50TokenCount = Math.round(percentile(finals, 50));
     p95TokenCount = Math.round(percentile(finals, 95));
     overBudgetStreak = calcStreak(entries);
-  } catch (_) {}
+  } catch (err) { swallow(err, 'health/scorer.js:score:usageSignals'); }
 
   // ── Language coverage (DIAGNOSTIC — share of supported languages present,
   //    i.e. diversity, not extractor quality). Also yields hasSource. ──────────
@@ -166,7 +167,7 @@ function score(cwd) {
     const cov = computeExtractorCoverage(cwd);
     languageCoverage = { covered: cov.covered, supported: cov.supported, pct: cov.pct };
     hasSource = Object.values(cov.perLanguage || {}).some((n) => n > 0);
-  } catch (_) {}
+  } catch (err) { swallow(err, 'health/scorer.js:score:languageCoverage'); }
 
   // ── Freshness across ALL adapter outputs (freshest wins) ───────────────────
   let daysSinceRegen = null;
@@ -179,12 +180,12 @@ function score(cwd) {
           const m = fs.statSync(p).mtimeMs;
           if (newest === null || m > newest) newest = m;
         }
-      } catch (_) {}
+      } catch (err) { swallow(err, 'health/scorer.js:score:statContext'); }
     }
     if (newest !== null) {
       daysSinceRegen = parseFloat(((Date.now() - newest) / (1000 * 60 * 60 * 24)).toFixed(1));
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'health/scorer.js:score:freshness'); }
 
   // ── Cold-context freshness (hot-cold strategy only) ────────────────────────
   let strategyFreshnessDays = null;
@@ -195,7 +196,7 @@ function score(cwd) {
         const m = fs.statSync(coldFile).mtimeMs;
         strategyFreshnessDays = parseFloat(((Date.now() - m) / (1000 * 60 * 60 * 24)).toFixed(1));
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'health/scorer.js:score:coldFreshness'); }
   }
 
   const { score: points, grade, components } = composeHealth({

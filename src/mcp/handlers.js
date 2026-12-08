@@ -5,6 +5,7 @@ const path = require('path');
 const { createCheckpoint, getArchitectureOverview, getDiffContext, logSessionUsage, notifyFileCreated, notifyFileDeleted, notifySymbolAdded } = require('./handlers-session');
 const { CONTEXT_COLD_FILE, CONTEXT_FILE } = require('./handlers-shared');
 const { getBudget, getCalleeSignatures, getLines, queryKnowledgeMap, readMemory, squeezeOutput, verifySuggestion } = require('./handlers-tools');
+const { swallow } = require('../util/swallow');
 
 function _readContextFiles(cwd) {
   const paths = [path.join(cwd, CONTEXT_FILE), path.join(cwd, CONTEXT_COLD_FILE)];
@@ -35,7 +36,7 @@ function _stalenessBanner(cwd, opts) {
     const contextFile = resolveContextFile(cwd);
     if (!contextFile) return '';
     let config = {};
-    try { config = require('../config/loader').loadConfig(cwd); } catch (_) {}
+    try { config = require('../config/loader').loadConfig(cwd); } catch (err) { swallow(err, 'mcp/handlers _stalenessBanner'); }
     const warning = stalenessWarning(contextStaleness(contextFile, cwd, config, opts), { tail: STALE_TAILS.mcp });
     return warning ? `> ⚠ ${warning}\n\n` : '';
   } catch (_) { return ''; }
@@ -102,7 +103,7 @@ function searchSignatures(args, cwd) {
 
   const query = args.query.toLowerCase();
   try {
-    try { require('../cache/freshen').freshen(cwd); } catch (_) {}
+    try { require('../cache/freshen').freshen(cwd); } catch (err) { swallow(err, 'mcp/handlers searchSignatures'); }
     const { buildSigIndex } = require('../retrieval/ranker');
     // every signature the index keeps: a symbol is found here whenever get_callee_signatures finds it (#982)
     const index = buildSigIndex(cwd, { full: true });
@@ -170,7 +171,7 @@ function getRouting(args, cwd) {
   const { resolveProfile, asOfLabel } = require('../config/models');
   const { tierInfo } = require('../routing/hints');
   let profile = resolveProfile();
-  try { profile = resolveProfile(require('../config/loader').loadConfig(cwd)); } catch (_) {}
+  try { profile = resolveProfile(require('../config/loader').loadConfig(cwd)); } catch (err) { swallow(err, 'mcp/handlers getRouting'); }
   if (!fs.existsSync(contextPath)) {
     return (
       '_No context file found. Run `node gen-context.js --routing` first._\n\n' +
@@ -229,7 +230,7 @@ function _generatedNote(abs, rel) {
   } catch (_) {
     return null;
   } finally {
-    if (fd !== undefined) { try { fs.closeSync(fd); } catch (_) { /* already closed */ } }
+    if (fd !== undefined) { try { fs.closeSync(fd); } catch (err) { swallow(err, 'mcp/handlers _readLeadingComment'); } }
   }
 }
 
@@ -268,7 +269,7 @@ function explainFile(args, cwd) {
       lines.push(...sigs);
     } else {
       let pathOnly = false;
-      try { pathOnly = require('../retrieval/sig-index-store').readFullIndexMeta(cwd).bare.includes(targetRel); } catch (_) { /* no index */ }
+      try { pathOnly = require('../retrieval/sig-index-store').readFullIndexMeta(cwd).bare.includes(targetRel); } catch (err) { swallow(err, 'mcp/handlers explainFile'); }
       lines.push(pathOnly
         ? '_No signatures to list: the extractor reads nothing from this file, so it is ranked by its path only (query_context can return it)._'
         : (_generatedNote(targetAbs, targetRel) || '_No signatures indexed for this file. Run: node gen-context.js_'));
@@ -318,7 +319,7 @@ function explainFile(args, cwd) {
         const fc = fs.readFileSync(f, 'utf8');
         const imps = extractImports(f, fc, fileSet);
         if (imps.includes(targetAbs)) callers.push(path.relative(cwd, f).replace(/\\/g, '/'));
-      } catch (_) {}
+      } catch (err) { swallow(err, 'mcp/handlers _collectImporters'); }
     }
     if (callers.length > 0) {
       for (const c of callers) lines.push('- ' + c);
@@ -397,7 +398,7 @@ function queryContext(args, cwd) {
     const topK = Math.min(Math.max(1, parseInt(args.topK, 10) || 10), 25);
     // Build dependency graph for neighbor boost — non-fatal if it fails
     let graph = null;
-    try { graph = buildRankingGraph(cwd); } catch (_) {}
+    try { graph = buildRankingGraph(cwd); } catch (err) { swallow(err, 'mcp/handlers queryContext'); }
     // Opt-in call-graph neighbor boost + surface enrichment + centrality blend — non-fatal
     let callGraph = null;
     let centrality = null;
@@ -421,7 +422,7 @@ function queryContext(args, cwd) {
       if (retrieval && retrieval.bodyWords) {
         bodyWords = require('../retrieval/body-words').loadOrBuild(cwd, index);
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'mcp/handlers queryContext'); }
     const results = rank(args.query, index, { topK, cwd, graph, callGraph, centrality, expansions, bodyWords });
     return _stalenessBanner(cwd, { honorOverlay: true }) + formatRankTable(results, args.query);
   } catch (err) {

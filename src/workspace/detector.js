@@ -1,6 +1,7 @@
 'use strict';
 const fs   = require('fs');
 const path = require('path');
+const { swallow } = require('../util/swallow');
 module.exports = { detectWorkspaces, inferPackage, scopeToPackage };
 
 function detectWorkspaces(cwd) {
@@ -28,7 +29,7 @@ function detectWorkspaces(cwd) {
         for (const entry of fs.readdirSync(resolved, { withFileTypes: true })) {
           if (entry.isDirectory()) dirs.push(path.join(resolved, entry.name));
         }
-      } catch (_) {}
+      } catch (err) { swallow(err, 'workspace/detector.js:detectWorkspaces'); }
     }
   }
 

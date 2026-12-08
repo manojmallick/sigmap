@@ -10,6 +10,7 @@
  */
 
 const fs = require('fs');
+const { swallow } = require('../util/swallow');
 
 /**
  * Source files modified after a reference time.
@@ -20,7 +21,7 @@ const fs = require('fs');
 function changedSince(files, sinceMs) {
   const out = [];
   for (const f of files || []) {
-    try { if (fs.statSync(f).mtimeMs > sinceMs) out.push(f); } catch (_) {}
+    try { if (fs.statSync(f).mtimeMs > sinceMs) out.push(f); } catch (err) { swallow(err, 'conventions/update.js:changedSince:stat'); }
   }
   return out;
 }
@@ -34,7 +35,7 @@ function changedSince(files, sinceMs) {
  */
 function planUpdate(cwd, files, snapshotPath) {
   let snapshotMs = null;
-  try { snapshotMs = fs.statSync(snapshotPath).mtimeMs; } catch (_) {}
+  try { snapshotMs = fs.statSync(snapshotPath).mtimeMs; } catch (err) { swallow(err, 'conventions/update.js:checkStale:stat'); }
   const snapshotExists = snapshotMs != null;
   if (!snapshotExists) {
     return { snapshotExists: false, stale: true, changed: [] };

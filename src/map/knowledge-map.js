@@ -12,6 +12,7 @@ const { collectEnvReads } = require('./env-schema');
 const { collectMigrations } = require('./migrations');
 const { collectTargets } = require('./build-ci');
 const { isSelfIgnore } = require('../util/context-dir');
+const { swallow } = require('../util/swallow');
 
 // Unified knowledge map (#626, increment 1 of #543). SigMap already computes
 // the pieces — import graph, call-file graph, signature index, installed
@@ -248,17 +249,17 @@ function loadOrBuild(cwd) {
       const st = fs.statSync(path.join(cwd, '.context', f));
       if (st.mtimeMs > ctxMtime) ctxMtime = st.mtimeMs;
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'map/knowledge-map loadOrBuild scanContextDir'); }
   try {
     const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
     if (cached.schema === SCHEMA_VERSION && cached.builtFor === ctxMtime) return cached;
-  } catch (_) {}
+  } catch (err) { swallow(err, 'map/knowledge-map loadOrBuild readCache'); }
   const map = buildKnowledgeMap(cwd);
   map.builtFor = ctxMtime;
   try {
     fs.mkdirSync(path.dirname(cachePath), { recursive: true });
     fs.writeFileSync(cachePath, canonicalJson(map));
-  } catch (_) {}
+  } catch (err) { swallow(err, 'map/knowledge-map loadOrBuild writeCache'); }
   return map;
 }
 
@@ -390,7 +391,7 @@ function architectureView(map) {
     .sort((a, b) => b.in - a.in || (a.file < b.file ? -1 : 1))
     .slice(0, 10);
   let cycles = 0;
-  try { cycles = require('./import-graph').detectCycles(forward).length; } catch (_) {}
+  try { cycles = require('./import-graph').detectCycles(forward).length; } catch (err) { swallow(err, 'map/knowledge-map summarize detectCycles'); }
   const routes = map.nodes.filter((n) => n.kind === 'route').length;
   return { totalFiles: files.length, totalTokens, modules, hubs, cycles, routes };
 }

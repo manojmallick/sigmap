@@ -38,6 +38,7 @@
  */
 
 const fs = require('fs');
+const { swallow } = require('../util/swallow');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
@@ -150,7 +151,7 @@ function _writeState(file, state, now) {
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify({ sessions: Object.fromEntries(entries) }), 'utf8');
     fs.renameSync(tmp, file);
-  } catch (_) { /* a state file that cannot be written only means a repeat may be injected */ }
+  } catch (err) { swallow(err, 'session/prefetch.js:writeState'); }
 }
 
 /**

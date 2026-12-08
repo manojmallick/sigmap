@@ -25,6 +25,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { swallow } = require('../util/swallow');
 
 /** Files that DECLARE a workspace. */
 const MARKERS = ['pnpm-workspace.yaml', 'turbo.json', 'nx.json', 'lerna.json', 'melos.yaml'];
@@ -57,15 +58,15 @@ function workspaceMarker(cwd) {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
     if (pkg.workspaces) return 'package.json workspaces';
-  } catch (_) {}
+  } catch (err) { swallow(err, 'discovery/monorepo.js:detectMonorepo:packageJson'); }
   // Dart 3.6+ pub workspaces declare their members in the root pubspec, and an
   // Elixir umbrella project says where its apps live in the root mix.exs.
   try {
     if (/^workspace:/m.test(fs.readFileSync(path.join(cwd, 'pubspec.yaml'), 'utf8'))) return 'pubspec.yaml workspace';
-  } catch (_) {}
+  } catch (err) { swallow(err, 'discovery/monorepo.js:detectMonorepo:pubspec'); }
   try {
     if (/\bapps_path:/.test(fs.readFileSync(path.join(cwd, 'mix.exs'), 'utf8'))) return 'mix.exs apps_path';
-  } catch (_) {}
+  } catch (err) { swallow(err, 'discovery/monorepo.js:detectMonorepo:mixExs'); }
   return null;
 }
 

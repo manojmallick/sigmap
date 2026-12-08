@@ -24,6 +24,7 @@ const { buildSymbolSet } = require('../verify/hallucination-guard');
 const { confirmSymbols } = require('../verify/source-confirm');
 const { closestMatch } = require('../verify/closest-match');
 const { analyzeImpact } = require('../graph/impact');
+const { swallow } = require('../util/swallow');
 
 const DEFAULT_BLAST_THRESHOLD = 20; // transitive+direct dependents → "high blast radius"
 const DEFAULT_SCOPE_THRESHOLD = 10; // distinct referenced files → "broad scope"
@@ -40,7 +41,7 @@ const SECTION_END_RE = /^\s*(?:#{1,6}\s|(?:\*\*)?[A-Za-z][\w \t-]{0,40}(?:\*\*)?
 function _fileExists(cwd, ref) {
   const clean = ref.replace(/^\.\//, '');
   for (const c of [path.resolve(cwd, clean), path.resolve(cwd, ref)]) {
-    try { if (fs.existsSync(c)) return true; } catch (_) {}
+    try { if (fs.existsSync(c)) return true; } catch (err) { swallow(err, 'plan/verify-plan.js:defaultFileExists'); }
   }
   return false;
 }

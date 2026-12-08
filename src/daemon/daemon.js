@@ -16,6 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
+const { swallow } = require('../util/swallow');
 
 module.exports = { start, stop, status, pidFile, logFile, isAlive, readPid };
 
@@ -57,7 +58,7 @@ function readPid(cwd) {
 function removePidFile(cwd) {
   try {
     fs.unlinkSync(pidFile(cwd));
-  } catch (_) {}
+  } catch (err) { swallow(err, 'daemon/daemon.js:clearPid'); }
 }
 
 /**
@@ -100,7 +101,7 @@ function start(cwd, opts = {}) {
     fs.writeFileSync(pidFile(cwd), String(child.pid) + '\n');
     return { status: 'started', pid: child.pid, logFile: logFile(cwd) };
   } finally {
-    try { fs.closeSync(out); } catch (_) {}
+    try { fs.closeSync(out); } catch (err) { swallow(err, 'daemon/daemon.js:start:closeLogFd'); }
   }
 }
 

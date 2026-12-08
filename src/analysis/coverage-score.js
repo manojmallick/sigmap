@@ -28,6 +28,7 @@
  */
 
 const dirListing = require('../util/dir-listing');
+const { swallow } = require('../util/swallow');
 
 const CODE_EXTS = new Set([
   '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx',
@@ -165,7 +166,7 @@ function outsideSrcDirs(cwd, config) {
   let inScope = 0;
   for (const a of srcAbs) {
     const found = [];
-    try { if (fs.existsSync(a)) _walkOwned(a, excludeSet, found, 0); } catch (_) {}
+    try { if (fs.existsSync(a)) _walkOwned(a, excludeSet, found, 0); } catch (err) { swallow(err, 'analysis/coverage-score.js:walkOwned'); }
     for (const f of found) if (CODE_EXTS.has(path.extname(f).toLowerCase())) inScope++;
   }
 
@@ -175,7 +176,7 @@ function outsideSrcDirs(cwd, config) {
   // real answer is the two root-level entrypoints. A check that cries wolf on a
   // correct configuration teaches the user to ignore it.
   let cls = null;
-  try { cls = require('../util/file-class'); } catch (_) {}
+  try { cls = require('../util/file-class'); } catch (err) { swallow(err, 'analysis/coverage-score.js:fileClass'); }
   const OUT_OF_SCOPE_DIRS = new Set([
     'test', 'tests', 'spec', 'specs', '__tests__', 'e2e',
     'docs', 'doc', 'documentation', 'examples', 'example', 'samples',
@@ -258,7 +259,7 @@ function repositoryCoverage(cwd, config) {
     _walkOwned(path.resolve(cwd), excludeSet, files, 0);
     const srcAbs = srcDirs.map((d) => path.resolve(cwd, d));
     let cls = null;
-    try { cls = require('../util/file-class'); } catch (_) { /* optional */ }
+    try { cls = require('../util/file-class'); } catch (err) { swallow(err, 'analysis/coverage-score.js:classifyFile:fileClass'); }
     const OUT = new Set(['test', 'tests', 'spec', 'specs', '__tests__', 'e2e', 'docs', 'doc', 'documentation', 'examples', 'example', 'samples', 'scripts', 'benchmarks', 'fixtures', 'mocks', '__mocks__', 'testdata', 'demo', 'demos', 'tools', 'migrations']);
     for (const file of files) {
       if (!CODE_EXTS.has(path.extname(file).toLowerCase())) continue;

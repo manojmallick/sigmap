@@ -29,6 +29,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { swallow } = require('../util/swallow');
 
 // Never source, whatever a project's own `exclude` says: a config that lists
 // only `["dist"]` still must not send a walk into node_modules or .git.
@@ -82,7 +83,7 @@ function detectedRoots(cwd, exclude) {
     const { resolveSourceRoots } = require('../discovery/source-root-resolver');
     const result = resolveSourceRoots(cwd, { exclude });
     if (Array.isArray(result.roots)) roots = result.roots;
-  } catch (_) { /* degrade to the caller's defaults */ }
+  } catch (err) { swallow(err, 'graph/src-dirs.js:resolveGraphDirs:resolver'); }
   _detected.set(key, { at: now, roots });
   return roots;
 }

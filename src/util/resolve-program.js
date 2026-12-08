@@ -19,6 +19,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { swallow } = require('./swallow');
 
 // npm's node_modules/.bin entries are inside a project, and a project is what is being read.
 const NPM_BIN_DIR = /(^|[\\/])node_modules[\\/]\.bin[\\/]?$/;
@@ -49,7 +50,7 @@ function findOnPath(name, projectDir, opts = {}) {
         if (!fs.statSync(candidate).isFile()) continue;
         fs.accessSync(candidate, fs.constants.X_OK);
         return candidate;
-      } catch (_) {}
+      } catch (err) { swallow(err, 'util/resolve-program.js:resolveProgram:stat'); }
     }
   }
   return null;

@@ -13,6 +13,7 @@
 
 const fs   = require('fs');
 const path = require('path');
+const { swallow } = require('../util/swallow');
 
 const CACHE_FILE = '.sigmap-cache.json';
 
@@ -55,8 +56,9 @@ function saveCache(cwd, currentVersion, cache) {
       entries: Object.fromEntries(cache),
     };
     fs.writeFileSync(cachePath(cwd), JSON.stringify(data), 'utf8');
-  } catch (_) {
+  } catch (err) {
     // Non-fatal: cache save failure just means a full re-extract next run
+    swallow(err, 'cache/sig-cache.js:saveCache');
   }
 }
 
@@ -98,7 +100,7 @@ function updateCacheEntries(cache, extracted) {
     try {
       const mtime = fs.statSync(file).mtimeMs;
       cache.set(file, { mtime, sigs });
-    } catch (_) {}
+    } catch (err) { swallow(err, 'cache/sig-cache.js:updateCacheEntries'); }
   }
 }
 
@@ -120,7 +122,7 @@ function pruneMissing(cache) {
   for (const absPath of [...cache.keys()]) {
     try {
       if (fs.statSync(absPath).isFile()) continue;
-    } catch (_) { /* unreadable → treat as gone */ }
+    } catch (err) { swallow(err, 'cache/sig-cache.js:pruneDeletedEntries'); }
     cache.delete(absPath);
     removed++;
   }

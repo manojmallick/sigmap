@@ -8,6 +8,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { swallow } = require('../util/swallow');
 
 /** store name → { file, kind } (kind drives the entry count). */
 const STORES = {
@@ -50,7 +51,7 @@ function inspectMemory(cwd) {
   return Object.entries(STORES).map(([store, { file, kind }]) => {
     const p = storePath(cwd, store);
     let stat = null;
-    try { stat = fs.statSync(p); } catch (_) {}
+    try { stat = fs.statSync(p); } catch (err) { swallow(err, 'session/memory-inspect.js:inspectMemory:stat'); }
     return {
       store,
       path: path.join('.context', file),
@@ -78,7 +79,7 @@ function clearMemory(cwd, store) {
   }
   const removed = [];
   for (const t of targets) {
-    try { fs.unlinkSync(storePath(cwd, t)); removed.push(t); } catch (_) {}
+    try { fs.unlinkSync(storePath(cwd, t)); removed.push(t); } catch (err) { swallow(err, 'session/memory-inspect.js:clearMemory:unlink'); }
   }
   return removed;
 }

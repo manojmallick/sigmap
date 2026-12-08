@@ -8,6 +8,7 @@ const { tokenize: queryTokens } = require('../retrieval/tokenizer');
 const { tokenize: stemTokens } = require('../retrieval/bm25');
 const { buildTestCoverageIndex } = require('../analysis/test-coverage');
 const { isTestFile, isMockFile, isCiFile, isDocsFile, isGeneratedFile, isGeneratedDir } = require('../util/file-class');
+const { swallow } = require('../util/swallow');
 
 // "Likely to change" is the ranker's `high` confidence band only — a normalised
 // score above 0.66 of the corpus range (see rank()). The list used to be the
@@ -116,8 +117,9 @@ function createPlan(goal, cwd, config = {}) {
       impact = { direct: [...direct], transitive: [...transitive] };
       // Added only when it applies, so a plan over readable languages is unchanged.
       if (untracked.length) impact.untracked = untracked;
-    } catch (_) {
+    } catch (err) {
       // Graph build failed, continue without impact
+      swallow(err, 'plan/planner.js:plan:impact');
     }
   }
 
@@ -131,8 +133,9 @@ function createPlan(goal, cwd, config = {}) {
       const tests = coverage.testsFor(r.file);
       if (tests.length) relatedTests[r.file] = tests;
     }
-  } catch (_) {
+  } catch (err) {
     // Coverage index failed, continue without test info
+    swallow(err, 'plan/planner.js:plan:coverage');
   }
   const coveredFiles = Object.keys(relatedTests);
 

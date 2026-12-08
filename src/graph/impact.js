@@ -13,6 +13,7 @@ const path = require('path');
 const { buildFromCwd } = require('./builder');
 const { displayPath } = require('./path-key');
 const { markImpact, importNote, UNSUPPORTED } = require('./language-support');
+const { swallow } = require('../util/swallow');
 
 // Normalize paths for cross-platform consistency (same as in builder.js)
 function normalizePath(p) {
@@ -163,7 +164,7 @@ function withModule(result, cwd) {
   try {
     const m = require('./swift-modules').moduleImpact(cwd, path.resolve(cwd, result.changed));
     if (m) result.module = m;
-  } catch (_) { /* module structure unreadable: the file-level answer stands */ }
+  } catch (err) { swallow(err, 'graph/impact.js:getImpact:module'); }
   return result;
 }
 

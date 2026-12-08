@@ -24,6 +24,7 @@ const path = require('path');
 const store = require('./store');
 const { parseTranscript } = require('./claude-transcript');
 const { tryGit } = require('../util/git');
+const { swallow } = require('../util/swallow');
 
 // UserPromptSubmit is the opt-in prefetch hook (src/session/prefetch.js); the other three capture a session.
 const HOOK_EVENTS = ['SessionStart', 'Stop', 'SessionEnd', 'UserPromptSubmit'];
@@ -52,7 +53,7 @@ function recordTranscript(cwd, id, file, opts = {}) {
       const st = fs.statSync(file);
       const prev = st.isFile() ? store.readSessions(cwd).sessions.find((s) => s.id === id) : null;
       if (prev && prev.offset === st.size && !prev.partial && st.size > 0) return { event: null, skipped: true };
-    } catch (_) { /* fall through to a real parse */ }
+    } catch (err) { swallow(err, 'session/capture.js:captureFromTranscript:stat'); }
   }
   const parsed = parseTranscript(file, { deadlineMs: opts.deadlineMs });
   const ev = {

@@ -3,6 +3,7 @@
 const fs   = require('fs');
 const path = require('path');
 const { REGISTRY } = require('./source-root-registry');
+const { swallow } = require('../util/swallow');
 
 module.exports = { detectLanguages };
 
@@ -44,7 +45,7 @@ function detectLanguages(cwd) {
     const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
     const allDeps = { ...pkg.dependencies, ...pkg.devDependencies };
     if (allDeps.typescript) { weights.typescript = (weights.typescript || 0) + 2; }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'discovery/language-detector.js:detectLanguages:packageJson'); }
 
   // Signal 3: file extension count (walk depth 3, capped at +5 per language)
   const extCount = {};

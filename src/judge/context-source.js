@@ -15,6 +15,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { swallow } = require('../util/swallow');
 
 /**
  * Generated context files, in the order `judge` prefers them. Mirrors the list
@@ -47,7 +48,7 @@ const EXCLUDE_DIRS = new Set([
 function resolveContextFile(cwd) {
   for (const parts of ADAPTER_OUTPUTS) {
     const p = path.join(cwd, ...parts);
-    try { if (fs.statSync(p).isFile()) return p; } catch (_) {}
+    try { if (fs.statSync(p).isFile()) return p; } catch (err) { swallow(err, 'judge/context-source.js:resolveContextFile:stat'); }
   }
   return null;
 }
@@ -81,7 +82,7 @@ function _newestSource(cwd, srcDirs, config, covered) {
           // ranked against stale ground on its account (#926).
           if (isCovered(covered, cwd, full, m)) continue;
           if (!newest || m > newest.mtimeMs) newest = { file: full, mtimeMs: m };
-        } catch (_) {}
+        } catch (err) { swallow(err, 'judge/context-source.js:newestSource:stat'); }
       }
     }
   };
@@ -116,7 +117,7 @@ function contextStaleness(contextFile, cwd, config, opts) {
   // full run — so this is opt-in, never the default (#926).
   let covered = null;
   if (opts && opts.honorOverlay) {
-    try { covered = require('../cache/overlay').load(cwd); } catch (_) { /* no overlay → nothing is covered */ }
+    try { covered = require('../cache/overlay').load(cwd); } catch (err) { swallow(err, 'judge/context-source.js:contextStaleness:overlay'); }
   }
   const newest = _newestSource(cwd, srcDirs, config, covered);
   if (!newest) return null;

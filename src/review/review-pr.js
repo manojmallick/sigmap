@@ -14,6 +14,7 @@ const path = require('path');
 const { analyzeImpact } = require('../graph/impact');
 const { PATTERNS } = require('../security/patterns');
 const { findManagedSection, isEntirelyGenerated } = require('../util/managed-section');
+const { swallow } = require('../util/swallow');
 
 const SECURITY_PATTERNS = [
   /(^|\/)\.env(\.|$)/i,
@@ -187,7 +188,7 @@ function reviewPr(changedFiles, cwd, opts = {}) {
           }
         }
       }
-    } catch (_) { /* call graph optional */ }
+    } catch (err) { swallow(err, 'review/review-pr.js:reviewPr:callGraph'); }
   }
 
   // 4. Scope drift: distinct top-level directories touched.

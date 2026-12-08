@@ -1,5 +1,7 @@
 'use strict';
 
+const { swallow } = require('../util/swallow');
+
 /**
  * Squeeze input classifier (v7.0.0).
  *
@@ -79,7 +81,7 @@ function matchesJsonPayload(input) {
     try {
       JSON.parse(trimmed);
       return { match: true, confidence: 0.95 };
-    } catch (_) { /* not strict JSON — fall through to heuristic */ }
+    } catch (err) { swallow(err, 'squeeze/classify.js:classify:json'); }
   }
   const lines = trimmed.split('\n');
   if (lines.length < 4) return { match: false, confidence: 0 };

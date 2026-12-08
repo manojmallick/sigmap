@@ -1,6 +1,7 @@
 'use strict';
 
 const { capWithNotice } = require('../util/truncate');
+const { swallow } = require('../util/swallow');
 
 // Ceiling sits above the default `maxSigsPerFile` so the configured budget
 // governs output rather than a literal buried here, and omissions are disclosed (#576).
@@ -23,7 +24,7 @@ function extract(src) {
       const routed = pipeline.extract(src, '');
       if (routed.length > 0) return routed;
     }
-  } catch (_) { /* fall through to the generic key scan */ }
+  } catch (err) { swallow(err, 'extractors/yaml.js:extract:pipeline'); }
 
   const sigs = [];
 

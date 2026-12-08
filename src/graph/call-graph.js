@@ -20,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const { build } = require('./builder');
 const { resolveGraphDirs, configuredSrcDirs } = require('./src-dirs');
+const { swallow } = require('../util/swallow');
 const { graphKey } = require('./path-key');
 
 const { _walk, buildTypeMap, callsInRange, countDynamicLoads, receiverCallsInRange } = require('./call-graph-calls');
@@ -304,7 +305,7 @@ function _unresolved(symbol, cwd, scope, exclude) {
       if (census.untracked > 0) {
         result.unsearched = { files: census.untracked, languages: census.languages.map((l) => ({ language: l.label, files: l.files })) };
       }
-    } catch (_) { /* the census is advice; a failure leaves the plain answer */ }
+    } catch (err) { swallow(err, 'graph/call-graph buildCallFileGraph census'); }
   }
   return result;
 }

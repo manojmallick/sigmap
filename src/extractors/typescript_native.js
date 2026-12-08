@@ -3,6 +3,7 @@
 const path = require('path');
 const { anchor } = require('./line-anchor');
 const { capWithNotice, capMembersWithNotice } = require('../util/truncate');
+const { swallow } = require('../util/swallow');
 
 // True-AST TypeScript extraction via the TARGET REPO's own `typescript`
 // package (#609, tier T2 of #542). Nothing is bundled and nothing is
@@ -45,7 +46,7 @@ function resolveRepoTypescript(fromPath) {
     if (ts && typeof ts.createSourceFile === 'function' && typeof ts.version === 'string') {
       out = { ts, version: ts.version };
     }
-  } catch (_) {}
+  } catch (err) { swallow(err, 'extractors/typescript_native.js:resolveRepoTypescript'); }
   _resolveCache.set(dir, out);
   return out;
 }

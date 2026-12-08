@@ -28,6 +28,7 @@ const { langFor } = require('../extractors/dispatch');
 const { loadIgnorePatterns, matchesIgnore } = require('../util/ignore');
 const { resolveGraphDirs } = require('../graph/src-dirs');
 const { isVendoredName, isEnvironmentRoot } = require('../util/vendored-dir');
+const { swallow } = require('../util/swallow');
 
 const DEFAULT_SRC_DIRS = ['src', 'app', 'lib', 'packages', 'services', 'api'];
 const DEFAULT_EXCLUDE = [
@@ -55,7 +56,7 @@ function _readConfig(cwd) {
 function _contextMtime(cwd) {
   let newest = 0;
   for (const parts of CONTEXT_PATHS) {
-    try { newest = Math.max(newest, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (_) {}
+    try { newest = Math.max(newest, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (err) { swallow(err, 'cache/freshen.js:contextTimestamp'); }
   }
   return newest;
 }
@@ -141,7 +142,7 @@ function freshen(cwd, opts = {}) {
     const entryCfg = entryConfig(cwd);
     const fresh = [];
     // One python3 process for the stale Python files, not one each (#970).
-    try { require('../extractors/python').prefetch(stale.map((s) => s.f)); } catch (_) {}
+    try { require('../extractors/python').prefetch(stale.map((s) => s.f)); } catch (err) { swallow(err, 'cache/freshen.js:freshen:pyPrefetch'); }
     for (const { f, key } of stale) {
       try {
         const at = Date.now(); // before the read: an edit during it stays uncovered
@@ -151,7 +152,7 @@ function freshen(cwd, opts = {}) {
         // than a stale entry the next full run replaces. A scanner that cannot
         // run throws and lands here too — nothing unredacted is ever stored.
         if (sigs.length > 0) fresh.push([key, more.length > 0 ? { at, sigs, more } : { at, sigs }]);
-      } catch (_) {}
+      } catch (err) { swallow(err, 'cache/freshen.js:freshen:extractFile'); }
     }
     if (fresh.length > 0) overlay.update(cwd, (m) => { for (const [k, e] of fresh) overlay.put(m, k, e); });
     return fresh.length;

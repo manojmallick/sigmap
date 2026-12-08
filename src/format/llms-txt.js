@@ -2,6 +2,7 @@
 const path = require('path');
 const fs   = require('fs');
 const { tryGit } = require('../util/git');
+const { swallow } = require('../util/swallow');
 module.exports = { format, outputPath };
 
 function outputPath(cwd) { return path.join(cwd, 'llms.txt'); }
@@ -14,7 +15,7 @@ function detectVersion(cwd) {
   try {
     const pkg = path.join(cwd, 'package.json');
     if (fs.existsSync(pkg)) return JSON.parse(fs.readFileSync(pkg, 'utf8')).version || '';
-  } catch (_) {}
+  } catch (err) { swallow(err, 'format/llms-txt.js:readPkgVersion'); }
   return '';
 }
 

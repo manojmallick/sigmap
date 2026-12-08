@@ -2,6 +2,7 @@
 
 const { spawnSync } = require('child_process');
 const path = require('path');
+const { swallow } = require('../util/swallow');
 
 // Zero-dep synchronous LSP client (#612, tier T3 of #542). SigMap already
 // speaks JSON-RPC-over-stdio as an MCP *server*; this is the same wire
@@ -35,7 +36,7 @@ function parseFrames(raw) {
     const len = parseInt(m[1], 10);
     const body = buf.slice(m[0].length, m[0].length + len);
     if (Buffer.byteLength(body) < len) break;
-    try { msgs.push(JSON.parse(body)); } catch (_) {}
+    try { msgs.push(JSON.parse(body)); } catch (err) { swallow(err, 'lsp/client.js:drainFrames:parse'); }
     buf = buf.slice(m[0].length + len);
   }
   return msgs;
