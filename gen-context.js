@@ -990,6 +990,7 @@ __factories["./src/advise/advise"] = function(module, exports) {
   const path = require('path');
   const { mineQuestions, DEFAULT_SINCE, DEFAULT_MAX } = __require('./src/advise/mine');
   const { grepRank, sigmapOutputs } = __require('./src/advise/grep-scan');
+  const { swallow } = __require('./src/util/swallow');
 
   // Fewer than this many questions and the interval is too wide to read: the numbers are still printed, with that said.
   const MIN_QUESTIONS = 8;
@@ -1040,7 +1041,7 @@ __factories["./src/advise/advise"] = function(module, exports) {
       try {
         const st = fs.statSync(path.join(cwd, rel));
         if (st.isFile()) out.push({ file: rel.replace(/\\/g, '/'), tokens: tokensOf(st.size) });
-      } catch (_) { /* absent */ }
+      } catch (err) { swallow(err, 'advise/advise contextFiles stat'); }
     }
     return out;
   }
@@ -1218,6 +1219,7 @@ __factories["./src/advise/emit"] = function(module, exports) {
   const { spawnSync } = require('child_process');
   const { resolveProgram, notFoundResult } = __require('./src/util/resolve-program');
   const { CODE } = __require('./src/advise/mine');
+  const { swallow } = __require('./src/util/swallow');
 
   const MARK = 'written by sigmap advise --emit-root';
 
@@ -1260,12 +1262,12 @@ __factories["./src/advise/emit"] = function(module, exports) {
     const manifestPath = path.join(out, 'benchmarks', 'xrepo-repos.json');
     if (fs.existsSync(out) && fs.readdirSync(out).length > 0) {
       let ours = false;
-      try { ours = String(JSON.parse(fs.readFileSync(manifestPath, 'utf8'))._comment || '').includes(MARK); } catch (_) { /* not a root of ours */ }
+      try { ours = String(JSON.parse(fs.readFileSync(manifestPath, 'utf8'))._comment || '').includes(MARK); } catch (err) { swallow(err, 'advise/emit checkOutDir manifest'); }
       if (!ours) throw new Error(`${outDir} is not empty and is not a root this command wrote; use a new directory`);
     }
 
     let dotGit = null;
-    try { dotGit = fs.lstatSync(path.join(project, '.git')); } catch (_) { /* absent: reported below */ }
+    try { dotGit = fs.lstatSync(path.join(project, '.git')); } catch (err) { swallow(err, 'advise/emit checkGitDir'); }
     if (!dotGit || dotGit.isSymbolicLink() || !dotGit.isDirectory()) {
       throw new Error('this project\'s .git is not a directory of its own (a linked worktree or a submodule keeps it elsewhere), and the harness copies the project and resets the copy, which would write into that other repository; run advise in a plain clone (git clone <path> <dir>)');
     }
@@ -1288,7 +1290,7 @@ __factories["./src/advise/emit"] = function(module, exports) {
     fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
     fs.writeFileSync(tasksPath, `${tasks.map((t) => JSON.stringify(t)).join('\n')}\n`);
     let existing = null;
-    try { existing = fs.lstatSync(link); } catch (_) { /* nothing there */ }
+    try { existing = fs.lstatSync(link); } catch (err) { swallow(err, 'advise/emit linkSource lstat'); }
     if (existing) {
       if (!existing.isSymbolicLink()) throw new Error(`${link} exists and is not a link this command made; remove it or use a new directory`);
       fs.unlinkSync(link); // our own link from an earlier run
@@ -1319,6 +1321,7 @@ __factories["./src/advise/grep-scan"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { STOP } = __require('./src/retrieval/bm25');
+  const { swallow } = __require('./src/util/swallow');
 
   // Dirs a grep agent never scans (ripgrep skips VCS + honors .gitignore).
   const SKIP_DIRS = new Set(['.git', '.hg', '.svn', 'node_modules', 'vendor', 'dist', 'build', 'target', 'out', 'coverage', '.next', '__pycache__', '.venv', 'venv', '.tox']);
@@ -1342,7 +1345,7 @@ __factories["./src/advise/grep-scan"] = function(module, exports) {
         const m = line.match(/^\/?([A-Za-z0-9._-]+)\/?$/);
         if (m) dirs.add(m[1]);
       }
-    } catch (_) { /* no .gitignore: nothing to skip */ }
+    } catch (err) { swallow(err, 'advise/grep-scan gitIgnoredDirs'); }
     return dirs;
   }
 
@@ -1366,9 +1369,9 @@ __factories["./src/advise/grep-scan"] = function(module, exports) {
         try {
           const out = adapters.getAdapter(name).outputPath(repoPath);
           if (typeof out === 'string') written.add(String(path.isAbsolute(out) ? path.relative(repoPath, out) : out).replace(/\\/g, '/'));
-        } catch (_) { /* an adapter without a file output writes nothing here */ }
+        } catch (err) { swallow(err, 'advise/grep-scan sigmapOutputs adapter'); }
       }
-    } catch (_) { /* adapters unavailable: only .context/ is skipped */ }
+    } catch (err) { swallow(err, 'advise/grep-scan sigmapOutputs adapters'); }
     return (rel) => rel === '.context' || rel.startsWith('.context/') || written.has(rel);
   }
 
@@ -1590,6 +1593,7 @@ __factories["./src/analysis/coverage-score"] = function(module, exports) {
    */
 
   const dirListing = __require('./src/util/dir-listing');
+  const { swallow } = __require('./src/util/swallow');
 
   const CODE_EXTS = new Set([
     '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx',
@@ -1727,7 +1731,7 @@ __factories["./src/analysis/coverage-score"] = function(module, exports) {
     let inScope = 0;
     for (const a of srcAbs) {
       const found = [];
-      try { if (fs.existsSync(a)) _walkOwned(a, excludeSet, found, 0); } catch (_) {}
+      try { if (fs.existsSync(a)) _walkOwned(a, excludeSet, found, 0); } catch (err) { swallow(err, 'analysis/coverage-score walkOwned'); }
       for (const f of found) if (CODE_EXTS.has(path.extname(f).toLowerCase())) inScope++;
     }
 
@@ -1737,7 +1741,7 @@ __factories["./src/analysis/coverage-score"] = function(module, exports) {
     // real answer is the two root-level entrypoints. A check that cries wolf on a
     // correct configuration teaches the user to ignore it.
     let cls = null;
-    try { cls = __require('./src/util/file-class'); } catch (_) {}
+    try { cls = __require('./src/util/file-class'); } catch (err) { swallow(err, 'analysis/coverage-score fileClass'); }
     const OUT_OF_SCOPE_DIRS = new Set([
       'test', 'tests', 'spec', 'specs', '__tests__', 'e2e',
       'docs', 'doc', 'documentation', 'examples', 'example', 'samples',
@@ -1820,7 +1824,7 @@ __factories["./src/analysis/coverage-score"] = function(module, exports) {
       _walkOwned(path.resolve(cwd), excludeSet, files, 0);
       const srcAbs = srcDirs.map((d) => path.resolve(cwd, d));
       let cls = null;
-      try { cls = __require('./src/util/file-class'); } catch (_) { /* optional */ }
+      try { cls = __require('./src/util/file-class'); } catch (err) { swallow(err, 'analysis/coverage-score classifyFile fileClass'); }
       const OUT = new Set(['test', 'tests', 'spec', 'specs', '__tests__', 'e2e', 'docs', 'doc', 'documentation', 'examples', 'example', 'samples', 'scripts', 'benchmarks', 'fixtures', 'mocks', '__mocks__', 'testdata', 'demo', 'demos', 'tools', 'migrations']);
       for (const file of files) {
         if (!CODE_EXTS.has(path.extname(file).toLowerCase())) continue;
@@ -2100,6 +2104,7 @@ __factories["./src/analysis/index-state"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   /**
    * Directory roots whose contents `generate` indexes as tests. Imported by
@@ -2127,7 +2132,7 @@ __factories["./src/analysis/index-state"] = function(module, exports) {
     for (const root of TEST_ROOTS) {
       for (const name of names.filter((n) => n.toLowerCase() === root).sort()) {
         let isDir = false;
-        try { isDir = fs.statSync(path.join(cwd, name)).isDirectory(); } catch (_) { /* dangling link */ }
+        try { isDir = fs.statSync(path.join(cwd, name)).isDirectory(); } catch (err) { swallow(err, 'analysis/index-state listRootDirs stat'); }
         if (isDir) out.push(name);
       }
     }
@@ -2192,7 +2197,7 @@ __factories["./src/analysis/index-state"] = function(module, exports) {
         const rel = _norm(path.relative(cwd, path.resolve(cwd, ref)));
         if (rel && !rel.startsWith('..')) out.add(rel);
       }
-    } catch (_) { /* no package.json → nothing declared */ }
+    } catch (err) { swallow(err, 'analysis/index-state declaredEntrypoints'); }
     return out;
   }
 
@@ -2218,7 +2223,7 @@ __factories["./src/analysis/index-state"] = function(module, exports) {
       // this cannot drift from `langFor`. A root-level file only qualifies when
       // the extractor claims it — `.` would otherwise match the whole repo root.
       let platformFor = null;
-      try { ({ platformFor } = __require('./src/extractors/pipeline')); } catch (_) {}
+      try { ({ platformFor } = __require('./src/extractors/pipeline')); } catch (err) { swallow(err, 'analysis/index-state classifyRole pipeline'); }
       if (platformFor && platformFor(r)) return 'ci';
     }
     return null;
@@ -2317,7 +2322,7 @@ __factories["./src/analysis/index-state"] = function(module, exports) {
       try {
         const m = fs.statSync(path.join(cwd, ...parts)).mtimeMs;
         if (m > newest) newest = m;
-      } catch (_) {}
+      } catch (err) { swallow(err, 'analysis/index-state contextMtime'); }
     }
     return newest;
   }
@@ -2351,7 +2356,7 @@ __factories["./src/analysis/index-state"] = function(module, exports) {
           };
         }
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'analysis/index-state indexFreshness readLog'); }
 
     // 2. The retrieval index — self-describing, written by every full run.
     try {
@@ -2366,7 +2371,7 @@ __factories["./src/analysis/index-state"] = function(module, exports) {
         files: data && data.files ? Object.keys(data.files).length : null,
         version: (data && data.sigmapVersion) || null,
       };
-    } catch (_) {}
+    } catch (err) { swallow(err, 'analysis/index-state indexFreshness readIndex'); }
 
     // 3. The generated context file — mtime only.
     const ctx = _contextMtime(cwd);
@@ -2416,7 +2421,7 @@ __factories["./src/analysis/index-state"] = function(module, exports) {
           try {
             const m = fs.statSync(full).mtimeMs;
             if (m > sinceMs && !isCovered(covered, cwd, full, m)) changed++;
-          } catch (_) {}
+          } catch (err) { swallow(err, 'analysis/index-state changedSince stat'); }
         }
       }
     };
@@ -2714,6 +2719,7 @@ __factories["./src/cache/entry"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { keepDeclarations } = __require('./src/util/truncate');
+  const { swallow } = __require('./src/util/swallow');
 
   /**
    * Redact secrets from a file's signatures. Fails CLOSED: a scanner that cannot
@@ -2762,12 +2768,12 @@ __factories["./src/cache/entry"] = function(module, exports) {
       // a key pasted into a header comment must not reach the index. A scanner that
       // cannot run throws into the catch below and the line is simply omitted.
       if (doc) out = [redactSecrets([doc], filePath, config).sigs[0], ...sigs];
-    } catch (_) { /* enrichment is best-effort */ }
+    } catch (err) { swallow(err, 'cache/entry buildEntry moduleDoc'); }
     if (config && config.terse) {
       try {
         const { encodeTerseSigs } = __require('./src/format/terse');
         out = encodeTerseSigs(sigs);
-      } catch (_) { /* terse unavailable → index full signatures */ }
+      } catch (err) { swallow(err, 'cache/entry buildEntry terse'); }
     }
     return out;
   }
@@ -2786,11 +2792,11 @@ __factories["./src/cache/entry"] = function(module, exports) {
     try {
       const parsed = JSON.parse(fs.readFileSync(path.join(cwd, 'gen-context.config.json'), 'utf8'));
       if (parsed && typeof parsed === 'object') raw = parsed;
-    } catch (_) { /* no project config → shipped defaults */ }
+    } catch (err) { swallow(err, 'cache/entry entryConfig readConfig'); }
     // A local `extends` supplies the base. A URL is not followed here: a hook that
     // runs on every agent write never goes to the network.
     if (typeof raw.extends === 'string' && !/^https?:\/\//.test(raw.extends)) {
-      try { raw = Object.assign({}, __require('./src/config/loader').loadBaseConfig(raw.extends, cwd), raw); } catch (_) { /* unreadable base → own keys only */ }
+      try { raw = Object.assign({}, __require('./src/config/loader').loadBaseConfig(raw.extends, cwd), raw); } catch (err) { swallow(err, 'cache/entry entryConfig loadBase'); }
     }
     const pick = (k) => (raw[k] !== undefined ? raw[k] : DEFAULTS[k]);
     return {
@@ -2969,6 +2975,7 @@ __factories["./src/cache/extract-cache"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const crypto = require('crypto');
+  const { swallow } = __require('./src/util/swallow');
 
   const SCHEMA = 2;
   const CACHE_REL = path.join('.context', 'extract-cache.json');
@@ -2997,7 +3004,7 @@ __factories["./src/cache/extract-cache"] = function(module, exports) {
     for (const n of names) {
       h.update(n);
       h.update('\0');
-      try { h.update(fs.readFileSync(path.join(dir, n))); } catch (_) { /* unreadable: the name still counts */ }
+      try { h.update(fs.readFileSync(path.join(dir, n))); } catch (err) { swallow(err, 'cache/extract-cache fingerprint read'); }
       h.update('\0');
     }
     return h.digest('hex');
@@ -3042,7 +3049,7 @@ __factories["./src/cache/extract-cache"] = function(module, exports) {
         toolchain = typeof data.toolchain === 'string' ? data.toolchain : null;
         if (data.memo && typeof data.memo === 'object') memos = data.memo;
       }
-    } catch (_) { /* absent or unreadable: start empty */ }
+    } catch (err) { swallow(err, 'cache/extract-cache open readCache'); }
 
     const loaded = Object.keys(files).length;
     const next = {};
@@ -3142,7 +3149,7 @@ __factories["./src/cache/extract-cache"] = function(module, exports) {
         try {
           const out = path.join(cwd, CACHE_REL);
           fs.mkdirSync(path.dirname(out), { recursive: true });
-          try { __require('./src/util/context-dir').ensureSelfIgnore(cwd); } catch (_) { /* best-effort */ }
+          try { __require('./src/util/context-dir').ensureSelfIgnore(cwd); } catch (err) { swallow(err, 'cache/extract-cache flush selfIgnore'); }
           const body = {};
           for (const rel of Object.keys(next).sort()) body[rel] = next[rel];
           const tmp = `${out}.${process.pid}.tmp`;
@@ -3189,6 +3196,7 @@ __factories["./src/cache/freshen"] = function(module, exports) {
   const { loadIgnorePatterns, matchesIgnore } = __require('./src/util/ignore');
   const { resolveGraphDirs } = __require('./src/graph/src-dirs');
   const { isVendoredName, isEnvironmentRoot } = __require('./src/util/vendored-dir');
+  const { swallow } = __require('./src/util/swallow');
 
   const DEFAULT_SRC_DIRS = ['src', 'app', 'lib', 'packages', 'services', 'api'];
   const DEFAULT_EXCLUDE = [
@@ -3216,7 +3224,7 @@ __factories["./src/cache/freshen"] = function(module, exports) {
   function _contextMtime(cwd) {
     let newest = 0;
     for (const parts of CONTEXT_PATHS) {
-      try { newest = Math.max(newest, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (_) {}
+      try { newest = Math.max(newest, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (err) { swallow(err, 'cache/freshen contextTimestamp'); }
     }
     return newest;
   }
@@ -3302,7 +3310,7 @@ __factories["./src/cache/freshen"] = function(module, exports) {
       const entryCfg = entryConfig(cwd);
       const fresh = [];
       // One python3 process for the stale Python files, not one each (#970).
-      try { __require('./src/extractors/python').prefetch(stale.map((s) => s.f)); } catch (_) {}
+      try { __require('./src/extractors/python').prefetch(stale.map((s) => s.f)); } catch (err) { swallow(err, 'cache/freshen freshen pyPrefetch'); }
       for (const { f, key } of stale) {
         try {
           const at = Date.now(); // before the read: an edit during it stays uncovered
@@ -3312,7 +3320,7 @@ __factories["./src/cache/freshen"] = function(module, exports) {
           // than a stale entry the next full run replaces. A scanner that cannot
           // run throws and lands here too — nothing unredacted is ever stored.
           if (sigs.length > 0) fresh.push([key, more.length > 0 ? { at, sigs, more } : { at, sigs }]);
-        } catch (_) {}
+        } catch (err) { swallow(err, 'cache/freshen freshen extractFile'); }
       }
       if (fresh.length > 0) overlay.update(cwd, (m) => { for (const [k, e] of fresh) overlay.put(m, k, e); });
       return fresh.length;
@@ -3364,6 +3372,7 @@ __factories["./src/cache/overlay"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   const DIR = '.context';
   const OVERLAY_FILE = 'overlay.json';
@@ -3392,7 +3401,7 @@ __factories["./src/cache/overlay"] = function(module, exports) {
       fs.writeFileSync(tmp, text, 'utf8');
       fs.renameSync(tmp, file);
     } catch (err) {
-      try { fs.unlinkSync(tmp); } catch (_) {}
+      try { fs.unlinkSync(tmp); } catch (e) { swallow(e, 'cache/overlay writeAtomic unlinkTmp'); }
       throw err;
     }
   }
@@ -3415,7 +3424,7 @@ __factories["./src/cache/overlay"] = function(module, exports) {
       if (!data || data.schema !== SCHEMA || !data.entries || typeof data.entries !== 'object') return out;
       const horizon = Date.now() + MAX_FUTURE_SKEW_MS;
       for (const [rel, e] of Object.entries(data.entries)) if (_valid(e) && e.at <= horizon) out.set(rel, e);
-    } catch (_) { /* absent or corrupt → nothing is overlaid, the base index stands */ }
+    } catch (err) { swallow(err, 'cache/overlay load'); }
     return out;
   }
 
@@ -3565,6 +3574,7 @@ __factories["./src/cache/sig-cache"] = function(module, exports) {
 
   const fs   = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   const CACHE_FILE = '.sigmap-cache.json';
 
@@ -3607,8 +3617,9 @@ __factories["./src/cache/sig-cache"] = function(module, exports) {
         entries: Object.fromEntries(cache),
       };
       fs.writeFileSync(cachePath(cwd), JSON.stringify(data), 'utf8');
-    } catch (_) {
+    } catch (err) {
       // Non-fatal: cache save failure just means a full re-extract next run
+      swallow(err, 'cache/sig-cache saveCache');
     }
   }
 
@@ -3650,7 +3661,7 @@ __factories["./src/cache/sig-cache"] = function(module, exports) {
       try {
         const mtime = fs.statSync(file).mtimeMs;
         cache.set(file, { mtime, sigs });
-      } catch (_) {}
+      } catch (err) { swallow(err, 'cache/sig-cache updateCacheEntries'); }
     }
   }
 
@@ -3672,7 +3683,7 @@ __factories["./src/cache/sig-cache"] = function(module, exports) {
     for (const absPath of [...cache.keys()]) {
       try {
         if (fs.statSync(absPath).isFile()) continue;
-      } catch (_) { /* unreadable → treat as gone */ }
+      } catch (err) { swallow(err, 'cache/sig-cache pruneDeletedEntries'); }
       cache.delete(absPath);
       removed++;
     }
@@ -5499,6 +5510,7 @@ __factories["./src/conventions/extract"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   const JS_TS_EXTS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs']);
   const PY_EXTS = new Set(['.py']);
@@ -5609,7 +5621,7 @@ __factories["./src/conventions/extract"] = function(module, exports) {
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
       Object.assign(deps, pkg.dependencies, pkg.devDependencies);
-    } catch (_) {}
+    } catch (err) { swallow(err, 'conventions/extract detectTestFramework packageJson'); }
     for (const fw of ['vitest', 'jest', 'mocha', 'ava', 'jasmine']) {
       if (deps[fw]) return fw;
     }
@@ -5619,7 +5631,7 @@ __factories["./src/conventions/extract"] = function(module, exports) {
         const raw = fs.readFileSync(path.join(cwd, manifest), 'utf8');
         if (/\bpytest\b/.test(raw)) return 'pytest';
         if (/\bunittest\b/.test(raw)) return 'unittest';
-      } catch (_) {}
+      } catch (err) { swallow(err, 'conventions/extract detectTestFramework pyproject'); }
     }
     // Fallback: infer from test file contents.
     for (const f of files) {
@@ -5933,6 +5945,7 @@ __factories["./src/conventions/update"] = function(module, exports) {
    */
 
   const fs = require('fs');
+  const { swallow } = __require('./src/util/swallow');
 
   /**
    * Source files modified after a reference time.
@@ -5943,7 +5956,7 @@ __factories["./src/conventions/update"] = function(module, exports) {
   function changedSince(files, sinceMs) {
     const out = [];
     for (const f of files || []) {
-      try { if (fs.statSync(f).mtimeMs > sinceMs) out.push(f); } catch (_) {}
+      try { if (fs.statSync(f).mtimeMs > sinceMs) out.push(f); } catch (err) { swallow(err, 'conventions/update changedSince stat'); }
     }
     return out;
   }
@@ -5957,7 +5970,7 @@ __factories["./src/conventions/update"] = function(module, exports) {
    */
   function planUpdate(cwd, files, snapshotPath) {
     let snapshotMs = null;
-    try { snapshotMs = fs.statSync(snapshotPath).mtimeMs; } catch (_) {}
+    try { snapshotMs = fs.statSync(snapshotPath).mtimeMs; } catch (err) { swallow(err, 'conventions/update checkStale stat'); }
     const snapshotExists = snapshotMs != null;
     if (!snapshotExists) {
       return { snapshotExists: false, stale: true, changed: [] };
@@ -6112,6 +6125,7 @@ __factories["./src/daemon/daemon"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { spawn } = require('child_process');
+  const { swallow } = __require('./src/util/swallow');
 
   module.exports = { start, stop, status, pidFile, logFile, isAlive, readPid };
 
@@ -6153,7 +6167,7 @@ __factories["./src/daemon/daemon"] = function(module, exports) {
   function removePidFile(cwd) {
     try {
       fs.unlinkSync(pidFile(cwd));
-    } catch (_) {}
+    } catch (err) { swallow(err, 'daemon/daemon clearPid'); }
   }
 
   /**
@@ -6196,7 +6210,7 @@ __factories["./src/daemon/daemon"] = function(module, exports) {
       fs.writeFileSync(pidFile(cwd), String(child.pid) + '\n');
       return { status: 'started', pid: child.pid, logFile: logFile(cwd) };
     } finally {
-      try { fs.closeSync(out); } catch (_) {}
+      try { fs.closeSync(out); } catch (err) { swallow(err, 'daemon/daemon start closeLogFd'); }
     }
   }
 
@@ -7285,6 +7299,7 @@ __factories["./src/discovery/framework-detector"] = function(module, exports) {
   const fs   = require('fs');
   const path = require('path');
   const { REGISTRY } = __require('./src/discovery/source-root-registry');
+  const { swallow } = __require('./src/util/swallow');
 
   function detectFrameworks(cwd) {
     const detected = [];
@@ -7367,7 +7382,7 @@ __factories["./src/discovery/framework-detector"] = function(module, exports) {
         out.add(e.name);
         if (e.isDirectory() && depth > 1) _walkNames(path.join(dir, e.name), depth - 1, out);
       }
-    } catch (_) { /* an unreadable directory has no names */ }
+    } catch (err) { swallow(err, 'discovery/framework-detector detectFrameworks readDir'); }
     return out;
   }
 
@@ -7388,6 +7403,7 @@ __factories["./src/discovery/language-detector"] = function(module, exports) {
   const fs   = require('fs');
   const path = require('path');
   const { REGISTRY } = __require('./src/discovery/source-root-registry');
+  const { swallow } = __require('./src/util/swallow');
 
   module.exports = { detectLanguages };
 
@@ -7429,7 +7445,7 @@ __factories["./src/discovery/language-detector"] = function(module, exports) {
       const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
       const allDeps = { ...pkg.dependencies, ...pkg.devDependencies };
       if (allDeps.typescript) { weights.typescript = (weights.typescript || 0) + 2; }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'discovery/language-detector detectLanguages packageJson'); }
 
     // Signal 3: file extension count (walk depth 3, capped at +5 per language)
     const extCount = {};
@@ -7494,6 +7510,7 @@ __factories["./src/discovery/monorepo"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   /** Files that DECLARE a workspace. */
   const MARKERS = ['pnpm-workspace.yaml', 'turbo.json', 'nx.json', 'lerna.json', 'melos.yaml'];
@@ -7526,15 +7543,15 @@ __factories["./src/discovery/monorepo"] = function(module, exports) {
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
       if (pkg.workspaces) return 'package.json workspaces';
-    } catch (_) {}
+    } catch (err) { swallow(err, 'discovery/monorepo detectMonorepo packageJson'); }
     // Dart 3.6+ pub workspaces declare their members in the root pubspec, and an
     // Elixir umbrella project says where its apps live in the root mix.exs.
     try {
       if (/^workspace:/m.test(fs.readFileSync(path.join(cwd, 'pubspec.yaml'), 'utf8'))) return 'pubspec.yaml workspace';
-    } catch (_) {}
+    } catch (err) { swallow(err, 'discovery/monorepo detectMonorepo pubspec'); }
     try {
       if (/\bapps_path:/.test(fs.readFileSync(path.join(cwd, 'mix.exs'), 'utf8'))) return 'mix.exs apps_path';
-    } catch (_) {}
+    } catch (err) { swallow(err, 'discovery/monorepo detectMonorepo mixExs'); }
     return null;
   }
 
@@ -7637,6 +7654,7 @@ __factories["./src/discovery/r-manifest"] = function(module, exports) {
 
   const fs   = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   /**
    * Parse a DESCRIPTION file (Debian control format).
@@ -7735,7 +7753,7 @@ __factories["./src/discovery/r-manifest"] = function(module, exports) {
       }
     }
     for (const m of text.matchAll(/\bexportPattern\s*\(\s*["']([^"']+)["']\s*\)/g)) {
-      try { exportPatterns.push(new RegExp(m[1])); } catch (_) {}
+      try { exportPatterns.push(new RegExp(m[1])); } catch (err) { swallow(err, 'discovery/r-manifest readNamespace exportPattern'); }
     }
     for (const m of text.matchAll(/\bS3method\s*\(\s*([\w.]+)\s*,\s*([\w.]+)\s*\)/g)) {
       s3methods.push({ generic: m[1], class: m[2] });
@@ -8059,6 +8077,7 @@ __factories["./src/discovery/source-root-resolver"] = function(module, exports) 
   const { scoreCandidate, sourceFileCountFor, getRecentlyChangedDirs, ROOT_ENTRYPOINTS, CODE_EXTS, AUTO_SKIP } = __require('./src/discovery/source-root-scorer');
   const { loadIgnorePatterns, matchesIgnorePattern } = __require('./src/discovery/sigmapignore');
   const { detectMonorepo }         = __require('./src/discovery/monorepo');
+  const { swallow }                = __require('./src/util/swallow');
 
   module.exports = { resolveSourceRoots };
 
@@ -8094,16 +8113,16 @@ __factories["./src/discovery/source-root-resolver"] = function(module, exports) 
     for (const f of ['settings.gradle', 'settings.gradle.kts']) {
       try {
         if (/^\s*include\b/m.test(fs.readFileSync(path.join(cwd, f), 'utf8'))) return true;
-      } catch (_) { /* absent */ }
+      } catch (err) { swallow(err, 'discovery/source-root-resolver hasMultiModuleMarker gradle'); }
     }
     try {
       const pom = fs.readFileSync(path.join(cwd, 'pom.xml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
       if (/<modules>[\s\S]*?<module>/.test(pom)) return true;
-    } catch (_) { /* absent */ }
+    } catch (err) { swallow(err, 'discovery/source-root-resolver hasMultiModuleMarker pom'); }
     try {
       // sbt: `lazy val core = project.in(file("core"))` / `= Project(...)`.
       if (/^\s*lazy\s+val\s+\w+\s*=\s*[\w.]*[Pp]roject/m.test(fs.readFileSync(path.join(cwd, 'build.sbt'), 'utf8'))) return true;
-    } catch (_) { /* absent */ }
+    } catch (err) { swallow(err, 'discovery/source-root-resolver hasMultiModuleMarker sbt'); }
     return false;
   }
 
@@ -8291,7 +8310,7 @@ __factories["./src/discovery/source-root-resolver"] = function(module, exports) 
         if (matchesIgnorePattern(e.name, ignorePatterns)) continue;
         candidates.push({ name: e.name, full: path.join(cwd, e.name) });
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'discovery/source-root-resolver enumerateCandidates root'); }
 
     // Monorepo sub-packages: packages/*/src, apps/*/src, services/*/src
     if (isMonorepo) {
@@ -8330,7 +8349,7 @@ __factories["./src/discovery/source-root-resolver"] = function(module, exports) 
               }
             }
           }
-        } catch (_) {}
+        } catch (err) { swallow(err, 'discovery/source-root-resolver enumerateCandidates monorepo'); }
       }
     }
 
@@ -8421,7 +8440,7 @@ __factories["./src/discovery/source-root-resolver"] = function(module, exports) 
       try {
         goFiles = fs.readdirSync(cwd, { withFileTypes: true })
           .filter((e) => e.isFile() && e.name.endsWith('.go')).length;
-      } catch (_) {}
+      } catch (err) { swallow(err, 'discovery/source-root-resolver flatLayoutRoot goFiles'); }
       if (goFiles > 0) {
         return { score: ROOT_SCORE, reason: `go.mod with ${goFiles} root-level .go file(s)` };
       }
@@ -8462,7 +8481,7 @@ __factories["./src/discovery/source-root-resolver"] = function(module, exports) 
             }
           }
         }
-      } catch (_) {}
+      } catch (err) { swallow(err, 'discovery/source-root-resolver applySpecialRules django'); }
       roots.sort((a, b) => b.score - a.score || a.dir.localeCompare(b.dir));
     }
 
@@ -8477,7 +8496,7 @@ __factories["./src/discovery/source-root-resolver"] = function(module, exports) 
             roots.push({ dir: e.name, full: d, score: 4.0 });
           }
         }
-      } catch (_) {}
+      } catch (err) { swallow(err, 'discovery/source-root-resolver applySpecialRules swift'); }
       roots.sort((a, b) => b.score - a.score || a.dir.localeCompare(b.dir));
     }
 
@@ -8515,6 +8534,7 @@ __factories["./src/discovery/source-root-scorer"] = function(module, exports) {
   const fs   = require('fs');
   const path = require('path');
   const { git } = __require('./src/util/git');
+  const { swallow } = __require('./src/util/swallow');
 
   const CODE_EXTS = new Set([
     '.js','.mjs','.cjs','.ts','.tsx','.jsx',
@@ -8673,7 +8693,7 @@ __factories["./src/discovery/source-root-scorer"] = function(module, exports) {
         if (e.isFile() && CODE_EXTS.has(path.extname(e.name).toLowerCase())) count++;
         else if (e.isDirectory() && depth > 1) count += _countSourceFiles(path.join(dir, e.name), depth - 1);
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'discovery/source-root-scorer sourceFileCountFor'); }
     return count;
   }
 
@@ -8697,6 +8717,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const os = require('os');
+  const { swallow } = __require('./src/util/swallow');
 
   // Generated context files a `read_context`/`ask` flow can consume.
   const ADAPTER_OUTPUTS = [
@@ -8735,7 +8756,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
     const out = [];
     for (const parts of ADAPTER_OUTPUTS) {
       const p = path.join(cwd, ...parts);
-      try { if (fs.existsSync(p)) out.push(p); } catch (_) {}
+      try { if (fs.existsSync(p)) out.push(p); } catch (err) { swallow(err, 'doctor/diagnose findContextFiles'); }
     }
     return out;
   }
@@ -8803,7 +8824,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
         // default candidate list (just report which ones actually exist).
         let explicitSrcDirs = null;
         if (fs.existsSync(cfgPath)) {
-          try { const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); if (Array.isArray(raw.srcDirs)) explicitSrcDirs = raw.srcDirs; } catch (_) {}
+          try { const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); if (Array.isArray(raw.srcDirs)) explicitSrcDirs = raw.srcDirs; } catch (err) { swallow(err, 'doctor/diagnose roots readConfig'); }
         }
         const exists = (d) => { try { return fs.existsSync(path.isAbsolute(d) ? d : path.join(cwd, d)); } catch (_) { return false; } };
         const srcDirs = Array.isArray(config.srcDirs) ? config.srcDirs : [];
@@ -8842,7 +8863,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
               `${outside.total} of ${outside.inScope + outside.total} implementation file(s) are OUTSIDE srcDirs (${pct}%) — ${exts} in ${outside.dirs.slice(0, 5).join(', ')}`,
               'run: sigmap roots --fix   or widen "srcDirs" in gen-context.config.json');
           }
-        } catch (_) {}
+        } catch (err) { swallow(err, 'doctor/diagnose roots resolveSourceRoots'); }
       }
     } catch (e) {
       if (!checks.some((c) => c.id === 'config')) add('config', 'Config & source roots', 'warn', `could not load config: ${e.message}`);
@@ -8864,7 +8885,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
           }
         }
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose contextFiles'); }
 
     // 3. Generated context file
     const ctxFiles = _contextFiles(cwd);
@@ -8888,7 +8909,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
       indexSize = sigIndex.size;
       const { classifyIndexEntries } = __require('./src/analysis/index-state');
       indexClass = classifyIndexEntries(cwd, sigIndex.keys(), config);
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose indexClass'); }
     if (indexSize === 0) {
       add('index', 'Signature index', ctxFiles.length === 0 ? 'fail' : 'warn', 'no signatures indexed', 'run: npx sigmap   then: sigmap ask "<query>"');
     } else if (!indexClass) {
@@ -8920,14 +8941,14 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
         // is not a change the index is missing (#926); the static files it leaves
         // behind are reported by the "Live index" check below.
         let covered = null;
-        try { covered = __require('./src/analysis/index-state').liveIndexState(cwd).overlay; } catch (_) {}
+        try { covered = __require('./src/analysis/index-state').liveIndexState(cwd).overlay; } catch (err) { swallow(err, 'doctor/diagnose freshness liveIndexState'); }
         const changed = _countChangedSince(cwd, srcDirs, config, refMs, covered);
         const from = fresh.source ? ` (from ${fresh.source})` : '';
         if (changed > 0) add('freshness', 'Index freshness', 'warn', `${changed} source file(s) changed since last generate${from}`, 'run: sigmap   (or: sigmap --watch to auto-refresh)');
         else if (indexClass && indexClass.stale) add('freshness', 'Index freshness', 'warn', `sources unchanged${from}, but the index holds ${indexClass.stale} stale entry/entries`, 'run: sigmap   (prunes deleted files), then: sigmap validate');
         else add('freshness', 'Index freshness', 'ok', `index is up to date with sources${from}`);
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose freshness'); }
 
     // 5b. Live index (#926)
     //
@@ -8952,7 +8973,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
           }
         }
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose liveIndex'); }
 
     // 6. Coverage
     try {
@@ -8968,7 +8989,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
         if (cov.score < 70) add('coverage', 'Coverage', 'warn', line, 'increase maxTokens or expand srcDirs in gen-context.config.json');
         else add('coverage', 'Coverage', 'ok', line);
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose coverage'); }
 
     // 6b. Instruction files against what the host reads (#995)
     //
@@ -9006,7 +9027,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
           add('instructions', 'Instruction files', 'ok', rows.join(' · '));
         }
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose hostLimits'); }
 
     // 7. Model profile (#688)
     //
@@ -9030,7 +9051,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
       } else {
         add('models', 'Model profile', 'ok', `${asOfLabel(profile)} · ${roster}`);
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose models'); }
 
     // 8. MCP wiring
     try {
@@ -9042,11 +9063,11 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
         try {
           if (!fs.existsSync(t)) continue;
           if (/sigmap/.test(fs.readFileSync(t, 'utf8'))) { wired = t; break; }
-        } catch (_) {}
+        } catch (err) { swallow(err, 'doctor/diagnose mcpWiring readTarget'); }
       }
       if (wired) add('mcp', 'MCP wiring', 'ok', `registered in ${_short(wired, cwd)}`);
       else add('mcp', 'MCP wiring', 'warn', 'MCP server not registered in any editor config', 'run: sigmap --setup   (auto-wires Claude, Cursor, Windsurf, VS Code, …)');
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose mcpWiring'); }
 
     // 8b. MCP tool profile (#878). Every definition is paid for in tokens at the
     // start of every MCP session, so the active profile and its cost are shown — and,
@@ -9057,7 +9078,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
       const resolved = profile.resolveProfile(config);
       // `session.mcpCapture` adds a tool the profile does not own; the figure is what the client receives.
       let captureOn = false;
-      try { captureOn = __require('./src/session/store').sessionConfig(config).mcpCapture === true; } catch (_) {}
+      try { captureOn = __require('./src/session/store').sessionConfig(config).mcpCapture === true; } catch (err) { swallow(err, 'doctor/diagnose mcpTools sessionConfig'); }
       const shown = profile.label(resolved, captureOn);
       if (resolved.notes.length > 0) {
         add('mcp-tools', 'MCP tool profile', 'warn', `${resolved.notes.join('; ')} · ${shown}`,
@@ -9068,7 +9089,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
       } else {
         add('mcp-tools', 'MCP tool profile', 'ok', shown);
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose mcpTools'); }
 
     // 9. Git hook (#784)
     //
@@ -9104,7 +9125,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
           add('hook', 'Git hook', 'ok', `${rel} regenerates context after each commit (runs ${_short(hook.script, cwd)})`);
         }
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose gitHook'); }
 
     // 10. Session capture (#922). Optional: a repo that never captured a session gets no
     // check at all, so this adds nothing for anyone who has not opted in.
@@ -9139,7 +9160,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
           add('session-hooks', 'Session hooks', 'ok', 'not installed — sessions are only recorded by `sigmap session log` (optional: sigmap hooks install claude)');
         }
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose sessionCapture'); }
 
     // 11. Local state stays out of git (#947). `.context/` holds derived indexes, run telemetry
     // and session records. SigMap now writes `.context/.gitignore` itself, but a repo that
@@ -9162,7 +9183,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
             'run: sigmap   (writes .context/.gitignore), or add ".context/" to your .gitignore');
         }
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose localState'); }
 
     // 12. Import-graph reach (#979). The graph reads eight language families; a
     // file in any other language has no edges, so --impact / get_impact answer
@@ -9183,7 +9204,7 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
           `${census.tracked} file(s) readable; ${census.untracked} in languages it does not read (${list}) — --impact and get_impact report these as "not tracked", not as having no dependents`,
           share < UNTRACKED_WARN_SHARE ? null : `the import graph reads ${graphLanguageList()} only; signatures, ranking and ask still cover every language`);
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'doctor/diagnose importGraphReach'); }
 
     const errors = checks.filter((c) => c.status === 'fail').length;
     const warnings = checks.filter((c) => c.status === 'warn').length;
@@ -9237,6 +9258,7 @@ __factories["./src/eval/analyzer"] = function(module, exports) {
   // a dead duplicate `.vue` key.
   const { langFor } = __require('./src/extractors/dispatch');
   const { buildTestCoverageIndex } = __require('./src/analysis/test-coverage');
+  const { swallow } = __require('./src/util/swallow');
 
   function getExtractorName(filePath) {
     return langFor(filePath);
@@ -9255,10 +9277,10 @@ __factories["./src/eval/analyzer"] = function(module, exports) {
     // Try repo-local src/extractors first (for projects that embed sigmap)
     const local = path.join(cwd, 'src', 'extractors', `${name}.js`);
     if (fs.existsSync(local)) {
-      try { return require(local); } catch (_) {}
+      try { return require(local); } catch (err) { swallow(err, 'eval/analyzer loadExtractor local'); }
     }
     // Then standard node resolution from the current package
-    try { return require(path.join(__dirname, '..', 'extractors', `${name}.js`)); } catch (_) {}
+    try { return require(path.join(__dirname, '..', 'extractors', `${name}.js`)); } catch (err) { swallow(err, 'eval/analyzer loadExtractor pkg'); }
     return null;
   }
 
@@ -9507,6 +9529,7 @@ __factories["./src/eval/llm-ablation"] = function(module, exports) {
   const { verify } = __require('./src/verify/hallucination-guard');
 
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   /** Strip a signature's trailing line anchor (` :12-20`) for prompt cleanliness. */
   function _cleanSig(sig) {
@@ -9532,14 +9555,14 @@ __factories["./src/eval/llm-ablation"] = function(module, exports) {
     try {
       const { buildSigIndex } = __require('./src/retrieval/ranker');
       index = buildSigIndex(cwd);
-    } catch (_) {}
+    } catch (err) { swallow(err, 'eval/llm-ablation buildPrompt sigIndex'); }
 
     try {
       const { extractConventions } = __require('./src/conventions/extract');
       const { renderConventionsBlock } = __require('./src/conventions/inject');
       const files = index ? [...index.keys()] : [];
       parts.push(renderConventionsBlock(extractConventions(cwd, files)));
-    } catch (_) {}
+    } catch (err) { swallow(err, 'eval/llm-ablation buildPrompt conventions'); }
 
     if (index) {
       const lines = ['## Exact signatures (use these — do not invent symbols or paths)'];
@@ -9686,6 +9709,7 @@ __factories["./src/eval/runner"] = function(module, exports) {
   const path = require('path');
   const { aggregate } = __require('./src/eval/scorer');
   const { bm25rank } = __require('./src/retrieval/bm25');
+  const { swallow } = __require('./src/util/swallow');
 
   // ---------------------------------------------------------------------------
   // Context file reader
@@ -9763,7 +9787,7 @@ __factories["./src/eval/runner"] = function(module, exports) {
   function bodyWordsOn(cwd) {
     const dflt = __require('./src/config/defaults').DEFAULTS.retrieval.bodyWords === true;
     let mtime = 0;
-    try { mtime = fs.statSync(path.join(cwd, 'gen-context.config.json')).mtimeMs; } catch (_) { /* no config file */ }
+    try { mtime = fs.statSync(path.join(cwd, 'gen-context.config.json')).mtimeMs; } catch (err) { swallow(err, 'eval/runner bodyWordsFor configStat'); }
     const key = `${path.resolve(cwd)}\0${mtime}\0${dflt}`;
     if (_flagOf.has(key)) return _flagOf.get(key);
     let on = dflt;
@@ -9771,7 +9795,7 @@ __factories["./src/eval/runner"] = function(module, exports) {
       try {
         const cfg = __require('./src/config/loader').loadConfig(cwd);
         on = !!(cfg && cfg.retrieval && cfg.retrieval.bodyWords);
-      } catch (_) { /* keep the default */ }
+      } catch (err) { swallow(err, 'eval/runner bodyWordsFor loadConfig'); }
     }
     _flagOf.set(key, on);
     return on;
@@ -9839,8 +9863,8 @@ __factories["./src/eval/runner"] = function(module, exports) {
             split: obj.split === 'hard' ? 'hard' : 'easy',
           });
         }
-      } catch {
-        // skip invalid JSON lines
+      } catch (err) {
+        swallow(err, 'eval/runner loadTasks parseJsonl');
       }
     }
     return tasks;
@@ -9882,7 +9906,7 @@ __factories["./src/eval/runner"] = function(module, exports) {
     const index = buildSigIndex(cwd);
     // Import graph built once too — the hop-1/hop-2 boost is part of what ships.
     let graph = null;
-    try { graph = __require('./src/graph/builder').buildRankingGraph(cwd); } catch (_) {}
+    try { graph = __require('./src/graph/builder').buildRankingGraph(cwd); } catch (err) { swallow(err, 'eval/runner run buildRankingGraph'); }
 
     const taskResults = [];
     for (const task of tasks) {
@@ -13987,6 +14011,7 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
   const { documentSymbols } = __require('./src/lsp/client');
   const { anchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
+  const { swallow } = __require('./src/util/swallow');
 
   // LSP documentSymbol → signature lines (#612, tier T3 of #542). One client,
   // every LSP language: symbols come back language-neutral (SymbolKind + name
@@ -14079,7 +14104,7 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
       try {
         const st = fs.statSync(program);
         if (st.isFile()) out = { program, stat: `${st.size}:${Math.round(st.mtimeMs)}` };
-      } catch (_) {}
+      } catch (err) { swallow(err, 'extractors/lsp_symbols resolveServerStat'); }
     }
     _serverStat.set(key, out);
     return out;
@@ -14104,7 +14129,7 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
       const tmp = _cachePath + '.tmp';
       fs.writeFileSync(tmp, JSON.stringify(_cache));
       fs.renameSync(tmp, _cachePath);
-    } catch (_) {}
+    } catch (err) { swallow(err, 'extractors/lsp_symbols saveCache'); }
   }
 
   function _compact(s) {
@@ -17003,6 +17028,7 @@ __factories["./src/extractors/python"] = function(module, exports) {
   const { lineAt } = __require('./src/extractors/line-anchor');
   const { capWithNotice } = __require('./src/util/truncate');
   const { resolveProgram } = __require('./src/util/resolve-program');
+  const { swallow } = __require('./src/util/swallow');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
   // governs output rather than a literal buried here, and omissions are disclosed (#576).
@@ -17046,7 +17072,7 @@ __factories["./src/extractors/python"] = function(module, exports) {
     for (const candidate of candidates) {
       try {
         if (fs.existsSync(candidate)) return candidate;
-      } catch (_) {}
+      } catch (err) { swallow(err, 'extractors/python resolvePythonAstScript'); }
     }
     return null;
   }
@@ -17213,7 +17239,7 @@ __factories["./src/extractors/python"] = function(module, exports) {
         if (python === null) return null;
         const v = execFileSync(python, ['-c', 'import sys; print("%d.%d" % sys.version_info[:2])'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
         if (/^\d+\.\d+$/.test(v.trim())) _astVersion = v.trim();
-      } catch (_) {}
+      } catch (err) { swallow(err, 'extractors/python pythonExtractorVersion'); }
     }
     return _astVersion ? `python@${_astVersion}` : null;
   }
@@ -17243,7 +17269,7 @@ __factories["./src/extractors/python"] = function(module, exports) {
         _astServed = true;
         return sigs;
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'extractors/python tryNativeExtract'); }
     return null;
   }
 
@@ -17487,14 +17513,14 @@ __factories["./src/extractors/python"] = function(module, exports) {
           const real = fs.realpathSync(path.join(dir, name));
           const st = fs.statSync(real);
           if (st.isFile()) { id = `${real}:${st.size}:${Math.floor(st.mtimeMs)}`; break find; }
-        } catch (_) { /* not in this directory */ }
+        } catch (err) { swallow(err, 'extractors/python toolchainFingerprint stat'); }
       }
     }
     if (id === 'none') return id;
     const env = ['PYENV_VERSION', 'VIRTUAL_ENV', 'CONDA_PREFIX', 'ASDF_PYTHON_VERSION', 'UV_PYTHON'].map((k) => process.env[k] || '').join('|');
     let files = '';
     for (const f of ['.python-version', '.tool-versions']) {
-      try { files += `|${f}=${fs.readFileSync(path.join(cwd || process.cwd(), f), 'utf8')}`; } catch (_) { /* none */ }
+      try { files += `|${f}=${fs.readFileSync(path.join(cwd || process.cwd(), f), 'utf8')}`; } catch (err) { swallow(err, 'extractors/python toolchainFingerprint versionFile'); }
     }
     return `${id}|${env}${files}`;
   }
@@ -20346,6 +20372,7 @@ __factories["./src/extractors/typescript_native"] = function(module, exports) {
   const path = require('path');
   const { anchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
+  const { swallow } = __require('./src/util/swallow');
 
   // True-AST TypeScript extraction via the TARGET REPO's own `typescript`
   // package (#609, tier T2 of #542). Nothing is bundled and nothing is
@@ -20388,7 +20415,7 @@ __factories["./src/extractors/typescript_native"] = function(module, exports) {
       if (ts && typeof ts.createSourceFile === 'function' && typeof ts.version === 'string') {
         out = { ts, version: ts.version };
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'extractors/typescript_native resolveRepoTypescript'); }
     _resolveCache.set(dir, out);
     return out;
   }
@@ -20764,6 +20791,7 @@ __factories["./src/extractors/xml"] = function(module, exports) {
 __factories["./src/extractors/yaml"] = function(module, exports) {
   
   const { capWithNotice } = __require('./src/util/truncate');
+  const { swallow } = __require('./src/util/swallow');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
   // governs output rather than a literal buried here, and omissions are disclosed (#576).
@@ -20786,7 +20814,7 @@ __factories["./src/extractors/yaml"] = function(module, exports) {
         const routed = pipeline.extract(src, '');
         if (routed.length > 0) return routed;
       }
-    } catch (_) { /* fall through to the generic key scan */ }
+    } catch (err) { swallow(err, 'extractors/yaml extract pipeline'); }
 
     const sigs = [];
 
@@ -21666,6 +21694,7 @@ __factories["./src/format/dashboard"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { readLog } = __require('./src/tracking/logger');
+  const { swallow } = __require('./src/util/swallow');
 
   function toNumber(v) {
     const n = Number(v);
@@ -21803,9 +21832,9 @@ __factories["./src/format/dashboard"] = function(module, exports) {
               const v = toNumber(obj.hitAt5Pct);
               if (v !== null) values.push(v);
             }
-          } catch (_) {}
+          } catch (err) { swallow(err, 'format/dashboard readHistoricalHitRates historyLine'); }
         }
-      } catch (_) {}
+      } catch (err) { swallow(err, 'format/dashboard readHistoricalHitRates historyFile'); }
       if (values.length > 0) return values.slice(-30);
     }
 
@@ -21834,7 +21863,7 @@ __factories["./src/format/dashboard"] = function(module, exports) {
           const nested = toNumber(obj && obj.metrics && obj.metrics.hitAt5);
           if (direct !== null) values.push(direct);
           else if (nested !== null) values.push(nested);
-        } catch (_) {}
+        } catch (err) { swallow(err, 'format/dashboard readHistoricalHitRates jsonResult'); }
         continue;
       }
 
@@ -21846,7 +21875,7 @@ __factories["./src/format/dashboard"] = function(module, exports) {
           const nested = toNumber(obj && obj.metrics && obj.metrics.hitAt5);
           if (direct !== null) values.push(direct);
           else if (nested !== null) values.push(nested);
-        } catch (_) {}
+        } catch (err) { swallow(err, 'format/dashboard readHistoricalHitRates jsonlLine'); }
       }
     }
 
@@ -22517,6 +22546,7 @@ __factories["./src/format/llms-txt"] = function(module, exports) {
   const path = require('path');
   const fs   = require('fs');
   const { tryGit } = __require('./src/util/git');
+  const { swallow } = __require('./src/util/swallow');
   module.exports = { format, outputPath };
 
   function outputPath(cwd) { return path.join(cwd, 'llms.txt'); }
@@ -22529,7 +22559,7 @@ __factories["./src/format/llms-txt"] = function(module, exports) {
     try {
       const pkg = path.join(cwd, 'package.json');
       if (fs.existsSync(pkg)) return JSON.parse(fs.readFileSync(pkg, 'utf8')).version || '';
-    } catch (_) {}
+    } catch (err) { swallow(err, 'format/llms-txt readPkgVersion'); }
     return '';
   }
 
@@ -23079,6 +23109,7 @@ __factories["./src/graph/builder"] = function(module, exports) {
   const { graphKey } = __require('./src/graph/path-key');
   const { resolveGraphDirs, configuredSrcDirs } = __require('./src/graph/src-dirs');
   const RESOLVERS = __require('./src/graph/import-resolvers');   // the families added in #980
+  const { swallow } = __require('./src/util/swallow');
   const { ancestorDirs } = RESOLVERS;
   function normalizePath(p) {
     return graphKey(p);
@@ -23780,7 +23811,7 @@ __factories["./src/graph/builder"] = function(module, exports) {
           ctx = { families, rPackage: desc.package, rLocalDefs: collectLocalDefs(rFiles) };
         }
       }
-    } catch (_) { /* manifest module missing or read failed — proceed without ctx */ }
+    } catch (err) { swallow(err, 'graph/builder buildFromCwd manifestCtx'); }
 
     return build(files, cwd, ctx);
   }
@@ -23838,6 +23869,7 @@ __factories["./src/graph/call-graph"] = function(module, exports) {
   const path = require('path');
   const { build } = __require('./src/graph/builder');
   const { resolveGraphDirs, configuredSrcDirs } = __require('./src/graph/src-dirs');
+  const { swallow } = __require('./src/util/swallow');
   const { graphKey } = __require('./src/graph/path-key');
 
   const { _walk, buildTypeMap, callsInRange, countDynamicLoads, receiverCallsInRange } = __require('./src/graph/call-graph-calls');
@@ -24122,7 +24154,7 @@ __factories["./src/graph/call-graph"] = function(module, exports) {
         if (census.untracked > 0) {
           result.unsearched = { files: census.untracked, languages: census.languages.map((l) => ({ language: l.label, files: l.files })) };
         }
-      } catch (_) { /* the census is advice; a failure leaves the plain answer */ }
+      } catch (err) { swallow(err, 'graph/call-graph buildCallFileGraph census'); }
     }
     return result;
   }
@@ -24969,6 +25001,7 @@ __factories["./src/graph/impact"] = function(module, exports) {
   const { buildFromCwd } = __require('./src/graph/builder');
   const { displayPath } = __require('./src/graph/path-key');
   const { markImpact, importNote, UNSUPPORTED } = __require('./src/graph/language-support');
+  const { swallow } = __require('./src/util/swallow');
 
   // Normalize paths for cross-platform consistency (same as in builder.js)
   function normalizePath(p) {
@@ -25119,7 +25152,7 @@ __factories["./src/graph/impact"] = function(module, exports) {
     try {
       const m = __require('./src/graph/swift-modules').moduleImpact(cwd, path.resolve(cwd, result.changed));
       if (m) result.module = m;
-    } catch (_) { /* module structure unreadable: the file-level answer stands */ }
+    } catch (err) { swallow(err, 'graph/impact getImpact module'); }
     return result;
   }
 
@@ -26129,6 +26162,7 @@ __factories["./src/graph/language-support"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { GRAPH_FAMILIES, GRAPH_EXTS, DEFAULT_SRC_DIRS, DEFAULT_WALK_DEPTH } = __require('./src/graph/builder');
+  const { swallow } = __require('./src/util/swallow');
 
   /** The value of the machine-readable `graph` field and of the `graph:` token in text. */
   const UNSUPPORTED = 'unsupported-language';
@@ -26321,7 +26355,7 @@ __factories["./src/graph/language-support"] = function(module, exports) {
     if (!result || result.totalImpact > 0) return result;
     const cwd = opts && opts.cwd;
     if (cwd) {
-      try { if (fs.statSync(path.resolve(cwd, result.changed)).isDirectory()) return result; } catch (_) { /* absent: judged by its extension */ }
+      try { if (fs.statSync(path.resolve(cwd, result.changed)).isDirectory()) return result; } catch (err) { swallow(err, 'graph/language-support classifyUnsupported stat'); }
     }
     const s = graphSupport(result.changed);
     if (!s.tracked) { result.graph = UNSUPPORTED; result.language = s.label; }
@@ -26485,6 +26519,7 @@ __factories["./src/graph/src-dirs"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   // Never source, whatever a project's own `exclude` says: a config that lists
   // only `["dist"]` still must not send a walk into node_modules or .git.
@@ -26538,7 +26573,7 @@ __factories["./src/graph/src-dirs"] = function(module, exports) {
       const { resolveSourceRoots } = __require('./src/discovery/source-root-resolver');
       const result = resolveSourceRoots(cwd, { exclude });
       if (Array.isArray(result.roots)) roots = result.roots;
-    } catch (_) { /* degrade to the caller's defaults */ }
+    } catch (err) { swallow(err, 'graph/src-dirs resolveGraphDirs resolver'); }
     _detected.set(key, { at: now, roots });
     return roots;
   }
@@ -26768,6 +26803,7 @@ __factories["./src/health/scorer"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   // Every path a SigMap adapter may write context to (freshness looks at the
   // freshest existing one). Mirrors the ranker's adapter-output probe order.
@@ -26861,7 +26897,7 @@ __factories["./src/health/scorer"] = function(module, exports) {
       if (fs.existsSync(cfgPath)) {
         strategy = JSON.parse(fs.readFileSync(cfgPath, 'utf8')).strategy || 'full';
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'health/scorer score readConfig'); }
 
     // ── Usage-log signals (only present when tracking has recorded runs) ────────
     let tokenReductionPct = null;
@@ -26889,7 +26925,7 @@ __factories["./src/health/scorer"] = function(module, exports) {
       p50TokenCount = Math.round(percentile(finals, 50));
       p95TokenCount = Math.round(percentile(finals, 95));
       overBudgetStreak = calcStreak(entries);
-    } catch (_) {}
+    } catch (err) { swallow(err, 'health/scorer score usageSignals'); }
 
     // ── Language coverage (DIAGNOSTIC — share of supported languages present,
     //    i.e. diversity, not extractor quality). Also yields hasSource. ──────────
@@ -26900,7 +26936,7 @@ __factories["./src/health/scorer"] = function(module, exports) {
       const cov = computeExtractorCoverage(cwd);
       languageCoverage = { covered: cov.covered, supported: cov.supported, pct: cov.pct };
       hasSource = Object.values(cov.perLanguage || {}).some((n) => n > 0);
-    } catch (_) {}
+    } catch (err) { swallow(err, 'health/scorer score languageCoverage'); }
 
     // ── Freshness across ALL adapter outputs (freshest wins) ───────────────────
     let daysSinceRegen = null;
@@ -26913,12 +26949,12 @@ __factories["./src/health/scorer"] = function(module, exports) {
             const m = fs.statSync(p).mtimeMs;
             if (newest === null || m > newest) newest = m;
           }
-        } catch (_) {}
+        } catch (err) { swallow(err, 'health/scorer score statContext'); }
       }
       if (newest !== null) {
         daysSinceRegen = parseFloat(((Date.now() - newest) / (1000 * 60 * 60 * 24)).toFixed(1));
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'health/scorer score freshness'); }
 
     // ── Cold-context freshness (hot-cold strategy only) ────────────────────────
     let strategyFreshnessDays = null;
@@ -26929,7 +26965,7 @@ __factories["./src/health/scorer"] = function(module, exports) {
           const m = fs.statSync(coldFile).mtimeMs;
           strategyFreshnessDays = parseFloat(((Date.now() - m) / (1000 * 60 * 60 * 24)).toFixed(1));
         }
-      } catch (_) {}
+      } catch (err) { swallow(err, 'health/scorer score coldFreshness'); }
     }
 
     const { score: points, grade, components } = composeHealth({
@@ -27050,6 +27086,7 @@ __factories["./src/judge/context-source"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   /**
    * Generated context files, in the order `judge` prefers them. Mirrors the list
@@ -27082,7 +27119,7 @@ __factories["./src/judge/context-source"] = function(module, exports) {
   function resolveContextFile(cwd) {
     for (const parts of ADAPTER_OUTPUTS) {
       const p = path.join(cwd, ...parts);
-      try { if (fs.statSync(p).isFile()) return p; } catch (_) {}
+      try { if (fs.statSync(p).isFile()) return p; } catch (err) { swallow(err, 'judge/context-source resolveContextFile stat'); }
     }
     return null;
   }
@@ -27116,7 +27153,7 @@ __factories["./src/judge/context-source"] = function(module, exports) {
             // ranked against stale ground on its account (#926).
             if (isCovered(covered, cwd, full, m)) continue;
             if (!newest || m > newest.mtimeMs) newest = { file: full, mtimeMs: m };
-          } catch (_) {}
+          } catch (err) { swallow(err, 'judge/context-source newestSource stat'); }
         }
       }
     };
@@ -27151,7 +27188,7 @@ __factories["./src/judge/context-source"] = function(module, exports) {
     // full run — so this is opt-in, never the default (#926).
     let covered = null;
     if (opts && opts.honorOverlay) {
-      try { covered = __require('./src/cache/overlay').load(cwd); } catch (_) { /* no overlay → nothing is covered */ }
+      try { covered = __require('./src/cache/overlay').load(cwd); } catch (err) { swallow(err, 'judge/context-source contextStaleness overlay'); }
     }
     const newest = _newestSource(cwd, srcDirs, config, covered);
     if (!newest) return null;
@@ -27645,6 +27682,7 @@ __factories["./src/learning/weights"] = function(module, exports) {
   
   const fs = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   const DECAY = 0.95;
   const MAX_MULT = 3.0;
@@ -27707,7 +27745,7 @@ __factories["./src/learning/weights"] = function(module, exports) {
     if (Object.keys(cleaned).length === 0) {
       try {
         if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
-      } catch (_) {}
+      } catch (err) { swallow(err, 'learning/weights resetWeights'); }
       return;
     }
 
@@ -27827,6 +27865,7 @@ __factories["./src/lsp/client"] = function(module, exports) {
   
   const { spawnSync } = require('child_process');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   // Zero-dep synchronous LSP client (#612, tier T3 of #542). SigMap already
   // speaks JSON-RPC-over-stdio as an MCP *server*; this is the same wire
@@ -27860,7 +27899,7 @@ __factories["./src/lsp/client"] = function(module, exports) {
       const len = parseInt(m[1], 10);
       const body = buf.slice(m[0].length, m[0].length + len);
       if (Buffer.byteLength(body) < len) break;
-      try { msgs.push(JSON.parse(body)); } catch (_) {}
+      try { msgs.push(JSON.parse(body)); } catch (err) { swallow(err, 'lsp/client drainFrames parse'); }
       buf = buf.slice(m[0].length + len);
     }
     return msgs;
@@ -28176,6 +28215,7 @@ __factories["./src/map/config-manifest"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { collectDependencies, versionPins } = __require('./src/deps/inventory');
+  const { swallow } = __require('./src/util/swallow');
 
   const CONFIG_FILES = [
     'tsconfig.json', 'jsconfig.json', '.eslintrc', '.eslintrc.json', '.eslintrc.js',
@@ -28219,7 +28259,7 @@ __factories["./src/map/config-manifest"] = function(module, exports) {
     let inventory = { deps: [], manifests: [], ecosystems: [], truncated: 0 };
     try {
       inventory = collectDependencies(cwd);
-    } catch (_) { /* a repo with no readable manifest still lists config files */ }
+    } catch (err) { swallow(err, 'map/config-manifest collectManifests'); }
 
     const configs = configFiles(cwd);
     if (inventory.manifests.length === 0 && configs.length === 0) return '';
@@ -28578,6 +28618,7 @@ __factories["./src/map/knowledge-map"] = function(module, exports) {
   const { collectMigrations } = __require('./src/map/migrations');
   const { collectTargets } = __require('./src/map/build-ci');
   const { isSelfIgnore } = __require('./src/util/context-dir');
+  const { swallow } = __require('./src/util/swallow');
 
   // Unified knowledge map (#626, increment 1 of #543). SigMap already computes
   // the pieces — import graph, call-file graph, signature index, installed
@@ -28814,17 +28855,17 @@ __factories["./src/map/knowledge-map"] = function(module, exports) {
         const st = fs.statSync(path.join(cwd, '.context', f));
         if (st.mtimeMs > ctxMtime) ctxMtime = st.mtimeMs;
       }
-    } catch (_) {}
+    } catch (err) { swallow(err, 'map/knowledge-map loadOrBuild scanContextDir'); }
     try {
       const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
       if (cached.schema === SCHEMA_VERSION && cached.builtFor === ctxMtime) return cached;
-    } catch (_) {}
+    } catch (err) { swallow(err, 'map/knowledge-map loadOrBuild readCache'); }
     const map = buildKnowledgeMap(cwd);
     map.builtFor = ctxMtime;
     try {
       fs.mkdirSync(path.dirname(cachePath), { recursive: true });
       fs.writeFileSync(cachePath, canonicalJson(map));
-    } catch (_) {}
+    } catch (err) { swallow(err, 'map/knowledge-map loadOrBuild writeCache'); }
     return map;
   }
 
@@ -28956,7 +28997,7 @@ __factories["./src/map/knowledge-map"] = function(module, exports) {
       .sort((a, b) => b.in - a.in || (a.file < b.file ? -1 : 1))
       .slice(0, 10);
     let cycles = 0;
-    try { cycles = __require('./src/map/import-graph').detectCycles(forward).length; } catch (_) {}
+    try { cycles = __require('./src/map/import-graph').detectCycles(forward).length; } catch (err) { swallow(err, 'map/knowledge-map summarize detectCycles'); }
     const routes = map.nodes.filter((n) => n.kind === 'route').length;
     return { totalFiles: files.length, totalTokens, modules, hubs, cycles, routes };
   }
@@ -29311,6 +29352,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
   const { createCheckpoint, getArchitectureOverview, getDiffContext, logSessionUsage, notifyFileCreated, notifyFileDeleted, notifySymbolAdded } = __require('./src/mcp/handlers-session');
   const { CONTEXT_COLD_FILE, CONTEXT_FILE } = __require('./src/mcp/handlers-shared');
   const { getBudget, getCalleeSignatures, getLines, queryKnowledgeMap, readMemory, squeezeOutput, verifySuggestion } = __require('./src/mcp/handlers-tools');
+  const { swallow } = __require('./src/util/swallow');
 
   function _readContextFiles(cwd) {
     const paths = [path.join(cwd, CONTEXT_FILE), path.join(cwd, CONTEXT_COLD_FILE)];
@@ -29341,7 +29383,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
       const contextFile = resolveContextFile(cwd);
       if (!contextFile) return '';
       let config = {};
-      try { config = __require('./src/config/loader').loadConfig(cwd); } catch (_) {}
+      try { config = __require('./src/config/loader').loadConfig(cwd); } catch (err) { swallow(err, 'mcp/handlers _stalenessBanner'); }
       const warning = stalenessWarning(contextStaleness(contextFile, cwd, config, opts), { tail: STALE_TAILS.mcp });
       return warning ? `> ⚠ ${warning}\n\n` : '';
     } catch (_) { return ''; }
@@ -29408,7 +29450,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
 
     const query = args.query.toLowerCase();
     try {
-      try { __require('./src/cache/freshen').freshen(cwd); } catch (_) {}
+      try { __require('./src/cache/freshen').freshen(cwd); } catch (err) { swallow(err, 'mcp/handlers searchSignatures'); }
       const { buildSigIndex } = __require('./src/retrieval/ranker');
       // every signature the index keeps: a symbol is found here whenever get_callee_signatures finds it (#982)
       const index = buildSigIndex(cwd, { full: true });
@@ -29476,7 +29518,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
     const { resolveProfile, asOfLabel } = __require('./src/config/models');
     const { tierInfo } = __require('./src/routing/hints');
     let profile = resolveProfile();
-    try { profile = resolveProfile(__require('./src/config/loader').loadConfig(cwd)); } catch (_) {}
+    try { profile = resolveProfile(__require('./src/config/loader').loadConfig(cwd)); } catch (err) { swallow(err, 'mcp/handlers getRouting'); }
     if (!fs.existsSync(contextPath)) {
       return (
         '_No context file found. Run `node gen-context.js --routing` first._\n\n' +
@@ -29535,7 +29577,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
     } catch (_) {
       return null;
     } finally {
-      if (fd !== undefined) { try { fs.closeSync(fd); } catch (_) { /* already closed */ } }
+      if (fd !== undefined) { try { fs.closeSync(fd); } catch (err) { swallow(err, 'mcp/handlers _readLeadingComment'); } }
     }
   }
 
@@ -29574,7 +29616,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
         lines.push(...sigs);
       } else {
         let pathOnly = false;
-        try { pathOnly = __require('./src/retrieval/sig-index-store').readFullIndexMeta(cwd).bare.includes(targetRel); } catch (_) { /* no index */ }
+        try { pathOnly = __require('./src/retrieval/sig-index-store').readFullIndexMeta(cwd).bare.includes(targetRel); } catch (err) { swallow(err, 'mcp/handlers explainFile'); }
         lines.push(pathOnly
           ? '_No signatures to list: the extractor reads nothing from this file, so it is ranked by its path only (query_context can return it)._'
           : (_generatedNote(targetAbs, targetRel) || '_No signatures indexed for this file. Run: node gen-context.js_'));
@@ -29624,7 +29666,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
           const fc = fs.readFileSync(f, 'utf8');
           const imps = extractImports(f, fc, fileSet);
           if (imps.includes(targetAbs)) callers.push(path.relative(cwd, f).replace(/\\/g, '/'));
-        } catch (_) {}
+        } catch (err) { swallow(err, 'mcp/handlers _collectImporters'); }
       }
       if (callers.length > 0) {
         for (const c of callers) lines.push('- ' + c);
@@ -29703,7 +29745,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
       const topK = Math.min(Math.max(1, parseInt(args.topK, 10) || 10), 25);
       // Build dependency graph for neighbor boost — non-fatal if it fails
       let graph = null;
-      try { graph = buildRankingGraph(cwd); } catch (_) {}
+      try { graph = buildRankingGraph(cwd); } catch (err) { swallow(err, 'mcp/handlers queryContext'); }
       // Opt-in call-graph neighbor boost + surface enrichment + centrality blend — non-fatal
       let callGraph = null;
       let centrality = null;
@@ -29727,7 +29769,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
         if (retrieval && retrieval.bodyWords) {
           bodyWords = __require('./src/retrieval/body-words').loadOrBuild(cwd, index);
         }
-      } catch (_) {}
+      } catch (err) { swallow(err, 'mcp/handlers queryContext'); }
       const results = rank(args.query, index, { topK, cwd, graph, callGraph, centrality, expansions, bodyWords });
       return _stalenessBanner(cwd, { honorOverlay: true }) + formatRankTable(results, args.query);
     } catch (err) {
@@ -29791,6 +29833,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
   const path = require('path');
   const { git } = __require('./src/util/git');
   const { CONTEXT_FILE } = __require('./src/mcp/handlers-shared');
+  const { swallow } = __require('./src/util/swallow');
 
   /**
    * create_checkpoint({ note? }) → string
@@ -29829,7 +29872,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
         lines.push('**Recent commits:**');
         for (const l of log.split('\n')) lines.push(`- ${l}`);
       }
-    } catch (_) {} // ignore — not every project uses git
+    } catch (err) { swallow(err, 'mcp/handlers-session getArchitectureOverview'); }
     lines.push('');
 
     // ── Context stats ────────────────────────────────────────────────────────
@@ -29894,7 +29937,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
     const store = __require('./src/session/store');
     const { formatUsage } = __require('./src/session/render');
     let config = {};
-    try { config = __require('./src/config/loader').loadConfig(cwd) || {}; } catch (_) {}
+    try { config = __require('./src/config/loader').loadConfig(cwd) || {}; } catch (err) { swallow(err, 'mcp/handlers-session logSessionUsage'); }
     const r = recordFromMcp(cwd, args, conn, { config });
     const rec = store.readSessions(cwd).sessions.find((s) => s.id === r.id);
     const out = [`logged ${r.id} [${rec ? rec.provenance : 'unavailable'}] ${formatUsage(rec ? rec.usage : null)}`];
@@ -29972,7 +30015,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
       try {
         const total = __require('./src/retrieval/ranker').buildSigIndex(cwd).get(key);
         if (total) count = total.length;
-      } catch (_) { /* the live-added count stands */ }
+      } catch (err) { swallow(err, 'mcp/handlers-session notifySymbolAdded'); }
       return `Added signature to ${args.file} (${count} total).`;
     } catch (err) {
       return `_notify_symbol_added failed: ${err.message}_`;
@@ -29988,7 +30031,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
       const key = overlay.relKey(cwd, path.resolve(cwd, rel));
       if (!key) return `${rel} is outside the project.`;
       let had = false;
-      try { had = __require('./src/retrieval/ranker').buildSigIndex(cwd).has(key); } catch (_) {}
+      try { had = __require('./src/retrieval/ranker').buildSigIndex(cwd).has(key); } catch (err) { swallow(err, 'mcp/handlers-session notifyFileDeleted'); }
       // A tombstone, not a dropped entry: the file may live in the base index,
       // which only a full run rewrites.
       if (!overlay.update(cwd, (entries) => overlay.put(entries, key, { at: Date.now(), deleted: true }))) {
@@ -30037,7 +30080,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
       try {
         const impacts = analyzeImpact(srcFiles, cwd, { depth });
         impactByFile = new Map(impacts.map((r) => [r.file, r.impact]));
-      } catch (_) { /* graph optional */ }
+      } catch (err) { swallow(err, 'mcp/handlers-session getDiffContext'); }
 
       const scope = a.base ? `vs ${a.base}` : (a.staged ? 'staged' : 'working tree');
       const out = [
@@ -30075,7 +30118,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
         out.push('');
 
         let src = '';
-        try { src = fs.readFileSync(path.resolve(cwd, rel), 'utf8'); } catch (_) {}
+        try { src = fs.readFileSync(path.resolve(cwd, rel), 'utf8'); } catch (err) { swallow(err, 'mcp/handlers-session getDiffContext'); }
         const sigs = src ? extractFile(rel, src) : [];
         if (sigs.length) {
           out.push('```');
@@ -30161,6 +30204,7 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
   
   const fs   = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   /**
    * get_lines({ file, start, end }) → string
@@ -30206,10 +30250,17 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
 
     // Redaction scan: reuse the signature secret scanner line-by-line.
     let safeLines = slice;
+    let scan = null;
     try {
-      const { scan } = __require('./src/security/scanner');
-      safeLines = scan(slice, rel).safe;
-    } catch (_) {} // non-fatal: fall back to raw slice
+      ({ scan } = __require('./src/security/scanner'));
+    } catch (err) {
+      if (err && err.code === 'MODULE_NOT_FOUND') {
+        swallow(err, 'mcp/handlers-tools getLines');
+      } else {
+        throw err;
+      }
+    }
+    if (scan) safeLines = scan(slice, rel).safe;
 
     return [
       `# ${rel}:${from}-${to}`,
@@ -30257,7 +30308,7 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
           out.push(`**Focus files:** ${s.topFiles.map((f) => f.file).slice(0, 5).join(', ')}`);
         }
       }
-    } catch (_) { /* session optional */ }
+    } catch (err) { swallow(err, 'mcp/handlers-tools readMemory'); }
 
     return out.join('\n');
   }
@@ -30272,7 +30323,7 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
   function getBudget(args, cwd) {
     const { budgetStatus } = __require('./src/tracking/budget');
     let config = {};
-    try { config = __require('./src/config/loader').loadConfig(cwd) || {}; } catch (_) {}
+    try { config = __require('./src/config/loader').loadConfig(cwd) || {}; } catch (err) { swallow(err, 'mcp/handlers-tools getBudget'); }
     const opts = { config };
     if (args && args.session) opts.session = String(args.session);
     if (args && args.budgetTokens != null) opts.budgetTokens = Number(args.budgetTokens);
@@ -30317,7 +30368,7 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
     }
 
     try {
-      try { __require('./src/cache/freshen').freshen(cwd); } catch (_) {}
+      try { __require('./src/cache/freshen').freshen(cwd); } catch (err) { swallow(err, 'mcp/handlers-tools getCalleeSignatures'); }
       const { buildSigIndex } = __require('./src/retrieval/ranker');
       const { buildSymbolCandidates, closestMatch, formatSuggestion } = __require('./src/verify/closest-match');
       const index = buildSigIndex(cwd, { full: true }); // a definition past what the ranker reads still counts (#982)
@@ -30389,7 +30440,7 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
     const { issues, summary } = result;
     const cov = __require('./src/verify/coverage');
     let config = {};
-    try { config = __require('./src/config/loader').loadConfig(cwd); } catch (_) {}
+    try { config = __require('./src/config/loader').loadConfig(cwd); } catch (err) { swallow(err, 'mcp/handlers-tools verifySuggestion'); }
     const index = cov.indexState(cwd, summary, config);
     const coverage = cov.coverageOf(summary, index);
     summary.coverage = coverage;
@@ -30452,11 +30503,11 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
       try {
         const { loadConfig } = __require('./src/config/loader');
         srcDirs = loadConfig(cwd).srcDirs;
-      } catch (_) {}
+      } catch (err) { swallow(err, 'mcp/handlers-tools squeezeOutput'); }
       try {
         const { buildSigIndex } = __require('./src/retrieval/ranker');
         symbolIndex = buildSigIndex(cwd, { full: true });
-      } catch (_) {}
+      } catch (err) { swallow(err, 'mcp/handlers-tools squeezeOutput'); }
       sq = squeeze(content, { srcDirs, symbolIndex });
     } catch (err) {
       return `_squeeze_output failed: ${err.message}_`;
@@ -31847,6 +31898,7 @@ __factories["./src/plan/planner"] = function(module, exports) {
   const { tokenize: stemTokens } = __require('./src/retrieval/bm25');
   const { buildTestCoverageIndex } = __require('./src/analysis/test-coverage');
   const { isTestFile, isMockFile, isCiFile, isDocsFile, isGeneratedFile, isGeneratedDir } = __require('./src/util/file-class');
+  const { swallow } = __require('./src/util/swallow');
 
   // "Likely to change" is the ranker's `high` confidence band only — a normalised
   // score above 0.66 of the corpus range (see rank()). The list used to be the
@@ -31955,8 +32007,9 @@ __factories["./src/plan/planner"] = function(module, exports) {
         impact = { direct: [...direct], transitive: [...transitive] };
         // Added only when it applies, so a plan over readable languages is unchanged.
         if (untracked.length) impact.untracked = untracked;
-      } catch (_) {
+      } catch (err) {
         // Graph build failed, continue without impact
+        swallow(err, 'plan/planner plan impact');
       }
     }
 
@@ -31970,8 +32023,9 @@ __factories["./src/plan/planner"] = function(module, exports) {
         const tests = coverage.testsFor(r.file);
         if (tests.length) relatedTests[r.file] = tests;
       }
-    } catch (_) {
+    } catch (err) {
       // Coverage index failed, continue without test info
+      swallow(err, 'plan/planner plan coverage');
     }
     const coveredFiles = Object.keys(relatedTests);
 
@@ -32021,6 +32075,7 @@ __factories["./src/plan/verify-plan"] = function(module, exports) {
   const { confirmSymbols } = __require('./src/verify/source-confirm');
   const { closestMatch } = __require('./src/verify/closest-match');
   const { analyzeImpact } = __require('./src/graph/impact');
+  const { swallow } = __require('./src/util/swallow');
 
   const DEFAULT_BLAST_THRESHOLD = 20; // transitive+direct dependents → "high blast radius"
   const DEFAULT_SCOPE_THRESHOLD = 10; // distinct referenced files → "broad scope"
@@ -32037,7 +32092,7 @@ __factories["./src/plan/verify-plan"] = function(module, exports) {
   function _fileExists(cwd, ref) {
     const clean = ref.replace(/^\.\//, '');
     for (const c of [path.resolve(cwd, clean), path.resolve(cwd, ref)]) {
-      try { if (fs.existsSync(c)) return true; } catch (_) {}
+      try { if (fs.existsSync(c)) return true; } catch (err) { swallow(err, 'plan/verify-plan defaultFileExists'); }
     }
     return false;
   }
@@ -34994,10 +35049,17 @@ __factories["./src/retrieval/with-source"] = function(module, exports) {
     const to = Math.min(all.length, sym.end);
     if (from > all.length) return null;
     let lines = all.slice(from - 1, to);
+    let scan = null;
     try {
-      const { scan } = __require('./src/security/scanner');
-      lines = scan(lines, sym.file).safe;
-    } catch (_) { swallow(_, 'retrieval/with-source sliceSymbol'); } // non-fatal: a missing scanner must not drop the body
+      ({ scan } = __require('./src/security/scanner'));
+    } catch (err) {
+      if (err && err.code === 'MODULE_NOT_FOUND') {
+        swallow(err, 'retrieval/with-source sliceSymbol');
+      } else {
+        throw err;
+      }
+    }
+    if (scan) lines = scan(lines, sym.file).safe;
     return { lines, from, to };
   }
 
@@ -35140,6 +35202,7 @@ __factories["./src/review/pr-evidence"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { reviewPr } = __require('./src/review/review-pr');
+  const { swallow } = __require('./src/util/swallow');
 
   /**
    * Build the structured PR evidence for a changed-file list.
@@ -35160,7 +35223,7 @@ __factories["./src/review/pr-evidence"] = function(module, exports) {
 
     let riskLabelFor = () => 'source';
     let findRelatedTests = () => [];
-    try { ({ riskLabelFor, findRelatedTests } = __require('./src/evidence/pack')); } catch (_) { /* defaults */ }
+    try { ({ riskLabelFor, findRelatedTests } = __require('./src/evidence/pack')); } catch (err) { swallow(err, 'review/pr-evidence pack'); }
     const { extractFile, langFor } = __require('./src/extractors/dispatch');
 
     const depth = Number.isFinite(opts.depth) ? opts.depth : 2;
@@ -35180,7 +35243,7 @@ __factories["./src/review/pr-evidence"] = function(module, exports) {
       try {
         const { analyzeImpact } = __require('./src/graph/impact');
         impactByFile = new Map(analyzeImpact(srcPaths, cwd, { depth }).map((r) => [r.file, r.impact]));
-      } catch (_) { /* graph optional */ }
+      } catch (err) { swallow(err, 'review/pr-evidence analyzeImpact'); }
     }
 
     let allFiles = null; // built lazily, only when the store missed a file
@@ -35202,7 +35265,7 @@ __factories["./src/review/pr-evidence"] = function(module, exports) {
       const deleted = f.status === 'D';
       let signatures = [];
       if (!deleted && langFor(f.path)) {
-        try { signatures = extractFile(f.path, fs.readFileSync(path.resolve(cwd, f.path), 'utf8')); } catch (_) { /* unreadable */ }
+        try { signatures = extractFile(f.path, fs.readFileSync(path.resolve(cwd, f.path), 'utf8')); } catch (err) { swallow(err, 'review/pr-evidence extractFile'); }
       }
       const impact = impactByFile.get(f.path) || null;
       return {
@@ -35322,6 +35385,7 @@ __factories["./src/review/review-pr"] = function(module, exports) {
   const { analyzeImpact } = __require('./src/graph/impact');
   const { PATTERNS } = __require('./src/security/patterns');
   const { findManagedSection, isEntirelyGenerated } = __require('./src/util/managed-section');
+  const { swallow } = __require('./src/util/swallow');
 
   const SECURITY_PATTERNS = [
     /(^|\/)\.env(\.|$)/i,
@@ -35495,7 +35559,7 @@ __factories["./src/review/review-pr"] = function(module, exports) {
             }
           }
         }
-      } catch (_) { /* call graph optional */ }
+      } catch (err) { swallow(err, 'review/review-pr reviewPr callGraph'); }
     }
 
     // 4. Scope drift: distinct top-level directories touched.
@@ -36360,6 +36424,7 @@ __factories["./src/session/capture"] = function(module, exports) {
   const store = __require('./src/session/store');
   const { parseTranscript } = __require('./src/session/claude-transcript');
   const { tryGit } = __require('./src/util/git');
+  const { swallow } = __require('./src/util/swallow');
 
   // UserPromptSubmit is the opt-in prefetch hook (src/session/prefetch.js); the other three capture a session.
   const HOOK_EVENTS = ['SessionStart', 'Stop', 'SessionEnd', 'UserPromptSubmit'];
@@ -36388,7 +36453,7 @@ __factories["./src/session/capture"] = function(module, exports) {
         const st = fs.statSync(file);
         const prev = st.isFile() ? store.readSessions(cwd).sessions.find((s) => s.id === id) : null;
         if (prev && prev.offset === st.size && !prev.partial && st.size > 0) return { event: null, skipped: true };
-      } catch (_) { /* fall through to a real parse */ }
+      } catch (err) { swallow(err, 'session/capture captureFromTranscript stat'); }
     }
     const parsed = parseTranscript(file, { deadlineMs: opts.deadlineMs });
     const ev = {
@@ -36665,6 +36730,7 @@ __factories["./src/session/claude-transcript"] = function(module, exports) {
 
   const fs = require('fs');
   const { cleanStr, cleanIso } = __require('./src/session/store');
+  const { swallow } = __require('./src/util/swallow');
 
   const CHUNK = 1 << 20;
   const DEFAULT_DEADLINE_MS = 1500;
@@ -36714,7 +36780,7 @@ __factories["./src/session/claude-transcript"] = function(module, exports) {
       if (!st.isFile()) { fs.closeSync(fd); res.error = 'not a regular file'; return res; }
       res.size = st.size;
     } catch (e) {
-      if (fd !== undefined) { try { fs.closeSync(fd); } catch (_) { /* ignore */ } }
+      if (fd !== undefined) { try { fs.closeSync(fd); } catch (err) { swallow(err, 'session/claude-transcript readHead closeFd'); } }
       res.error = e.code || e.message;
       return res;
     }
@@ -36805,7 +36871,7 @@ __factories["./src/session/claude-transcript"] = function(module, exports) {
         // tail (the host is still appending) is left for the next parse, not counted as damage.
         const tail = carry.toString('utf8');
         let whole = false;
-        try { JSON.parse(tail); whole = true; } catch (_) { /* mid-write */ }
+        try { JSON.parse(tail); whole = true; } catch (err) { swallow(err, 'session/claude-transcript parseTranscript tailParse'); }
         if (whole) { onLine(tail); res.offset = pos + carry.length; }
       }
       if (!res.partial && res.offset < res.size && read < res.size) res.partial = true; // stopped at maxBytes
@@ -36813,7 +36879,7 @@ __factories["./src/session/claude-transcript"] = function(module, exports) {
     } catch (e) {
       res.error = e.code || e.message;
     } finally {
-      try { fs.closeSync(fd); } catch (_) { /* ignore */ }
+      try { fs.closeSync(fd); } catch (err) { swallow(err, 'session/claude-transcript parseTranscript closeFd'); }
     }
 
     if (res.ok && res.messages > 0) {
@@ -37124,6 +37190,7 @@ __factories["./src/session/memory-inspect"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   /** store name → { file, kind } (kind drives the entry count). */
   const STORES = {
@@ -37166,7 +37233,7 @@ __factories["./src/session/memory-inspect"] = function(module, exports) {
     return Object.entries(STORES).map(([store, { file, kind }]) => {
       const p = storePath(cwd, store);
       let stat = null;
-      try { stat = fs.statSync(p); } catch (_) {}
+      try { stat = fs.statSync(p); } catch (err) { swallow(err, 'session/memory-inspect inspectMemory stat'); }
       return {
         store,
         path: path.join('.context', file),
@@ -37194,7 +37261,7 @@ __factories["./src/session/memory-inspect"] = function(module, exports) {
     }
     const removed = [];
     for (const t of targets) {
-      try { fs.unlinkSync(storePath(cwd, t)); removed.push(t); } catch (_) {}
+      try { fs.unlinkSync(storePath(cwd, t)); removed.push(t); } catch (err) { swallow(err, 'session/memory-inspect clearMemory unlink'); }
     }
     return removed;
   }
@@ -37416,6 +37483,7 @@ __factories["./src/session/notes"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { tryGit } = __require('./src/util/git');
+  const { swallow } = __require('./src/util/swallow');
 
   const NOTES_FILE = path.join('.context', 'notes.ndjson');
   const MAX_TEXT = 2000;
@@ -37465,7 +37533,7 @@ __factories["./src/session/notes"] = function(module, exports) {
     for (const line of raw.split('\n')) {
       const t = line.trim();
       if (!t) continue;
-      try { out.push(JSON.parse(t)); } catch (_) { /* skip corrupt line */ }
+      try { out.push(JSON.parse(t)); } catch (err) { swallow(err, 'session/notes readNotes parse'); }
     }
     if (limit > 0 && out.length > limit) return out.slice(out.length - limit);
     return out;
@@ -37535,6 +37603,7 @@ __factories["./src/session/prefetch"] = function(module, exports) {
    */
 
   const fs = require('fs');
+  const { swallow } = __require('./src/util/swallow');
   const path = require('path');
   const crypto = require('crypto');
   const { spawnSync } = require('child_process');
@@ -37647,7 +37716,7 @@ __factories["./src/session/prefetch"] = function(module, exports) {
       const tmp = `${file}.${process.pid}.tmp`;
       fs.writeFileSync(tmp, JSON.stringify({ sessions: Object.fromEntries(entries) }), 'utf8');
       fs.renameSync(tmp, file);
-    } catch (_) { /* a state file that cannot be written only means a repeat may be injected */ }
+    } catch (err) { swallow(err, 'session/prefetch writeState'); }
   }
 
   /**
@@ -38308,6 +38377,7 @@ __factories["./src/session/store"] = function(module, exports) {
   const path = require('path');
   const crypto = require('crypto');
   const { redactText } = __require('./src/security/redact');
+  const { swallow } = __require('./src/util/swallow');
 
   const SCHEMA = 1;
   const STORE_FILE = path.join('.context', 'sessions.ndjson');
@@ -38633,7 +38703,7 @@ __factories["./src/session/store"] = function(module, exports) {
     if (!clean) return null;
     if (mode === 'full') {
       let safe = clean;
-      try { safe = redactText(clean).text; } catch (_) { /* redactText never throws; belt and braces */ }
+      try { safe = redactText(clean).text; } catch (err) { swallow(err, 'session/store sanitizeRecord redact'); }
       return { q: safe.slice(0, MAX_QUERY_CHARS) };
     }
     return { qh: crypto.createHash('sha256').update(clean).digest('hex').slice(0, 12) };
@@ -38661,7 +38731,7 @@ __factories["./src/session/store"] = function(module, exports) {
         let age = 0;
         try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch (_) { continue; } // vanished: retry
         if (age <= LOCK_STALE_MS) return { locked: true };
-        try { fs.unlinkSync(lock); } catch (_) { /* someone else cleared it */ }
+        try { fs.unlinkSync(lock); } catch (err) { swallow(err, 'session/store withLock unlinkStale'); }
       }
     }
     if (fd === undefined) return { locked: true };
@@ -38669,8 +38739,8 @@ __factories["./src/session/store"] = function(module, exports) {
       fs.writeSync(fd, String(process.pid));
       return { locked: false, value: fn() };
     } finally {
-      try { fs.closeSync(fd); } catch (_) { /* already closed */ }
-      try { fs.unlinkSync(lock); } catch (_) { /* already gone */ }
+      try { fs.closeSync(fd); } catch (err) { swallow(err, 'session/store withLock closeFd'); }
+      try { fs.unlinkSync(lock); } catch (err) { swallow(err, 'session/store withLock unlinkLock'); }
     }
   }
 
@@ -38779,7 +38849,7 @@ __factories["./src/session/store"] = function(module, exports) {
         }
         fs.renameSync(tmp, file);
       } finally {
-        try { fs.unlinkSync(tmp); } catch (_) { /* renamed away, or never written */ }
+        try { fs.unlinkSync(tmp); } catch (err) { swallow(err, 'session/store writeConfig unlinkTmp'); }
       }
       return { action: 'compacted', sessions: old.size, removedEvents: removed, rollups: groups.size, keptEvents: kept };
     });
@@ -38810,7 +38880,7 @@ __factories["./src/session/store"] = function(module, exports) {
     try { bytes = fs.statSync(file).size; } catch (_) { return { exists: false, path: file, bytes: 0, events: 0, corrupt: 0, unsupported: 0, sessions: 0, open: 0, rollups: 0 }; }
     const { sessions, rollups, corrupt, unsupported } = readSessions(cwd);
     let locked = false;
-    try { locked = Date.now() - fs.statSync(path.join(cwd, LOCK_FILE)).mtimeMs > LOCK_STALE_MS; } catch (_) { /* no lock */ }
+    try { locked = Date.now() - fs.statSync(path.join(cwd, LOCK_FILE)).mtimeMs > LOCK_STALE_MS; } catch (err) { swallow(err, 'session/store inspectStore lockStat'); }
     return {
       exists: true, path: file, bytes, events: sessions.reduce((n, s) => n + s.events, 0),
       corrupt, unsupported, sessions: sessions.length, open: sessions.filter((s) => !s.ended).length,
@@ -38862,6 +38932,7 @@ __factories["./src/session/summary"] = function(module, exports) {
   const { tryGit } = __require('./src/util/git');
   const { formatUsage } = __require('./src/session/render');
   const { managedSectionLineStart } = __require('./src/util/managed-section');
+  const { swallow } = __require('./src/util/swallow');
 
   const SUMMARY_VERSION = 1;
   const MAX_TOKENS = 400;
@@ -38894,7 +38965,7 @@ __factories["./src/session/summary"] = function(module, exports) {
 
   function _clean(text) {
     let t = _neutral(text).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
-    try { t = redactText(t).text; } catch (_) { /* redactText never throws */ }
+    try { t = redactText(t).text; } catch (err) { swallow(err, 'session/summary clean redact'); }
     return t.length > MAX_LINE ? t.slice(0, MAX_LINE - 1) + '…' : t;
   }
 
@@ -39381,6 +39452,8 @@ __factories["./src/squeeze/cilog"] = function(module, exports) {
 // ── ./src/squeeze/classify ──
 __factories["./src/squeeze/classify"] = function(module, exports) {
   
+  const { swallow } = __require('./src/util/swallow');
+
   /**
    * Squeeze input classifier (v7.0.0).
    *
@@ -39460,7 +39533,7 @@ __factories["./src/squeeze/classify"] = function(module, exports) {
       try {
         JSON.parse(trimmed);
         return { match: true, confidence: 0.95 };
-      } catch (_) { /* not strict JSON — fall through to heuristic */ }
+      } catch (err) { swallow(err, 'squeeze/classify classify json'); }
     }
     const lines = trimmed.split('\n');
     if (lines.length < 4) return { match: false, confidence: 0 };
@@ -40015,6 +40088,7 @@ __factories["./src/tracking/budget"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { readGainLog } = __require('./src/tracking/logger');
+  const { swallow } = __require('./src/util/swallow');
 
   // Same generated-context surfaces cache/freshen.js watches.
   const CONTEXT_PATHS = [
@@ -40033,7 +40107,7 @@ __factories["./src/tracking/budget"] = function(module, exports) {
   function contextMtime(cwd) {
     let newest = 0;
     for (const parts of CONTEXT_PATHS) {
-      try { newest = Math.max(newest, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (_) {}
+      try { newest = Math.max(newest, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (err) { swallow(err, 'tracking/budget contextMtime'); }
     }
     return newest;
   }
@@ -40115,7 +40189,7 @@ __factories["./src/tracking/budget"] = function(module, exports) {
       const { measuredBlock } = __require('./src/session/render');
       const found = readSessions(cwd).sessions.find((s) => s.id === session);
       if (found) status.measured = measuredBlock(found);
-    } catch (_) { /* the ledger works without the session store */ }
+    } catch (err) { swallow(err, 'tracking/budget budgetStatus measured'); }
 
     return status;
   }
@@ -40969,6 +41043,7 @@ __factories["./src/util/host-limits"] = function(module, exports) {
   const fs = require('fs');
   const os = require('os');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   const CODEX_DEFAULT_BYTES = 32 * 1024;
   const CLAUDE_DEFAULT_LINES = 200;
@@ -40986,7 +41061,7 @@ __factories["./src/util/host-limits"] = function(module, exports) {
         const n = parseInt(m[1].replace(/_/g, ''), 10); // TOML allows 65_536
         if (n > 0) return n;
       }
-    } catch (_) { /* no Codex config: the default applies */ }
+    } catch (err) { swallow(err, 'util/host-limits codexConfiguredBytes'); }
     return null;
   }
 
@@ -41052,6 +41127,7 @@ __factories["./src/util/ignore"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   /**
    * Patterns from `.contextignore` then `.repomixignore`, comments and blanks
@@ -41096,8 +41172,9 @@ __factories["./src/util/ignore"] = function(module, exports) {
       try {
         const regex = new RegExp(`(^|/)${regexStr}($|/)`);
         if (regex.test(relPath)) return true;
-      } catch (_) {
+      } catch (err) {
         // Malformed bracket syntax or invalid regex — skip this pattern
+        swallow(err, 'util/ignore matchesIgnore regex');
       }
     }
     return false;
@@ -41531,6 +41608,7 @@ __factories["./src/util/resolve-program"] = function(module, exports) {
 
   const fs = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   // npm's node_modules/.bin entries are inside a project, and a project is what is being read.
   const NPM_BIN_DIR = /(^|[\\/])node_modules[\\/]\.bin[\\/]?$/;
@@ -41561,7 +41639,7 @@ __factories["./src/util/resolve-program"] = function(module, exports) {
           if (!fs.statSync(candidate).isFile()) continue;
           fs.accessSync(candidate, fs.constants.X_OK);
           return candidate;
-        } catch (_) {}
+        } catch (err) { swallow(err, 'util/resolve-program resolveProgram stat'); }
       }
     }
     return null;
@@ -45465,6 +45543,7 @@ __factories["./src/wiki/generate"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const { displayPath } = __require('./src/graph/path-key');
+  const { swallow } = __require('./src/util/swallow');
 
   const HUB_LIMIT = 8;
   const ENTRY_LIMIT = 8;
@@ -45487,7 +45566,7 @@ __factories["./src/wiki/generate"] = function(module, exports) {
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
       if (pkg && pkg.name) return { name: pkg.name, version: pkg.version || null };
-    } catch (_) {}
+    } catch (err) { swallow(err, 'wiki/generate readPackageInfo'); }
     return { name: path.basename(cwd), version: null };
   }
 
@@ -45544,7 +45623,7 @@ __factories["./src/wiki/generate"] = function(module, exports) {
         .slice(0, ENTRY_LIMIT);
 
       let cycles = 0;
-      try { cycles = detectCycles(graph.forward).length; } catch (_) {}
+      try { cycles = detectCycles(graph.forward).length; } catch (err) { swallow(err, 'wiki/generate generateWiki detectCycles'); }
 
       return { hubs, entryPoints, cycles, edges: graph.forward.size };
     } catch (_) {
@@ -45600,7 +45679,7 @@ __factories["./src/wiki/generate"] = function(module, exports) {
     try {
       const { buildSigIndex } = __require('./src/retrieval/ranker');
       index = buildSigIndex(cwd);
-    } catch (_) {}
+    } catch (err) { swallow(err, 'wiki/generate generateWiki buildSigIndex'); }
 
     const identity = _identity(cwd);
     const { modules, totalTokens } = _modules(index);
@@ -45728,6 +45807,7 @@ __factories["./src/workspace/detector"] = function(module, exports) {
   
   const fs   = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
   module.exports = { detectWorkspaces, inferPackage, scopeToPackage };
 
   function detectWorkspaces(cwd) {
@@ -45755,7 +45835,7 @@ __factories["./src/workspace/detector"] = function(module, exports) {
           for (const entry of fs.readdirSync(resolved, { withFileTypes: true })) {
             if (entry.isDirectory()) dirs.push(path.join(resolved, entry.name));
           }
-        } catch (_) {}
+        } catch (err) { swallow(err, 'workspace/detector detectWorkspaces'); }
       }
     }
 
