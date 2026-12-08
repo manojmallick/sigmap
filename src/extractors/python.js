@@ -49,7 +49,7 @@ function resolvePythonAstScript() {
   for (const candidate of candidates) {
     try {
       if (fs.existsSync(candidate)) return candidate;
-    } catch (err) { swallow(err, 'extractors/python.js:resolvePythonAstScript'); }
+    } catch (err) { swallow(err, 'extractors/python resolvePythonAstScript'); }
   }
   return null;
 }
@@ -216,7 +216,7 @@ function toolchainLabel() {
       if (python === null) return null;
       const v = execFileSync(python, ['-c', 'import sys; print("%d.%d" % sys.version_info[:2])'], { encoding: 'utf8', timeout: 5000, windowsHide: true });
       if (/^\d+\.\d+$/.test(v.trim())) _astVersion = v.trim();
-    } catch (err) { swallow(err, 'extractors/python.js:pythonExtractorVersion'); }
+    } catch (err) { swallow(err, 'extractors/python pythonExtractorVersion'); }
   }
   return _astVersion ? `python@${_astVersion}` : null;
 }
@@ -246,7 +246,7 @@ function tryNativeExtract(filePath) {
       _astServed = true;
       return sigs;
     }
-  } catch (err) { swallow(err, 'extractors/python.js:tryNativeExtract'); }
+  } catch (err) { swallow(err, 'extractors/python tryNativeExtract'); }
   return null;
 }
 
@@ -490,14 +490,14 @@ function tierId(cwd) {
         const real = fs.realpathSync(path.join(dir, name));
         const st = fs.statSync(real);
         if (st.isFile()) { id = `${real}:${st.size}:${Math.floor(st.mtimeMs)}`; break find; }
-      } catch (err) { swallow(err, 'extractors/python.js:toolchainFingerprint:stat'); }
+      } catch (err) { swallow(err, 'extractors/python toolchainFingerprint stat'); }
     }
   }
   if (id === 'none') return id;
   const env = ['PYENV_VERSION', 'VIRTUAL_ENV', 'CONDA_PREFIX', 'ASDF_PYTHON_VERSION', 'UV_PYTHON'].map((k) => process.env[k] || '').join('|');
   let files = '';
   for (const f of ['.python-version', '.tool-versions']) {
-    try { files += `|${f}=${fs.readFileSync(path.join(cwd || process.cwd(), f), 'utf8')}`; } catch (err) { swallow(err, 'extractors/python.js:toolchainFingerprint:versionFile'); }
+    try { files += `|${f}=${fs.readFileSync(path.join(cwd || process.cwd(), f), 'utf8')}`; } catch (err) { swallow(err, 'extractors/python toolchainFingerprint versionFile'); }
   }
   return `${id}|${env}${files}`;
 }

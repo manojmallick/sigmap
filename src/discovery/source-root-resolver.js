@@ -44,16 +44,16 @@ function _hasMultiModuleMarker(cwd) {
   for (const f of ['settings.gradle', 'settings.gradle.kts']) {
     try {
       if (/^\s*include\b/m.test(fs.readFileSync(path.join(cwd, f), 'utf8'))) return true;
-    } catch (err) { swallow(err, 'discovery/source-root-resolver.js:hasMultiModuleMarker:gradle'); }
+    } catch (err) { swallow(err, 'discovery/source-root-resolver hasMultiModuleMarker gradle'); }
   }
   try {
     const pom = fs.readFileSync(path.join(cwd, 'pom.xml'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
     if (/<modules>[\s\S]*?<module>/.test(pom)) return true;
-  } catch (err) { swallow(err, 'discovery/source-root-resolver.js:hasMultiModuleMarker:pom'); }
+  } catch (err) { swallow(err, 'discovery/source-root-resolver hasMultiModuleMarker pom'); }
   try {
     // sbt: `lazy val core = project.in(file("core"))` / `= Project(...)`.
     if (/^\s*lazy\s+val\s+\w+\s*=\s*[\w.]*[Pp]roject/m.test(fs.readFileSync(path.join(cwd, 'build.sbt'), 'utf8'))) return true;
-  } catch (err) { swallow(err, 'discovery/source-root-resolver.js:hasMultiModuleMarker:sbt'); }
+  } catch (err) { swallow(err, 'discovery/source-root-resolver hasMultiModuleMarker sbt'); }
   return false;
 }
 
@@ -241,7 +241,7 @@ function _enumerateCandidates(cwd, isMonorepo, ignorePatterns, excludeList, regi
       if (matchesIgnorePattern(e.name, ignorePatterns)) continue;
       candidates.push({ name: e.name, full: path.join(cwd, e.name) });
     }
-  } catch (err) { swallow(err, 'discovery/source-root-resolver.js:enumerateCandidates:root'); }
+  } catch (err) { swallow(err, 'discovery/source-root-resolver enumerateCandidates root'); }
 
   // Monorepo sub-packages: packages/*/src, apps/*/src, services/*/src
   if (isMonorepo) {
@@ -280,7 +280,7 @@ function _enumerateCandidates(cwd, isMonorepo, ignorePatterns, excludeList, regi
             }
           }
         }
-      } catch (err) { swallow(err, 'discovery/source-root-resolver.js:enumerateCandidates:monorepo'); }
+      } catch (err) { swallow(err, 'discovery/source-root-resolver enumerateCandidates monorepo'); }
     }
   }
 
@@ -371,7 +371,7 @@ function _flatLayoutRoot(cwd, excSet, registry) {
     try {
       goFiles = fs.readdirSync(cwd, { withFileTypes: true })
         .filter((e) => e.isFile() && e.name.endsWith('.go')).length;
-    } catch (err) { swallow(err, 'discovery/source-root-resolver.js:flatLayoutRoot:goFiles'); }
+    } catch (err) { swallow(err, 'discovery/source-root-resolver flatLayoutRoot goFiles'); }
     if (goFiles > 0) {
       return { score: ROOT_SCORE, reason: `go.mod with ${goFiles} root-level .go file(s)` };
     }
@@ -412,7 +412,7 @@ function _applySpecialRules(scored, cwd, primaryFw, fwEntry, frameworks, excSet 
           }
         }
       }
-    } catch (err) { swallow(err, 'discovery/source-root-resolver.js:applySpecialRules:django'); }
+    } catch (err) { swallow(err, 'discovery/source-root-resolver applySpecialRules django'); }
     roots.sort((a, b) => b.score - a.score || a.dir.localeCompare(b.dir));
   }
 
@@ -427,7 +427,7 @@ function _applySpecialRules(scored, cwd, primaryFw, fwEntry, frameworks, excSet 
           roots.push({ dir: e.name, full: d, score: 4.0 });
         }
       }
-    } catch (err) { swallow(err, 'discovery/source-root-resolver.js:applySpecialRules:swift'); }
+    } catch (err) { swallow(err, 'discovery/source-root-resolver applySpecialRules swift'); }
     roots.sort((a, b) => b.score - a.score || a.dir.localeCompare(b.dir));
   }
 

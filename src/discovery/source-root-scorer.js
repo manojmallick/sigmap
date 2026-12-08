@@ -162,7 +162,7 @@ function _countSourceFiles(dir, depth) {
       if (e.isFile() && CODE_EXTS.has(path.extname(e.name).toLowerCase())) count++;
       else if (e.isDirectory() && depth > 1) count += _countSourceFiles(path.join(dir, e.name), depth - 1);
     }
-  } catch (err) { swallow(err, 'discovery/source-root-scorer.js:sourceFileCountFor'); }
+  } catch (err) { swallow(err, 'discovery/source-root-scorer sourceFileCountFor'); }
   return count;
 }
 

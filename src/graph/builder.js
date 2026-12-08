@@ -721,7 +721,7 @@ function buildFromCwd(cwd, opts) {
         ctx = { families, rPackage: desc.package, rLocalDefs: collectLocalDefs(rFiles) };
       }
     }
-  } catch (err) { swallow(err, 'graph/builder.js:buildFromCwd:manifestCtx'); }
+  } catch (err) { swallow(err, 'graph/builder buildFromCwd manifestCtx'); }
 
   return build(files, cwd, ctx);
 }

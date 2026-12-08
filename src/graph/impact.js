@@ -164,7 +164,7 @@ function withModule(result, cwd) {
   try {
     const m = require('./swift-modules').moduleImpact(cwd, path.resolve(cwd, result.changed));
     if (m) result.module = m;
-  } catch (err) { swallow(err, 'graph/impact.js:getImpact:module'); }
+  } catch (err) { swallow(err, 'graph/impact getImpact module'); }
   return result;
 }
 

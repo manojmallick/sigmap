@@ -113,7 +113,7 @@ function readNamespace(cwd) {
     }
   }
   for (const m of text.matchAll(/\bexportPattern\s*\(\s*["']([^"']+)["']\s*\)/g)) {
-    try { exportPatterns.push(new RegExp(m[1])); } catch (err) { swallow(err, 'discovery/r-manifest.js:readNamespace:exportPattern'); }
+    try { exportPatterns.push(new RegExp(m[1])); } catch (err) { swallow(err, 'discovery/r-manifest readNamespace exportPattern'); }
   }
   for (const m of text.matchAll(/\bS3method\s*\(\s*([\w.]+)\s*,\s*([\w.]+)\s*\)/g)) {
     s3methods.push({ generic: m[1], class: m[2] });

@@ -99,7 +99,7 @@ function _resolveServer(cmd0, projectDir) {
     try {
       const st = fs.statSync(program);
       if (st.isFile()) out = { program, stat: `${st.size}:${Math.round(st.mtimeMs)}` };
-    } catch (err) { swallow(err, 'extractors/lsp_symbols.js:resolveServerStat'); }
+    } catch (err) { swallow(err, 'extractors/lsp_symbols resolveServerStat'); }
   }
   _serverStat.set(key, out);
   return out;
@@ -124,7 +124,7 @@ function _saveCache() {
     const tmp = _cachePath + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(_cache));
     fs.renameSync(tmp, _cachePath);
-  } catch (err) { swallow(err, 'extractors/lsp_symbols.js:saveCache'); }
+  } catch (err) { swallow(err, 'extractors/lsp_symbols saveCache'); }
 }
 
 function _compact(s) {

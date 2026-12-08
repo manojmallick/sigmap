@@ -51,7 +51,7 @@ function inspectMemory(cwd) {
   return Object.entries(STORES).map(([store, { file, kind }]) => {
     const p = storePath(cwd, store);
     let stat = null;
-    try { stat = fs.statSync(p); } catch (err) { swallow(err, 'session/memory-inspect.js:inspectMemory:stat'); }
+    try { stat = fs.statSync(p); } catch (err) { swallow(err, 'session/memory-inspect inspectMemory stat'); }
     return {
       store,
       path: path.join('.context', file),
@@ -79,7 +79,7 @@ function clearMemory(cwd, store) {
   }
   const removed = [];
   for (const t of targets) {
-    try { fs.unlinkSync(storePath(cwd, t)); removed.push(t); } catch (err) { swallow(err, 'session/memory-inspect.js:clearMemory:unlink'); }
+    try { fs.unlinkSync(storePath(cwd, t)); removed.push(t); } catch (err) { swallow(err, 'session/memory-inspect clearMemory unlink'); }
   }
   return removed;
 }

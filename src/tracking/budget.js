@@ -38,7 +38,7 @@ function sessionKey(env) {
 function contextMtime(cwd) {
   let newest = 0;
   for (const parts of CONTEXT_PATHS) {
-    try { newest = Math.max(newest, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (err) { swallow(err, 'tracking/budget.js:contextMtime'); }
+    try { newest = Math.max(newest, fs.statSync(path.join(cwd, ...parts)).mtimeMs); } catch (err) { swallow(err, 'tracking/budget contextMtime'); }
   }
   return newest;
 }
@@ -120,7 +120,7 @@ function budgetStatus(cwd, opts = {}) {
     const { measuredBlock } = require('../session/render');
     const found = readSessions(cwd).sessions.find((s) => s.id === session);
     if (found) status.measured = measuredBlock(found);
-  } catch (err) { swallow(err, 'tracking/budget.js:budgetStatus:measured'); }
+  } catch (err) { swallow(err, 'tracking/budget budgetStatus measured'); }
 
   return status;
 }

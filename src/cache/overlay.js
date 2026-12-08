@@ -65,7 +65,7 @@ function writeAtomic(file, text) {
     fs.writeFileSync(tmp, text, 'utf8');
     fs.renameSync(tmp, file);
   } catch (err) {
-    try { fs.unlinkSync(tmp); } catch (e) { swallow(e, 'cache/overlay.js:writeAtomic:unlinkTmp'); }
+    try { fs.unlinkSync(tmp); } catch (e) { swallow(e, 'cache/overlay writeAtomic unlinkTmp'); }
     throw err;
   }
 }
@@ -88,7 +88,7 @@ function load(cwd) {
     if (!data || data.schema !== SCHEMA || !data.entries || typeof data.entries !== 'object') return out;
     const horizon = Date.now() + MAX_FUTURE_SKEW_MS;
     for (const [rel, e] of Object.entries(data.entries)) if (_valid(e) && e.at <= horizon) out.set(rel, e);
-  } catch (err) { swallow(err, 'cache/overlay.js:load'); }
+  } catch (err) { swallow(err, 'cache/overlay load'); }
   return out;
 }
 

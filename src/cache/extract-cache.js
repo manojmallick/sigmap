@@ -62,7 +62,7 @@ function treeHash(dir, extensions) {
   for (const n of names) {
     h.update(n);
     h.update('\0');
-    try { h.update(fs.readFileSync(path.join(dir, n))); } catch (err) { swallow(err, 'cache/extract-cache.js:fingerprint:read'); }
+    try { h.update(fs.readFileSync(path.join(dir, n))); } catch (err) { swallow(err, 'cache/extract-cache fingerprint read'); }
     h.update('\0');
   }
   return h.digest('hex');
@@ -107,7 +107,7 @@ function open(cwd, fp) {
       toolchain = typeof data.toolchain === 'string' ? data.toolchain : null;
       if (data.memo && typeof data.memo === 'object') memos = data.memo;
     }
-  } catch (err) { swallow(err, 'cache/extract-cache.js:open:readCache'); }
+  } catch (err) { swallow(err, 'cache/extract-cache open readCache'); }
 
   const loaded = Object.keys(files).length;
   const next = {};
@@ -207,7 +207,7 @@ function open(cwd, fp) {
       try {
         const out = path.join(cwd, CACHE_REL);
         fs.mkdirSync(path.dirname(out), { recursive: true });
-        try { require('../util/context-dir').ensureSelfIgnore(cwd); } catch (err) { swallow(err, 'cache/extract-cache.js:flush:selfIgnore'); }
+        try { require('../util/context-dir').ensureSelfIgnore(cwd); } catch (err) { swallow(err, 'cache/extract-cache flush selfIgnore'); }
         const body = {};
         for (const rel of Object.keys(next).sort()) body[rel] = next[rel];
         const tmp = `${out}.${process.pid}.tmp`;

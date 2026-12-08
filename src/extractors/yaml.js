@@ -24,7 +24,7 @@ function extract(src) {
       const routed = pipeline.extract(src, '');
       if (routed.length > 0) return routed;
     }
-  } catch (err) { swallow(err, 'extractors/yaml.js:extract:pipeline'); }
+  } catch (err) { swallow(err, 'extractors/yaml extract pipeline'); }
 
   const sigs = [];
 

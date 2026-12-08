@@ -15,7 +15,7 @@ function detectVersion(cwd) {
   try {
     const pkg = path.join(cwd, 'package.json');
     if (fs.existsSync(pkg)) return JSON.parse(fs.readFileSync(pkg, 'utf8')).version || '';
-  } catch (err) { swallow(err, 'format/llms-txt.js:readPkgVersion'); }
+  } catch (err) { swallow(err, 'format/llms-txt readPkgVersion'); }
   return '';
 }
 

@@ -81,7 +81,7 @@ function matchesJsonPayload(input) {
     try {
       JSON.parse(trimmed);
       return { match: true, confidence: 0.95 };
-    } catch (err) { swallow(err, 'squeeze/classify.js:classify:json'); }
+    } catch (err) { swallow(err, 'squeeze/classify classify json'); }
   }
   const lines = trimmed.split('\n');
   if (lines.length < 4) return { match: false, confidence: 0 };

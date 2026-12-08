@@ -66,7 +66,7 @@ function _neutral(text) {
 
 function _clean(text) {
   let t = _neutral(text).replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
-  try { t = redactText(t).text; } catch (err) { swallow(err, 'session/summary.js:clean:redact'); }
+  try { t = redactText(t).text; } catch (err) { swallow(err, 'session/summary clean redact'); }
   return t.length > MAX_LINE ? t.slice(0, MAX_LINE - 1) + '…' : t;
 }
 

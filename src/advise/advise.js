@@ -70,7 +70,7 @@ function _alwaysOn(cwd) {
     try {
       const st = fs.statSync(path.join(cwd, rel));
       if (st.isFile()) out.push({ file: rel.replace(/\\/g, '/'), tokens: tokensOf(st.size) });
-    } catch (err) { swallow(err, 'advise/advise.js:contextFiles:stat'); }
+    } catch (err) { swallow(err, 'advise/advise contextFiles stat'); }
   }
   return out;
 }

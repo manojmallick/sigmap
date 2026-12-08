@@ -99,7 +99,7 @@ const _flagOf = new Map();
 function bodyWordsOn(cwd) {
   const dflt = require('../config/defaults').DEFAULTS.retrieval.bodyWords === true;
   let mtime = 0;
-  try { mtime = fs.statSync(path.join(cwd, 'gen-context.config.json')).mtimeMs; } catch (err) { swallow(err, 'eval/runner.js:bodyWordsFor:configStat'); }
+  try { mtime = fs.statSync(path.join(cwd, 'gen-context.config.json')).mtimeMs; } catch (err) { swallow(err, 'eval/runner bodyWordsFor configStat'); }
   const key = `${path.resolve(cwd)}\0${mtime}\0${dflt}`;
   if (_flagOf.has(key)) return _flagOf.get(key);
   let on = dflt;
@@ -107,7 +107,7 @@ function bodyWordsOn(cwd) {
     try {
       const cfg = require('../config/loader').loadConfig(cwd);
       on = !!(cfg && cfg.retrieval && cfg.retrieval.bodyWords);
-    } catch (err) { swallow(err, 'eval/runner.js:bodyWordsFor:loadConfig'); }
+    } catch (err) { swallow(err, 'eval/runner bodyWordsFor loadConfig'); }
   }
   _flagOf.set(key, on);
   return on;
@@ -176,7 +176,7 @@ function loadTasks(tasksFile) {
         });
       }
     } catch (err) {
-      swallow(err, 'eval/runner.js:loadTasks:parseJsonl');
+      swallow(err, 'eval/runner loadTasks parseJsonl');
     }
   }
   return tasks;
@@ -218,7 +218,7 @@ function run(tasksFile, cwd, opts = {}) {
   const index = buildSigIndex(cwd);
   // Import graph built once too — the hop-1/hop-2 boost is part of what ships.
   let graph = null;
-  try { graph = require('../graph/builder').buildRankingGraph(cwd); } catch (err) { swallow(err, 'eval/runner.js:run:buildRankingGraph'); }
+  try { graph = require('../graph/builder').buildRankingGraph(cwd); } catch (err) { swallow(err, 'eval/runner run buildRankingGraph'); }
 
   const taskResults = [];
   for (const task of tasks) {

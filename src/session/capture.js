@@ -53,7 +53,7 @@ function recordTranscript(cwd, id, file, opts = {}) {
       const st = fs.statSync(file);
       const prev = st.isFile() ? store.readSessions(cwd).sessions.find((s) => s.id === id) : null;
       if (prev && prev.offset === st.size && !prev.partial && st.size > 0) return { event: null, skipped: true };
-    } catch (err) { swallow(err, 'session/capture.js:captureFromTranscript:stat'); }
+    } catch (err) { swallow(err, 'session/capture captureFromTranscript stat'); }
   }
   const parsed = parseTranscript(file, { deadlineMs: opts.deadlineMs });
   const ev = {

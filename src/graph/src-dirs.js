@@ -83,7 +83,7 @@ function detectedRoots(cwd, exclude) {
     const { resolveSourceRoots } = require('../discovery/source-root-resolver');
     const result = resolveSourceRoots(cwd, { exclude });
     if (Array.isArray(result.roots)) roots = result.roots;
-  } catch (err) { swallow(err, 'graph/src-dirs.js:resolveGraphDirs:resolver'); }
+  } catch (err) { swallow(err, 'graph/src-dirs resolveGraphDirs resolver'); }
   _detected.set(key, { at: now, roots });
   return roots;
 }

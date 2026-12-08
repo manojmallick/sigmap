@@ -46,7 +46,7 @@ function resolveRepoTypescript(fromPath) {
     if (ts && typeof ts.createSourceFile === 'function' && typeof ts.version === 'string') {
       out = { ts, version: ts.version };
     }
-  } catch (err) { swallow(err, 'extractors/typescript_native.js:resolveRepoTypescript'); }
+  } catch (err) { swallow(err, 'extractors/typescript_native resolveRepoTypescript'); }
   _resolveCache.set(dir, out);
   return out;
 }

@@ -50,7 +50,7 @@ function findOnPath(name, projectDir, opts = {}) {
         if (!fs.statSync(candidate).isFile()) continue;
         fs.accessSync(candidate, fs.constants.X_OK);
         return candidate;
-      } catch (err) { swallow(err, 'util/resolve-program.js:resolveProgram:stat'); }
+      } catch (err) { swallow(err, 'util/resolve-program resolveProgram stat'); }
     }
   }
   return null;

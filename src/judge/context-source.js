@@ -48,7 +48,7 @@ const EXCLUDE_DIRS = new Set([
 function resolveContextFile(cwd) {
   for (const parts of ADAPTER_OUTPUTS) {
     const p = path.join(cwd, ...parts);
-    try { if (fs.statSync(p).isFile()) return p; } catch (err) { swallow(err, 'judge/context-source.js:resolveContextFile:stat'); }
+    try { if (fs.statSync(p).isFile()) return p; } catch (err) { swallow(err, 'judge/context-source resolveContextFile stat'); }
   }
   return null;
 }
@@ -82,7 +82,7 @@ function _newestSource(cwd, srcDirs, config, covered) {
           // ranked against stale ground on its account (#926).
           if (isCovered(covered, cwd, full, m)) continue;
           if (!newest || m > newest.mtimeMs) newest = { file: full, mtimeMs: m };
-        } catch (err) { swallow(err, 'judge/context-source.js:newestSource:stat'); }
+        } catch (err) { swallow(err, 'judge/context-source newestSource stat'); }
       }
     }
   };
@@ -117,7 +117,7 @@ function contextStaleness(contextFile, cwd, config, opts) {
   // full run — so this is opt-in, never the default (#926).
   let covered = null;
   if (opts && opts.honorOverlay) {
-    try { covered = require('../cache/overlay').load(cwd); } catch (err) { swallow(err, 'judge/context-source.js:contextStaleness:overlay'); }
+    try { covered = require('../cache/overlay').load(cwd); } catch (err) { swallow(err, 'judge/context-source contextStaleness overlay'); }
   }
   const newest = _newestSource(cwd, srcDirs, config, covered);
   if (!newest) return null;

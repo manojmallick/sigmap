@@ -66,7 +66,7 @@ function readNotes(cwd, limit = 0) {
   for (const line of raw.split('\n')) {
     const t = line.trim();
     if (!t) continue;
-    try { out.push(JSON.parse(t)); } catch (err) { swallow(err, 'session/notes.js:readNotes:parse'); }
+    try { out.push(JSON.parse(t)); } catch (err) { swallow(err, 'session/notes readNotes parse'); }
   }
   if (limit > 0 && out.length > limit) return out.slice(out.length - limit);
   return out;

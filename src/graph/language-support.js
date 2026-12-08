@@ -213,7 +213,7 @@ function markImpact(result, opts) {
   if (!result || result.totalImpact > 0) return result;
   const cwd = opts && opts.cwd;
   if (cwd) {
-    try { if (fs.statSync(path.resolve(cwd, result.changed)).isDirectory()) return result; } catch (err) { swallow(err, 'graph/language-support.js:classifyUnsupported:stat'); }
+    try { if (fs.statSync(path.resolve(cwd, result.changed)).isDirectory()) return result; } catch (err) { swallow(err, 'graph/language-support classifyUnsupported stat'); }
   }
   const s = graphSupport(result.changed);
   if (!s.tracked) { result.graph = UNSUPPORTED; result.language = s.label; }

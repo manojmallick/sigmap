@@ -21,7 +21,7 @@ const { swallow } = require('../util/swallow');
 function changedSince(files, sinceMs) {
   const out = [];
   for (const f of files || []) {
-    try { if (fs.statSync(f).mtimeMs > sinceMs) out.push(f); } catch (err) { swallow(err, 'conventions/update.js:changedSince:stat'); }
+    try { if (fs.statSync(f).mtimeMs > sinceMs) out.push(f); } catch (err) { swallow(err, 'conventions/update changedSince stat'); }
   }
   return out;
 }
@@ -35,7 +35,7 @@ function changedSince(files, sinceMs) {
  */
 function planUpdate(cwd, files, snapshotPath) {
   let snapshotMs = null;
-  try { snapshotMs = fs.statSync(snapshotPath).mtimeMs; } catch (err) { swallow(err, 'conventions/update.js:checkStale:stat'); }
+  try { snapshotMs = fs.statSync(snapshotPath).mtimeMs; } catch (err) { swallow(err, 'conventions/update checkStale stat'); }
   const snapshotExists = snapshotMs != null;
   if (!snapshotExists) {
     return { snapshotExists: false, stale: true, changed: [] };

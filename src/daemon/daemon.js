@@ -58,7 +58,7 @@ function readPid(cwd) {
 function removePidFile(cwd) {
   try {
     fs.unlinkSync(pidFile(cwd));
-  } catch (err) { swallow(err, 'daemon/daemon.js:clearPid'); }
+  } catch (err) { swallow(err, 'daemon/daemon clearPid'); }
 }
 
 /**
@@ -101,7 +101,7 @@ function start(cwd, opts = {}) {
     fs.writeFileSync(pidFile(cwd), String(child.pid) + '\n');
     return { status: 'started', pid: child.pid, logFile: logFile(cwd) };
   } finally {
-    try { fs.closeSync(out); } catch (err) { swallow(err, 'daemon/daemon.js:start:closeLogFd'); }
+    try { fs.closeSync(out); } catch (err) { swallow(err, 'daemon/daemon start closeLogFd'); }
   }
 }
 

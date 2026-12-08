@@ -125,7 +125,7 @@ function _detectTestFramework(cwd, files) {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
     Object.assign(deps, pkg.dependencies, pkg.devDependencies);
-  } catch (err) { swallow(err, 'conventions/extract.js:detectTestFramework:packageJson'); }
+  } catch (err) { swallow(err, 'conventions/extract detectTestFramework packageJson'); }
   for (const fw of ['vitest', 'jest', 'mocha', 'ava', 'jasmine']) {
     if (deps[fw]) return fw;
   }
@@ -135,7 +135,7 @@ function _detectTestFramework(cwd, files) {
       const raw = fs.readFileSync(path.join(cwd, manifest), 'utf8');
       if (/\bpytest\b/.test(raw)) return 'pytest';
       if (/\bunittest\b/.test(raw)) return 'unittest';
-    } catch (err) { swallow(err, 'conventions/extract.js:detectTestFramework:pyproject'); }
+    } catch (err) { swallow(err, 'conventions/extract detectTestFramework pyproject'); }
   }
   // Fallback: infer from test file contents.
   for (const f of files) {

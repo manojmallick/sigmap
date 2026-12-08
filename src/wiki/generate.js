@@ -35,7 +35,7 @@ function _identity(cwd) {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
     if (pkg && pkg.name) return { name: pkg.name, version: pkg.version || null };
-  } catch (err) { swallow(err, 'wiki/generate.js:readPackageInfo'); }
+  } catch (err) { swallow(err, 'wiki/generate readPackageInfo'); }
   return { name: path.basename(cwd), version: null };
 }
 
@@ -92,7 +92,7 @@ function _flow(cwd) {
       .slice(0, ENTRY_LIMIT);
 
     let cycles = 0;
-    try { cycles = detectCycles(graph.forward).length; } catch (err) { swallow(err, 'wiki/generate.js:generateWiki:detectCycles'); }
+    try { cycles = detectCycles(graph.forward).length; } catch (err) { swallow(err, 'wiki/generate generateWiki detectCycles'); }
 
     return { hubs, entryPoints, cycles, edges: graph.forward.size };
   } catch (_) {
@@ -148,7 +148,7 @@ function buildWiki(cwd, opts = {}) {
   try {
     const { buildSigIndex } = require('../retrieval/ranker');
     index = buildSigIndex(cwd);
-  } catch (err) { swallow(err, 'wiki/generate.js:generateWiki:buildSigIndex'); }
+  } catch (err) { swallow(err, 'wiki/generate generateWiki buildSigIndex'); }
 
   const identity = _identity(cwd);
   const { modules, totalTokens } = _modules(index);

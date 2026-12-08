@@ -368,7 +368,7 @@ function queryRecord(text, mode) {
   if (!clean) return null;
   if (mode === 'full') {
     let safe = clean;
-    try { safe = redactText(clean).text; } catch (err) { swallow(err, 'session/store.js:sanitizeRecord:redact'); }
+    try { safe = redactText(clean).text; } catch (err) { swallow(err, 'session/store sanitizeRecord redact'); }
     return { q: safe.slice(0, MAX_QUERY_CHARS) };
   }
   return { qh: crypto.createHash('sha256').update(clean).digest('hex').slice(0, 12) };
@@ -396,7 +396,7 @@ function withLock(cwd, fn) {
       let age = 0;
       try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch (_) { continue; } // vanished: retry
       if (age <= LOCK_STALE_MS) return { locked: true };
-      try { fs.unlinkSync(lock); } catch (err) { swallow(err, 'session/store.js:withLock:unlinkStale'); }
+      try { fs.unlinkSync(lock); } catch (err) { swallow(err, 'session/store withLock unlinkStale'); }
     }
   }
   if (fd === undefined) return { locked: true };
@@ -404,8 +404,8 @@ function withLock(cwd, fn) {
     fs.writeSync(fd, String(process.pid));
     return { locked: false, value: fn() };
   } finally {
-    try { fs.closeSync(fd); } catch (err) { swallow(err, 'session/store.js:withLock:closeFd'); }
-    try { fs.unlinkSync(lock); } catch (err) { swallow(err, 'session/store.js:withLock:unlinkLock'); }
+    try { fs.closeSync(fd); } catch (err) { swallow(err, 'session/store withLock closeFd'); }
+    try { fs.unlinkSync(lock); } catch (err) { swallow(err, 'session/store withLock unlinkLock'); }
   }
 }
 
@@ -514,7 +514,7 @@ function compact(cwd, opts = {}) {
       }
       fs.renameSync(tmp, file);
     } finally {
-      try { fs.unlinkSync(tmp); } catch (err) { swallow(err, 'session/store.js:writeConfig:unlinkTmp'); }
+      try { fs.unlinkSync(tmp); } catch (err) { swallow(err, 'session/store writeConfig unlinkTmp'); }
     }
     return { action: 'compacted', sessions: old.size, removedEvents: removed, rollups: groups.size, keptEvents: kept };
   });
@@ -545,7 +545,7 @@ function inspect(cwd) {
   try { bytes = fs.statSync(file).size; } catch (_) { return { exists: false, path: file, bytes: 0, events: 0, corrupt: 0, unsupported: 0, sessions: 0, open: 0, rollups: 0 }; }
   const { sessions, rollups, corrupt, unsupported } = readSessions(cwd);
   let locked = false;
-  try { locked = Date.now() - fs.statSync(path.join(cwd, LOCK_FILE)).mtimeMs > LOCK_STALE_MS; } catch (err) { swallow(err, 'session/store.js:inspectStore:lockStat'); }
+  try { locked = Date.now() - fs.statSync(path.join(cwd, LOCK_FILE)).mtimeMs > LOCK_STALE_MS; } catch (err) { swallow(err, 'session/store inspectStore lockStat'); }
   return {
     exists: true, path: file, bytes, events: sessions.reduce((n, s) => n + s.events, 0),
     corrupt, unsupported, sessions: sessions.length, open: sessions.filter((s) => !s.ended).length,

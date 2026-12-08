@@ -38,10 +38,10 @@ function loadExtractor(name, cwd) {
   // Try repo-local src/extractors first (for projects that embed sigmap)
   const local = path.join(cwd, 'src', 'extractors', `${name}.js`);
   if (fs.existsSync(local)) {
-    try { return require(local); } catch (err) { swallow(err, 'eval/analyzer.js:loadExtractor:local'); }
+    try { return require(local); } catch (err) { swallow(err, 'eval/analyzer loadExtractor local'); }
   }
   // Then standard node resolution from the current package
-  try { return require(path.join(__dirname, '..', 'extractors', `${name}.js`)); } catch (err) { swallow(err, 'eval/analyzer.js:loadExtractor:pkg'); }
+  try { return require(path.join(__dirname, '..', 'extractors', `${name}.js`)); } catch (err) { swallow(err, 'eval/analyzer loadExtractor pkg'); }
   return null;
 }
 

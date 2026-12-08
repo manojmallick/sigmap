@@ -119,7 +119,7 @@ function createPlan(goal, cwd, config = {}) {
       if (untracked.length) impact.untracked = untracked;
     } catch (err) {
       // Graph build failed, continue without impact
-      swallow(err, 'plan/planner.js:plan:impact');
+      swallow(err, 'plan/planner plan impact');
     }
   }
 
@@ -135,7 +135,7 @@ function createPlan(goal, cwd, config = {}) {
     }
   } catch (err) {
     // Coverage index failed, continue without test info
-    swallow(err, 'plan/planner.js:plan:coverage');
+    swallow(err, 'plan/planner plan coverage');
   }
   const coveredFiles = Object.keys(relatedTests);
 

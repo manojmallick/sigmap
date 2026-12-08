@@ -45,7 +45,7 @@ function detectLanguages(cwd) {
     const pkg = JSON.parse(fs.readFileSync(path.join(cwd, 'package.json'), 'utf8'));
     const allDeps = { ...pkg.dependencies, ...pkg.devDependencies };
     if (allDeps.typescript) { weights.typescript = (weights.typescript || 0) + 2; }
-  } catch (err) { swallow(err, 'discovery/language-detector.js:detectLanguages:packageJson'); }
+  } catch (err) { swallow(err, 'discovery/language-detector detectLanguages packageJson'); }
 
   // Signal 3: file extension count (walk depth 3, capped at +5 per language)
   const extCount = {};

@@ -60,7 +60,7 @@ function matchesIgnore(relPath, patterns) {
       if (regex.test(relPath)) return true;
     } catch (err) {
       // Malformed bracket syntax or invalid regex — skip this pattern
-      swallow(err, 'util/ignore.js:matchesIgnore:regex');
+      swallow(err, 'util/ignore matchesIgnore regex');
     }
   }
   return false;

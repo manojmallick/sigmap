@@ -188,7 +188,7 @@ function reviewPr(changedFiles, cwd, opts = {}) {
           }
         }
       }
-    } catch (err) { swallow(err, 'review/review-pr.js:reviewPr:callGraph'); }
+    } catch (err) { swallow(err, 'review/review-pr reviewPr callGraph'); }
   }
 
   // 4. Scope drift: distinct top-level directories touched.

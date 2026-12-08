@@ -39,7 +39,7 @@ function codexConfiguredBytes(env, home) {
       const n = parseInt(m[1].replace(/_/g, ''), 10); // TOML allows 65_536
       if (n > 0) return n;
     }
-  } catch (err) { swallow(err, 'util/host-limits.js:codexConfiguredBytes'); }
+  } catch (err) { swallow(err, 'util/host-limits codexConfiguredBytes'); }
   return null;
 }
 

@@ -151,7 +151,7 @@ function _writeState(file, state, now) {
     const tmp = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify({ sessions: Object.fromEntries(entries) }), 'utf8');
     fs.renameSync(tmp, file);
-  } catch (err) { swallow(err, 'session/prefetch.js:writeState'); }
+  } catch (err) { swallow(err, 'session/prefetch writeState'); }
 }
 
 /**

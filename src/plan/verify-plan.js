@@ -41,7 +41,7 @@ const SECTION_END_RE = /^\s*(?:#{1,6}\s|(?:\*\*)?[A-Za-z][\w \t-]{0,40}(?:\*\*)?
 function _fileExists(cwd, ref) {
   const clean = ref.replace(/^\.\//, '');
   for (const c of [path.resolve(cwd, clean), path.resolve(cwd, ref)]) {
-    try { if (fs.existsSync(c)) return true; } catch (err) { swallow(err, 'plan/verify-plan.js:defaultFileExists'); }
+    try { if (fs.existsSync(c)) return true; } catch (err) { swallow(err, 'plan/verify-plan defaultFileExists'); }
   }
   return false;
 }

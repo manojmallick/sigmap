@@ -40,14 +40,14 @@ function buildGrounding(cwd, opts = {}) {
   try {
     const { buildSigIndex } = require('../retrieval/ranker');
     index = buildSigIndex(cwd);
-  } catch (err) { swallow(err, 'eval/llm-ablation.js:buildPrompt:sigIndex'); }
+  } catch (err) { swallow(err, 'eval/llm-ablation buildPrompt sigIndex'); }
 
   try {
     const { extractConventions } = require('../conventions/extract');
     const { renderConventionsBlock } = require('../conventions/inject');
     const files = index ? [...index.keys()] : [];
     parts.push(renderConventionsBlock(extractConventions(cwd, files)));
-  } catch (err) { swallow(err, 'eval/llm-ablation.js:buildPrompt:conventions'); }
+  } catch (err) { swallow(err, 'eval/llm-ablation buildPrompt conventions'); }
 
   if (index) {
     const lines = ['## Exact signatures (use these — do not invent symbols or paths)'];

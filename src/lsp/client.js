@@ -36,7 +36,7 @@ function parseFrames(raw) {
     const len = parseInt(m[1], 10);
     const body = buf.slice(m[0].length, m[0].length + len);
     if (Buffer.byteLength(body) < len) break;
-    try { msgs.push(JSON.parse(body)); } catch (err) { swallow(err, 'lsp/client.js:drainFrames:parse'); }
+    try { msgs.push(JSON.parse(body)); } catch (err) { swallow(err, 'lsp/client drainFrames parse'); }
     buf = buf.slice(m[0].length + len);
   }
   return msgs;

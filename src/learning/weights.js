@@ -65,7 +65,7 @@ function saveWeights(cwd, weights) {
   if (Object.keys(cleaned).length === 0) {
     try {
       if (fs.existsSync(outPath)) fs.unlinkSync(outPath);
-    } catch (err) { swallow(err, 'learning/weights.js:resetWeights'); }
+    } catch (err) { swallow(err, 'learning/weights resetWeights'); }
     return;
   }
 

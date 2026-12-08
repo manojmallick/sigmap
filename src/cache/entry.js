@@ -70,12 +70,12 @@ function indexSigsFor(filePath, content, sigs, config, precomputedDoc) {
     // a key pasted into a header comment must not reach the index. A scanner that
     // cannot run throws into the catch below and the line is simply omitted.
     if (doc) out = [redactSecrets([doc], filePath, config).sigs[0], ...sigs];
-  } catch (err) { swallow(err, 'cache/entry.js:buildEntry:moduleDoc'); }
+  } catch (err) { swallow(err, 'cache/entry buildEntry moduleDoc'); }
   if (config && config.terse) {
     try {
       const { encodeTerseSigs } = require('../format/terse');
       out = encodeTerseSigs(sigs);
-    } catch (err) { swallow(err, 'cache/entry.js:buildEntry:terse'); }
+    } catch (err) { swallow(err, 'cache/entry buildEntry terse'); }
   }
   return out;
 }
@@ -94,11 +94,11 @@ function entryConfig(cwd) {
   try {
     const parsed = JSON.parse(fs.readFileSync(path.join(cwd, 'gen-context.config.json'), 'utf8'));
     if (parsed && typeof parsed === 'object') raw = parsed;
-  } catch (err) { swallow(err, 'cache/entry.js:entryConfig:readConfig'); }
+  } catch (err) { swallow(err, 'cache/entry entryConfig readConfig'); }
   // A local `extends` supplies the base. A URL is not followed here: a hook that
   // runs on every agent write never goes to the network.
   if (typeof raw.extends === 'string' && !/^https?:\/\//.test(raw.extends)) {
-    try { raw = Object.assign({}, require('../config/loader').loadBaseConfig(raw.extends, cwd), raw); } catch (err) { swallow(err, 'cache/entry.js:entryConfig:loadBase'); }
+    try { raw = Object.assign({}, require('../config/loader').loadBaseConfig(raw.extends, cwd), raw); } catch (err) { swallow(err, 'cache/entry entryConfig loadBase'); }
   }
   const pick = (k) => (raw[k] !== undefined ? raw[k] : DEFAULTS[k]);
   return {

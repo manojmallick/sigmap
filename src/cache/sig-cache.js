@@ -58,7 +58,7 @@ function saveCache(cwd, currentVersion, cache) {
     fs.writeFileSync(cachePath(cwd), JSON.stringify(data), 'utf8');
   } catch (err) {
     // Non-fatal: cache save failure just means a full re-extract next run
-    swallow(err, 'cache/sig-cache.js:saveCache');
+    swallow(err, 'cache/sig-cache saveCache');
   }
 }
 
@@ -100,7 +100,7 @@ function updateCacheEntries(cache, extracted) {
     try {
       const mtime = fs.statSync(file).mtimeMs;
       cache.set(file, { mtime, sigs });
-    } catch (err) { swallow(err, 'cache/sig-cache.js:updateCacheEntries'); }
+    } catch (err) { swallow(err, 'cache/sig-cache updateCacheEntries'); }
   }
 }
 
@@ -122,7 +122,7 @@ function pruneMissing(cache) {
   for (const absPath of [...cache.keys()]) {
     try {
       if (fs.statSync(absPath).isFile()) continue;
-    } catch (err) { swallow(err, 'cache/sig-cache.js:pruneDeletedEntries'); }
+    } catch (err) { swallow(err, 'cache/sig-cache pruneDeletedEntries'); }
     cache.delete(absPath);
     removed++;
   }

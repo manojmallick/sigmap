@@ -29,7 +29,7 @@ function detectWorkspaces(cwd) {
         for (const entry of fs.readdirSync(resolved, { withFileTypes: true })) {
           if (entry.isDirectory()) dirs.push(path.join(resolved, entry.name));
         }
-      } catch (err) { swallow(err, 'workspace/detector.js:detectWorkspaces'); }
+      } catch (err) { swallow(err, 'workspace/detector detectWorkspaces'); }
     }
   }
 

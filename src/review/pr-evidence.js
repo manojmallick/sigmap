@@ -40,7 +40,7 @@ function buildPrEvidence(changedFiles, cwd, opts = {}) {
 
   let riskLabelFor = () => 'source';
   let findRelatedTests = () => [];
-  try { ({ riskLabelFor, findRelatedTests } = require('../evidence/pack')); } catch (err) { swallow(err, 'review/pr-evidence.js:pack'); }
+  try { ({ riskLabelFor, findRelatedTests } = require('../evidence/pack')); } catch (err) { swallow(err, 'review/pr-evidence pack'); }
   const { extractFile, langFor } = require('../extractors/dispatch');
 
   const depth = Number.isFinite(opts.depth) ? opts.depth : 2;
@@ -60,7 +60,7 @@ function buildPrEvidence(changedFiles, cwd, opts = {}) {
     try {
       const { analyzeImpact } = require('../graph/impact');
       impactByFile = new Map(analyzeImpact(srcPaths, cwd, { depth }).map((r) => [r.file, r.impact]));
-    } catch (err) { swallow(err, 'review/pr-evidence.js:analyzeImpact'); }
+    } catch (err) { swallow(err, 'review/pr-evidence analyzeImpact'); }
   }
 
   let allFiles = null; // built lazily, only when the store missed a file
@@ -82,7 +82,7 @@ function buildPrEvidence(changedFiles, cwd, opts = {}) {
     const deleted = f.status === 'D';
     let signatures = [];
     if (!deleted && langFor(f.path)) {
-      try { signatures = extractFile(f.path, fs.readFileSync(path.resolve(cwd, f.path), 'utf8')); } catch (err) { swallow(err, 'review/pr-evidence.js:extractFile'); }
+      try { signatures = extractFile(f.path, fs.readFileSync(path.resolve(cwd, f.path), 'utf8')); } catch (err) { swallow(err, 'review/pr-evidence extractFile'); }
     }
     const impact = impactByFile.get(f.path) || null;
     return {

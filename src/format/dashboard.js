@@ -141,9 +141,9 @@ function readBenchmarkTrend(cwd) {
             const v = toNumber(obj.hitAt5Pct);
             if (v !== null) values.push(v);
           }
-        } catch (err) { swallow(err, 'format/dashboard.js:readHistoricalHitRates:historyLine'); }
+        } catch (err) { swallow(err, 'format/dashboard readHistoricalHitRates historyLine'); }
       }
-    } catch (err) { swallow(err, 'format/dashboard.js:readHistoricalHitRates:historyFile'); }
+    } catch (err) { swallow(err, 'format/dashboard readHistoricalHitRates historyFile'); }
     if (values.length > 0) return values.slice(-30);
   }
 
@@ -172,7 +172,7 @@ function readBenchmarkTrend(cwd) {
         const nested = toNumber(obj && obj.metrics && obj.metrics.hitAt5);
         if (direct !== null) values.push(direct);
         else if (nested !== null) values.push(nested);
-      } catch (err) { swallow(err, 'format/dashboard.js:readHistoricalHitRates:jsonResult'); }
+      } catch (err) { swallow(err, 'format/dashboard readHistoricalHitRates jsonResult'); }
       continue;
     }
 
@@ -184,7 +184,7 @@ function readBenchmarkTrend(cwd) {
         const nested = toNumber(obj && obj.metrics && obj.metrics.hitAt5);
         if (direct !== null) values.push(direct);
         else if (nested !== null) values.push(nested);
-      } catch (err) { swallow(err, 'format/dashboard.js:readHistoricalHitRates:jsonlLine'); }
+      } catch (err) { swallow(err, 'format/dashboard readHistoricalHitRates jsonlLine'); }
     }
   }
 

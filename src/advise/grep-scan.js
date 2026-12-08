@@ -39,7 +39,7 @@ function gitignoreDirs(repoPath) {
       const m = line.match(/^\/?([A-Za-z0-9._-]+)\/?$/);
       if (m) dirs.add(m[1]);
     }
-  } catch (err) { swallow(err, 'advise/grep-scan.js:gitIgnoredDirs'); }
+  } catch (err) { swallow(err, 'advise/grep-scan gitIgnoredDirs'); }
   return dirs;
 }
 
@@ -63,9 +63,9 @@ function sigmapOutputs(repoPath) {
       try {
         const out = adapters.getAdapter(name).outputPath(repoPath);
         if (typeof out === 'string') written.add(String(path.isAbsolute(out) ? path.relative(repoPath, out) : out).replace(/\\/g, '/'));
-      } catch (err) { swallow(err, 'advise/grep-scan.js:sigmapOutputs:adapter'); }
+      } catch (err) { swallow(err, 'advise/grep-scan sigmapOutputs adapter'); }
     }
-  } catch (err) { swallow(err, 'advise/grep-scan.js:sigmapOutputs:adapters'); }
+  } catch (err) { swallow(err, 'advise/grep-scan sigmapOutputs adapters'); }
   return (rel) => rel === '.context' || rel.startsWith('.context/') || written.has(rel);
 }
 

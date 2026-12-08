@@ -55,7 +55,7 @@ function testRootDirs(cwd) {
   for (const root of TEST_ROOTS) {
     for (const name of names.filter((n) => n.toLowerCase() === root).sort()) {
       let isDir = false;
-      try { isDir = fs.statSync(path.join(cwd, name)).isDirectory(); } catch (err) { swallow(err, 'analysis/index-state.js:listRootDirs:stat'); }
+      try { isDir = fs.statSync(path.join(cwd, name)).isDirectory(); } catch (err) { swallow(err, 'analysis/index-state listRootDirs stat'); }
       if (isDir) out.push(name);
     }
   }
@@ -120,7 +120,7 @@ function declaredEntrypointPaths(cwd) {
       const rel = _norm(path.relative(cwd, path.resolve(cwd, ref)));
       if (rel && !rel.startsWith('..')) out.add(rel);
     }
-  } catch (err) { swallow(err, 'analysis/index-state.js:declaredEntrypoints'); }
+  } catch (err) { swallow(err, 'analysis/index-state declaredEntrypoints'); }
   return out;
 }
 
@@ -146,7 +146,7 @@ function augmentedReason(rel, ctx = {}) {
     // this cannot drift from `langFor`. A root-level file only qualifies when
     // the extractor claims it — `.` would otherwise match the whole repo root.
     let platformFor = null;
-    try { ({ platformFor } = require('../extractors/pipeline')); } catch (err) { swallow(err, 'analysis/index-state.js:classifyRole:pipeline'); }
+    try { ({ platformFor } = require('../extractors/pipeline')); } catch (err) { swallow(err, 'analysis/index-state classifyRole pipeline'); }
     if (platformFor && platformFor(r)) return 'ci';
   }
   return null;
@@ -245,7 +245,7 @@ function _contextMtime(cwd) {
     try {
       const m = fs.statSync(path.join(cwd, ...parts)).mtimeMs;
       if (m > newest) newest = m;
-    } catch (err) { swallow(err, 'analysis/index-state.js:contextMtime'); }
+    } catch (err) { swallow(err, 'analysis/index-state contextMtime'); }
   }
   return newest;
 }
@@ -279,7 +279,7 @@ function indexFreshness(cwd) {
         };
       }
     }
-  } catch (err) { swallow(err, 'analysis/index-state.js:indexFreshness:readLog'); }
+  } catch (err) { swallow(err, 'analysis/index-state indexFreshness readLog'); }
 
   // 2. The retrieval index — self-describing, written by every full run.
   try {
@@ -294,7 +294,7 @@ function indexFreshness(cwd) {
       files: data && data.files ? Object.keys(data.files).length : null,
       version: (data && data.sigmapVersion) || null,
     };
-  } catch (err) { swallow(err, 'analysis/index-state.js:indexFreshness:readIndex'); }
+  } catch (err) { swallow(err, 'analysis/index-state indexFreshness readIndex'); }
 
   // 3. The generated context file — mtime only.
   const ctx = _contextMtime(cwd);
@@ -344,7 +344,7 @@ function changedSince(cwd, config, sinceMs, covered) {
         try {
           const m = fs.statSync(full).mtimeMs;
           if (m > sinceMs && !isCovered(covered, cwd, full, m)) changed++;
-        } catch (err) { swallow(err, 'analysis/index-state.js:changedSince:stat'); }
+        } catch (err) { swallow(err, 'analysis/index-state changedSince stat'); }
       }
     }
   };
