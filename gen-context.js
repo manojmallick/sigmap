@@ -24,7 +24,7 @@ function __require(key) {
 
 // ── ./packages/adapters/claude ──
 __factories["./packages/adapters/claude"] = function(module, exports) {
-  
+
   /**
    * Claude adapter — appends to CLAUDE.md under a marker line.
    * Never overwrites human-written content above the marker.
@@ -158,12 +158,12 @@ __factories["./packages/adapters/claude"] = function(module, exports) {
   }
 
   module.exports = { name, format, outputPath, write };
-  
+
 };
 
 // ── ./packages/adapters/codex ──
 __factories["./packages/adapters/codex"] = function(module, exports) {
-  
+
   /**
    * Codex adapter — writes OpenAI-style context to AGENTS.md.
    *
@@ -240,12 +240,12 @@ __factories["./packages/adapters/codex"] = function(module, exports) {
   }
 
   module.exports = { name, format, outputPath, write, place };
-  
+
 };
 
 // ── ./packages/adapters/copilot ──
 __factories["./packages/adapters/copilot"] = function(module, exports) {
-  
+
   /**
    * Copilot adapter — writes to .github/copilot-instructions.md
    * GitHub Copilot reads this file automatically in every workspace.
@@ -334,12 +334,12 @@ __factories["./packages/adapters/copilot"] = function(module, exports) {
   }
 
   module.exports = { name, format, outputPath, write };
-  
+
 };
 
 // ── ./packages/adapters/cursor ──
 __factories["./packages/adapters/cursor"] = function(module, exports) {
-  
+
   /**
    * Cursor adapter — writes to .cursorrules
    * Cursor reads .cursorrules automatically in every workspace.
@@ -396,12 +396,12 @@ __factories["./packages/adapters/cursor"] = function(module, exports) {
   }
 
   module.exports = { name, format, outputPath };
-  
+
 };
 
 // ── ./packages/adapters/gemini ──
 __factories["./packages/adapters/gemini"] = function(module, exports) {
-  
+
   /**
    * Gemini adapter — formats context as a Gemini system instruction.
    * Use the output as the `system_instruction` field in a Gemini API request.
@@ -502,12 +502,12 @@ __factories["./packages/adapters/gemini"] = function(module, exports) {
   }
 
   module.exports = { name, format, outputPath, write };
-  
+
 };
 
 // ── ./packages/adapters/index ──
 __factories["./packages/adapters/index"] = function(module, exports) {
-  
+
   /**
    * packages/adapters/index.js
    * Central registry for all SigMap output adapters.
@@ -587,12 +587,12 @@ __factories["./packages/adapters/index"] = function(module, exports) {
   }
 
   module.exports = { getAdapter, listAdapters, adapt, outputsToAdapters };
-  
+
 };
 
 // ── ./packages/adapters/llm-full ──
 __factories["./packages/adapters/llm-full"] = function(module, exports) {
-  
+
   const path = require('path');
   const fs   = require('fs');
   module.exports = { name: 'llm-full', format, outputPath, write };
@@ -621,12 +621,12 @@ __factories["./packages/adapters/llm-full"] = function(module, exports) {
     opts = opts || {};
     fs.writeFileSync(outputPath(cwd), format(context, { ...opts, cwd }));
   }
-  
+
 };
 
 // ── ./packages/adapters/openai ──
 __factories["./packages/adapters/openai"] = function(module, exports) {
-  
+
   /**
    * OpenAI adapter — formats context as an OpenAI system message.
    * Use the output as the `content` field of a system role message.
@@ -700,12 +700,12 @@ __factories["./packages/adapters/openai"] = function(module, exports) {
   }
 
   module.exports = { name, format, outputPath };
-  
+
 };
 
 // ── ./packages/adapters/willow ──
 __factories["./packages/adapters/willow"] = function(module, exports) {
-  
+
   /**
    * Willow adapter — writes SigMap context to Willow MCP knowledge store.
    *
@@ -903,12 +903,12 @@ __factories["./packages/adapters/willow"] = function(module, exports) {
   }
 
   module.exports = { name, format, outputPath, write };
-  
+
 };
 
 // ── ./packages/adapters/windsurf ──
 __factories["./packages/adapters/windsurf"] = function(module, exports) {
-  
+
   /**
    * Windsurf adapter — writes to .windsurfrules
    * Windsurf reads .windsurfrules automatically in every workspace.
@@ -965,12 +965,12 @@ __factories["./packages/adapters/windsurf"] = function(module, exports) {
   }
 
   module.exports = { name, format, outputPath };
-  
+
 };
 
 // ── ./src/advise/advise ──
 __factories["./src/advise/advise"] = function(module, exports) {
-  
+
   /**
    * advise.js — `sigmap advise`: what SigMap can tell you about a project, offline, before you pick how an agent gets it.
    *
@@ -1191,12 +1191,12 @@ __factories["./src/advise/advise"] = function(module, exports) {
   }
 
   module.exports = { buildAdvice, formatAdvice, wilson, rankOf, inTop, headroomPoints, TOP, STUDY, MIN_QUESTIONS, DEFAULT_SINCE, DEFAULT_MAX };
-  
+
 };
 
 // ── ./src/advise/emit ──
 __factories["./src/advise/emit"] = function(module, exports) {
-  
+
   /**
    * emit.js — `sigmap advise --emit-root <dir>`: the inputs the paired agent harness reads, for THIS project.
    *
@@ -1298,12 +1298,12 @@ __factories["./src/advise/emit"] = function(module, exports) {
   }
 
   module.exports = { emitRoot, repoNameOf, languageOf, MARK };
-  
+
 };
 
 // ── ./src/advise/grep-scan ──
 __factories["./src/advise/grep-scan"] = function(module, exports) {
-  
+
   /**
    * grep-scan.js — the single-shot grep the honest benchmark compares SigMap with, for `sigmap advise`.
    *
@@ -1441,12 +1441,12 @@ __factories["./src/advise/grep-scan"] = function(module, exports) {
   }
 
   module.exports = { grepRank, sigmapOutputs, terms, SKIP_DIRS, MAX_FILE_BYTES };
-  
+
 };
 
 // ── ./src/advise/mine ──
 __factories["./src/advise/mine"] = function(module, exports) {
-  
+
   /**
    * mine.js — questions from a project's own git history, for `sigmap advise`.
    *
@@ -1556,12 +1556,12 @@ __factories["./src/advise/mine"] = function(module, exports) {
   }
 
   module.exports = { mineQuestions, resolveSince, cleanTitle, isSource, CODE, DEFAULT_SINCE, DEFAULT_MAX };
-  
+
 };
 
 // ── ./src/analysis/coverage-score ──
 __factories["./src/analysis/coverage-score"] = function(module, exports) {
-  
+
   /**
    * SigMap coverage scorer — v5.5.0
    *
@@ -1977,12 +1977,12 @@ __factories["./src/analysis/coverage-score"] = function(module, exports) {
   }
 
   module.exports = { coverageScore, coveragePct, indexedCoverage, formatCoverage, inContextFiles, outsideSrcDirs, repositoryCoverage, formatRepositoryCoverage, POPULATIONS, CODE_EXTS };
-  
+
 };
 
 // ── ./src/analysis/diagnostics ──
 __factories["./src/analysis/diagnostics"] = function(module, exports) {
-  
+
   /**
    * Diagnostic utilities for understanding file inclusion/exclusion decisions.
    *
@@ -2067,12 +2067,12 @@ __factories["./src/analysis/diagnostics"] = function(module, exports) {
     explainExclusion,
     estimateTokens,
   };
-  
+
 };
 
 // ── ./src/analysis/index-state ──
 __factories["./src/analysis/index-state"] = function(module, exports) {
-  
+
   /**
    * One definition of what the signature index holds, and of how old it is.
    *
@@ -2512,12 +2512,12 @@ __factories["./src/analysis/index-state"] = function(module, exports) {
     isCovered,
     liveIndexState,
   };
-  
+
 };
 
 // ── ./src/analysis/test-coverage ──
 __factories["./src/analysis/test-coverage"] = function(module, exports) {
-  
+
   /**
    * Test coverage by evidence: which test files exercise a given source file.
    * Shared by `--analyze` (its tested / untested column) and `plan` (the tests
@@ -2687,12 +2687,12 @@ __factories["./src/analysis/test-coverage"] = function(module, exports) {
   }
 
   module.exports = { buildTestCoverageIndex };
-  
+
 };
 
 // ── ./src/cache/entry ──
 __factories["./src/cache/entry"] = function(module, exports) {
-  
+
   /**
    * The index form of one file's signatures — the stages every writer shares (#926).
    *
@@ -2930,12 +2930,12 @@ __factories["./src/cache/entry"] = function(module, exports) {
   }
 
   module.exports = { redactSecrets, indexSigsFor, entryConfig, entrySigs, entryParts, indexLimit, capForIndex, splitForIndex, moreForIndex, EXTRACT_CEILING };
-  
+
 };
 
 // ── ./src/cache/extract-cache ──
 __factories["./src/cache/extract-cache"] = function(module, exports) {
-  
+
   /**
    * Content-hash extraction cache (#971): a re-run costs the files that changed.
    *
@@ -3155,12 +3155,12 @@ __factories["./src/cache/extract-cache"] = function(module, exports) {
   }
 
   module.exports = { SCHEMA, CACHE_REL, RACY_MS, contentHash, treeHash, fingerprint, open, sha1 };
-  
+
 };
 
 // ── ./src/cache/freshen ──
 __factories["./src/cache/freshen"] = function(module, exports) {
-  
+
   /**
    * Read-time self-heal (IMPL.md Layer 1, "safety net" tier).
    *
@@ -3322,12 +3322,12 @@ __factories["./src/cache/freshen"] = function(module, exports) {
   }
 
   module.exports = { freshen };
-  
+
 };
 
 // ── ./src/cache/overlay ──
 __factories["./src/cache/overlay"] = function(module, exports) {
-  
+
   /**
    * Live overlay (#926): what changed since the last full index, applied at read time.
    *
@@ -3546,12 +3546,12 @@ __factories["./src/cache/overlay"] = function(module, exports) {
     load, update, put, apply, pending, prune,
     readLive, writeLive,
   };
-  
+
 };
 
 // ── ./src/cache/sig-cache ──
 __factories["./src/cache/sig-cache"] = function(module, exports) {
-  
+
   /**
    * Incremental extraction cache (v6.1).
    *
@@ -3680,12 +3680,12 @@ __factories["./src/cache/sig-cache"] = function(module, exports) {
   }
 
   module.exports = { loadCache, saveCache, getChangedFiles, updateCacheEntries, pruneMissing };
-  
+
 };
 
 // ── ./src/cli/command-table ──
 __factories["./src/cli/command-table"] = function(module, exports) {
-  
+
   /**
    * The canonical CLI vocabulary (#848, closes #817).
    *
@@ -4001,12 +4001,12 @@ __factories["./src/cli/command-table"] = function(module, exports) {
     USAGE, FLAG_GATED, SECTIONS, DESC_COL, BARE_RUN_ALIASES,
     commandOf, flagsOf, commandNames, flagGated, flagsFor, usageLine, renderHelp,
   };
-  
+
 };
 
 // ── ./src/config/defaults ──
 __factories["./src/config/defaults"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -4319,12 +4319,12 @@ __factories["./src/config/defaults"] = function(module, exports) {
   };
 
   module.exports = { DEFAULTS };
-  
+
 };
 
 // ── ./src/config/loader ──
 __factories["./src/config/loader"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -4813,12 +4813,12 @@ __factories["./src/config/loader"] = function(module, exports) {
   }
 
   module.exports = { loadConfig, loadBaseConfig, checkBaseUrl };
-  
+
 };
 
 // ── ./src/config/models ──
 __factories["./src/config/models"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -5099,12 +5099,12 @@ __factories["./src/config/models"] = function(module, exports) {
     resolveProfile, lookup, tierModels, tierPriceRange, smallestRosterWindow, contextLimit,
     tokenBasis, profileAge, asOfLabel,
   };
-  
+
 };
 
 // ── ./src/config/tune ──
 __factories["./src/config/tune"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -5312,12 +5312,12 @@ __factories["./src/config/tune"] = function(module, exports) {
   }
 
   module.exports = { buildTuneProposal, applyTuneProposal, formatTuneProposal, JUNK_DIRS, TOKENS_PER_FILE };
-  
+
 };
 
 // ── ./src/conventions/ci ──
 __factories["./src/conventions/ci"] = function(module, exports) {
-  
+
   /**
    * Convention CI gate (IMPL.md §4 — `conventions --ci`).
    *
@@ -5364,12 +5364,12 @@ __factories["./src/conventions/ci"] = function(module, exports) {
   }
 
   module.exports = { ciGate, DEFAULT_MIN };
-  
+
 };
 
 // ── ./src/conventions/conflicts ──
 __factories["./src/conventions/conflicts"] = function(module, exports) {
-  
+
   /**
    * Convention conflict analysis (IMPL.md §4 / §5.3 — grounded codegen, Layer 3).
    *
@@ -5479,12 +5479,12 @@ __factories["./src/conventions/conflicts"] = function(module, exports) {
   }
 
   module.exports = { analyzeConflicts, toNamingStyle, renameSuggestion };
-  
+
 };
 
 // ── ./src/conventions/extract ──
 __factories["./src/conventions/extract"] = function(module, exports) {
-  
+
   /**
    * Convention extraction (IMPL.md Layer 3 — grounded code generation).
    *
@@ -5671,12 +5671,12 @@ __factories["./src/conventions/extract"] = function(module, exports) {
   }
 
   module.exports = { classifyNaming, scoreConvention, extractConventions };
-  
+
 };
 
 // ── ./src/conventions/fix ──
 __factories["./src/conventions/fix"] = function(module, exports) {
-  
+
   /**
    * Convention fix list (IMPL.md §4 — `conventions --fix`).
    *
@@ -5736,12 +5736,12 @@ __factories["./src/conventions/fix"] = function(module, exports) {
   }
 
   module.exports = { buildFixList };
-  
+
 };
 
 // ── ./src/conventions/inject ──
 __factories["./src/conventions/inject"] = function(module, exports) {
-  
+
   /**
    * CLAUDE.md convention injection (IMPL.md §7 Phase 2 / §8 step 5).
    *
@@ -5838,12 +5838,12 @@ __factories["./src/conventions/inject"] = function(module, exports) {
   }
 
   module.exports = { renderConventionsBlock, injectConventions, START, END };
-  
+
 };
 
 // ── ./src/conventions/report ──
 __factories["./src/conventions/report"] = function(module, exports) {
-  
+
   /**
    * Convention audit + trend (IMPL.md §4 — `conventions --report`).
    *
@@ -5917,12 +5917,12 @@ __factories["./src/conventions/report"] = function(module, exports) {
   }
 
   module.exports = { scoreReport, snapshot, overallScore };
-  
+
 };
 
 // ── ./src/conventions/update ──
 __factories["./src/conventions/update"] = function(module, exports) {
-  
+
   /**
    * Convention incremental rescan (IMPL.md §4 — `conventions --update`).
    *
@@ -5967,12 +5967,12 @@ __factories["./src/conventions/update"] = function(module, exports) {
   }
 
   module.exports = { changedSince, planUpdate };
-  
+
 };
 
 // ── ./src/create/orchestrate ──
 __factories["./src/create/orchestrate"] = function(module, exports) {
-  
+
   /**
    * create orchestrator (IMPL.md §6.2 — the capstone of the grounded-creation loop).
    *
@@ -6090,12 +6090,12 @@ __factories["./src/create/orchestrate"] = function(module, exports) {
   }
 
   module.exports = { orchestrate, TOTAL, STAGE_NEEDS };
-  
+
 };
 
 // ── ./src/daemon/daemon ──
 __factories["./src/daemon/daemon"] = function(module, exports) {
-  
+
   /**
    * Detached watch daemon (D1).
    *
@@ -6227,12 +6227,12 @@ __factories["./src/daemon/daemon"] = function(module, exports) {
     removePidFile(cwd);
     return { status: 'stopped', pid };
   }
-  
+
 };
 
 // ── ./src/deps/inventory ──
 __factories["./src/deps/inventory"] = function(module, exports) {
-  
+
   /**
    * Dependency inventory (#2a, v8.50).
    *
@@ -7005,12 +7005,12 @@ __factories["./src/deps/inventory"] = function(module, exports) {
     MANIFESTS,
     MAX_DEPS_PER_MANIFEST,
   };
-  
+
 };
 
 // ── ./src/deps/sbom ──
 __factories["./src/deps/sbom"] = function(module, exports) {
-  
+
   /**
    * CycloneDX SBOM export (#2c', v8.50).
    *
@@ -7276,12 +7276,12 @@ __factories["./src/deps/sbom"] = function(module, exports) {
     SPEC_VERSION,
     PURL_TYPE,
   };
-  
+
 };
 
 // ── ./src/discovery/framework-detector ──
 __factories["./src/discovery/framework-detector"] = function(module, exports) {
-  
+
   const fs   = require('fs');
   const path = require('path');
   const { REGISTRY } = __require('./src/discovery/source-root-registry');
@@ -7379,12 +7379,12 @@ __factories["./src/discovery/framework-detector"] = function(module, exports) {
 
   // `_walkNames` is exported for the test that holds it to the per-name walk it replaced.
   module.exports = { detectFrameworks, _walkNames };
-  
+
 };
 
 // ── ./src/discovery/language-detector ──
 __factories["./src/discovery/language-detector"] = function(module, exports) {
-  
+
   const fs   = require('fs');
   const path = require('path');
   const { REGISTRY } = __require('./src/discovery/source-root-registry');
@@ -7463,12 +7463,12 @@ __factories["./src/discovery/language-detector"] = function(module, exports) {
       }
     }
   }
-  
+
 };
 
 // ── ./src/discovery/monorepo ──
 __factories["./src/discovery/monorepo"] = function(module, exports) {
-  
+
   /**
    * monorepo.js — the single monorepo verdict, with its evidence.
    *
@@ -7617,12 +7617,12 @@ __factories["./src/discovery/monorepo"] = function(module, exports) {
     PKG_MANIFESTS,
     MIN_LAYOUT_PACKAGES,
   };
-  
+
 };
 
 // ── ./src/discovery/r-manifest ──
 __factories["./src/discovery/r-manifest"] = function(module, exports) {
-  
+
   /**
    * Parsers for R package manifest files (DESCRIPTION + NAMESPACE).
    *
@@ -7797,12 +7797,12 @@ __factories["./src/discovery/r-manifest"] = function(module, exports) {
   }
 
   module.exports = { readDescription, readNamespace, collectLocalDefs };
-  
+
 };
 
 // ── ./src/discovery/sigmapignore ──
 __factories["./src/discovery/sigmapignore"] = function(module, exports) {
-  
+
   const fs   = require('fs');
   const path = require('path');
 
@@ -7830,12 +7830,12 @@ __factories["./src/discovery/sigmapignore"] = function(module, exports) {
     }
     return false;
   }
-  
+
 };
 
 // ── ./src/discovery/source-root-registry ──
 __factories["./src/discovery/source-root-registry"] = function(module, exports) {
-  
+
   const REGISTRY = {
     javascript: {
       manifestFiles: ['package.json'],
@@ -8045,12 +8045,12 @@ __factories["./src/discovery/source-root-registry"] = function(module, exports) 
   };
 
   module.exports = { REGISTRY };
-  
+
 };
 
 // ── ./src/discovery/source-root-resolver ──
 __factories["./src/discovery/source-root-resolver"] = function(module, exports) {
-  
+
   const fs   = require('fs');
   const path = require('path');
   const { REGISTRY }              = __require('./src/discovery/source-root-registry');
@@ -8506,12 +8506,12 @@ __factories["./src/discovery/source-root-resolver"] = function(module, exports) 
     if (languages.length > 0 && scoredCount > 0) return 'medium';
     return 'low';
   }
-  
+
 };
 
 // ── ./src/discovery/source-root-scorer ──
 __factories["./src/discovery/source-root-scorer"] = function(module, exports) {
-  
+
   const fs   = require('fs');
   const path = require('path');
   const { git } = __require('./src/util/git');
@@ -8678,12 +8678,12 @@ __factories["./src/discovery/source-root-scorer"] = function(module, exports) {
   }
 
   module.exports = { scoreCandidate, countTreeCode, sourceFileCountFor, getRecentlyChangedDirs, ROOT_ENTRYPOINTS, JVM_PATH_PATTERN, CODE_EXTS, AUTO_SKIP, PENALTY_DIRS };
-  
+
 };
 
 // ── ./src/doctor/diagnose ──
 __factories["./src/doctor/diagnose"] = function(module, exports) {
-  
+
   /**
    * sigmap doctor (v8.0 E3).
    *
@@ -9212,12 +9212,12 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
   }
 
   module.exports = { diagnose, formatDoctor, formatDoctorJSON };
-  
+
 };
 
 // ── ./src/eval/analyzer ──
 __factories["./src/eval/analyzer"] = function(module, exports) {
-  
+
   /**
    * SigMap file analyzer — per-file diagnostic statistics.
    * Zero npm dependencies.
@@ -9400,12 +9400,12 @@ __factories["./src/eval/analyzer"] = function(module, exports) {
   }
 
   module.exports = { analyzeFiles, formatAnalysisTable, formatAnalysisJSON };
-  
+
 };
 
 // ── ./src/eval/corpus ──
 __factories["./src/eval/corpus"] = function(module, exports) {
-  
+
   /**
    * Task-corpus hygiene (A3, v8.22 "Hard Corpus").
    *
@@ -9487,12 +9487,12 @@ __factories["./src/eval/corpus"] = function(module, exports) {
   }
 
   module.exports = { basenameTokens, queryLeakage, validateTasks, sizeBucket, BUCKET_LIMITS };
-  
+
 };
 
 // ── ./src/eval/llm-ablation ──
 __factories["./src/eval/llm-ablation"] = function(module, exports) {
-  
+
   /**
    * LLM A/B hallucination ablation (IMPL.md §9) — the honest measurement.
    *
@@ -9659,12 +9659,12 @@ __factories["./src/eval/llm-ablation"] = function(module, exports) {
   }
 
   module.exports = { buildGrounding, scoreAnswer, scoreAnswerDetail, runAblation, aggregateRuns };
-  
+
 };
 
 // ── ./src/eval/runner ──
 __factories["./src/eval/runner"] = function(module, exports) {
-  
+
   /**
    * SigMap benchmark runner.
    * Zero npm dependencies.
@@ -9950,12 +9950,12 @@ __factories["./src/eval/runner"] = function(module, exports) {
   }
 
   module.exports = { run, rank, loadTasks, buildSigIndex, formatTable, formatMetrics, tokenize, bodyWordsOn };
-  
+
 };
 
 // ── ./src/eval/scorer ──
 __factories["./src/eval/scorer"] = function(module, exports) {
-  
+
   /**
    * SigMap evaluation scorer.
    * Zero npm dependencies.
@@ -10080,12 +10080,12 @@ __factories["./src/eval/scorer"] = function(module, exports) {
   }
 
   module.exports = { hitAtK, reciprocalRank, precisionAtK, aggregate, firstRank };
-  
+
 };
 
 // ── ./src/eval/usefulness-scorer ──
 __factories["./src/eval/usefulness-scorer"] = function(module, exports) {
-  
+
   module.exports = { scoreUsefulness, computeUsefulnessStats };
 
   /**
@@ -10150,12 +10150,12 @@ __factories["./src/eval/usefulness-scorer"] = function(module, exports) {
       average_usefulness_score: count > 0 ? (totalScore / count).toFixed(3) : 0
     };
   }
-  
+
 };
 
 // ── ./src/evidence/pack ──
 __factories["./src/evidence/pack"] = function(module, exports) {
-  
+
   /**
    * Evidence Pack v2 (v8.0 E1; schema v2 adds a published schema URL, per-file
    * multi-factor risk labels, measured test-discovery provenance, and generator
@@ -10533,12 +10533,12 @@ __factories["./src/evidence/pack"] = function(module, exports) {
     SCHEMA_URL,
     TEST_DISCOVERY,
   };
-  
+
 };
 
 // ── ./src/extractors/astro ──
 __factories["./src/extractors/astro"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
   const typescript = __require('./src/extractors/typescript');
 
@@ -10618,12 +10618,12 @@ __factories["./src/extractors/astro"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/component-surface ──
 __factories["./src/extractors/component-surface"] = function(module, exports) {
-  
+
   const { readBalanced } = __require('./src/extractors/scan');
 
   // Web-component surface for the TS/JS extractors (#537). The class extractor
@@ -10718,12 +10718,12 @@ __factories["./src/extractors/component-surface"] = function(module, exports) {
   }
 
   module.exports = { scanComponentMarkers, markersForClass, componentMembers };
-  
+
 };
 
 // ── ./src/extractors/coverage ──
 __factories["./src/extractors/coverage"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const path = require('path');
 
@@ -10801,12 +10801,12 @@ __factories["./src/extractors/coverage"] = function(module, exports) {
   }
 
   module.exports = { buildTestIndex, isTested };
-  
+
 };
 
 // ── ./src/extractors/cpp ──
 __factories["./src/extractors/cpp"] = function(module, exports) {
-  
+
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
   const { stripComments, maskCode } = __require('./src/extractors/scan');
   const { withAnchor } = __require('./src/extractors/line-anchor');
@@ -11545,12 +11545,12 @@ __factories["./src/extractors/cpp"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/csharp ──
 __factories["./src/extractors/csharp"] = function(module, exports) {
-  
+
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
   const { stripComments, maskCode, readBalanced } = __require('./src/extractors/scan');
@@ -11707,12 +11707,12 @@ __factories["./src/extractors/csharp"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/css ──
 __factories["./src/extractors/css"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
@@ -11786,12 +11786,12 @@ __factories["./src/extractors/css"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/dart ──
 __factories["./src/extractors/dart"] = function(module, exports) {
-  
+
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
   const { stripComments, maskCode, readBalanced } = __require('./src/extractors/scan');
@@ -11925,12 +11925,12 @@ __factories["./src/extractors/dart"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/deps ──
 __factories["./src/extractors/deps"] = function(module, exports) {
-  
+
   /**
    * Extract import dependencies from Python and TypeScript/JavaScript files.
    * Returns compact dependency arrays for the dep-map section of the context output.
@@ -12121,12 +12121,12 @@ __factories["./src/extractors/deps"] = function(module, exports) {
   }
 
   module.exports = { extractPythonDeps, extractTSDeps, extractJavaDeps, extractRDeps, extractLuaDeps, extractElixirDeps, buildReverseDepMap };
-  
+
 };
 
 // ── ./src/extractors/dispatch ──
 __factories["./src/extractors/dispatch"] = function(module, exports) {
-  
+
   const fs = require('fs');
 
   /**
@@ -12300,12 +12300,12 @@ __factories["./src/extractors/dispatch"] = function(module, exports) {
   }
 
   module.exports = { extractFile, langFor, EXT_MAP, LANGUAGES };
-  
+
 };
 
 // ── ./src/extractors/dockerfile ──
 __factories["./src/extractors/dockerfile"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
@@ -12359,12 +12359,12 @@ __factories["./src/extractors/dockerfile"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/elixir ──
 __factories["./src/extractors/elixir"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling discloses what it drops rather than truncating silently (#576).
@@ -12504,12 +12504,12 @@ __factories["./src/extractors/elixir"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/gdscript ──
 __factories["./src/extractors/gdscript"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
@@ -12649,12 +12649,12 @@ __factories["./src/extractors/gdscript"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/generic ──
 __factories["./src/extractors/generic"] = function(module, exports) {
-  
+
   module.exports = { extract };
 
   const PATTERNS = [
@@ -12680,12 +12680,12 @@ __factories["./src/extractors/generic"] = function(module, exports) {
     }
     return results;
   }
-  
+
 };
 
 // ── ./src/extractors/go ──
 __factories["./src/extractors/go"] = function(module, exports) {
-  
+
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { stripComments, maskCode, readBalanced } = __require('./src/extractors/scan');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
@@ -12857,12 +12857,12 @@ __factories["./src/extractors/go"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/graphql ──
 __factories["./src/extractors/graphql"] = function(module, exports) {
-  
+
   /**
    * Extract signatures from GraphQL schema / operation files.
    * Captures type, interface, enum, input, union, scalar, query, mutation,
@@ -12927,12 +12927,12 @@ __factories["./src/extractors/graphql"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/html ──
 __factories["./src/extractors/html"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
@@ -12976,12 +12976,12 @@ __factories["./src/extractors/html"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/java ──
 __factories["./src/extractors/java"] = function(module, exports) {
-  
+
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { stripComments, maskCode, readBalanced } = __require('./src/extractors/scan');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
@@ -13240,12 +13240,12 @@ __factories["./src/extractors/java"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/javascript ──
 __factories["./src/extractors/javascript"] = function(module, exports) {
-  
+
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
   const { stripComments, maskCode, readBalanced } = __require('./src/extractors/scan');
@@ -13612,12 +13612,12 @@ __factories["./src/extractors/javascript"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/kotlin ──
 __factories["./src/extractors/kotlin"] = function(module, exports) {
-  
+
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
   const { stripComments, maskCode, readBalanced } = __require('./src/extractors/scan');
@@ -13919,12 +13919,12 @@ __factories["./src/extractors/kotlin"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/line-anchor ──
 __factories["./src/extractors/line-anchor"] = function(module, exports) {
-  
+
   /**
    * Line-anchor helpers for Surgical Context (v6.11.0).
    *
@@ -13975,12 +13975,12 @@ __factories["./src/extractors/line-anchor"] = function(module, exports) {
   }
 
   module.exports = { lineAt, anchor, withAnchor };
-  
+
 };
 
 // ── ./src/extractors/lsp_symbols ──
 __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const path = require('path');
   const crypto = require('crypto');
@@ -14205,12 +14205,12 @@ __factories["./src/extractors/lsp_symbols"] = function(module, exports) {
   }
 
   module.exports = { extractViaLsp, serverFor, acceptLabel, toolchainLabels, DEFAULT_SERVERS };
-  
+
 };
 
 // ── ./src/extractors/lua ──
 __factories["./src/extractors/lua"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling discloses what it drops rather than truncating silently (#583).
@@ -14361,12 +14361,12 @@ __factories["./src/extractors/lua"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/markdown ──
 __factories["./src/extractors/markdown"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling discloses what it drops rather than truncating silently (#583).
@@ -14400,12 +14400,12 @@ __factories["./src/extractors/markdown"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/objc ──
 __factories["./src/extractors/objc"] = function(module, exports) {
-  
+
   /**
    * Objective-C / Objective-C++ Tier 2 Extractor (anchored regex)
    *
@@ -14935,12 +14935,12 @@ __factories["./src/extractors/objc"] = function(module, exports) {
     MEMBER_LIMIT,
     PER_FILE_LIMIT,
   };
-  
+
 };
 
 // ── ./src/extractors/patterns ──
 __factories["./src/extractors/patterns"] = function(module, exports) {
-  
+
   /**
    * Phase D: Cross-module pattern inference and architectural detection.
    * Identifies DI patterns, service/repo layers, circular deps, type linkage, and unsafe patterns.
@@ -15074,12 +15074,12 @@ __factories["./src/extractors/patterns"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/php ──
 __factories["./src/extractors/php"] = function(module, exports) {
-  
+
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
   const { readBalanced } = __require('./src/extractors/scan');
@@ -15317,12 +15317,12 @@ __factories["./src/extractors/php"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/pipeline ──
 __factories["./src/extractors/pipeline"] = function(module, exports) {
-  
+
   /**
    * CI / pipeline extractor (#3, v8.50).
    *
@@ -16139,12 +16139,12 @@ __factories["./src/extractors/pipeline"] = function(module, exports) {
   }
 
   module.exports = { extract, platformFor, sniffPlatform, scanYaml, PER_FILE_LIMIT };
-  
+
 };
 
 // ── ./src/extractors/powershell ──
 __factories["./src/extractors/powershell"] = function(module, exports) {
-  
+
   /**
    * PowerShell extractor (Tier 2, Issue #840).
    *
@@ -16805,12 +16805,12 @@ __factories["./src/extractors/powershell"] = function(module, exports) {
   }
 
   module.exports = { extract, maskPs };
-  
+
 };
 
 // ── ./src/extractors/prdiff ──
 __factories["./src/extractors/prdiff"] = function(module, exports) {
-  
+
   /**
    * Compare signature arrays and produce compact diff markers.
    * @param {string[]} baseSigs
@@ -16879,12 +16879,12 @@ __factories["./src/extractors/prdiff"] = function(module, exports) {
   }
 
   module.exports = { diffSignatures, extractName };
-  
+
 };
 
 // ── ./src/extractors/properties ──
 __factories["./src/extractors/properties"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling discloses what it drops rather than truncating silently (#583).
@@ -16925,12 +16925,12 @@ __factories["./src/extractors/properties"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/protobuf ──
 __factories["./src/extractors/protobuf"] = function(module, exports) {
-  
+
   /**
    * Extract signatures from Protocol Buffer (.proto) files.
    * Captures message, enum, service, rpc, oneof, extend definitions.
@@ -16992,12 +16992,12 @@ __factories["./src/extractors/protobuf"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/python ──
 __factories["./src/extractors/python"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const path = require('path');
   const { lineAt } = __require('./src/extractors/line-anchor');
@@ -17528,12 +17528,12 @@ __factories["./src/extractors/python"] = function(module, exports) {
   }
 
   module.exports = { extract, tryNativeExtract, resolvePythonAstScript, prefetch, toolchainLabel, tierId, wasDegraded, restoreToolchain };
-  
+
 };
 
 // ── ./src/extractors/python_dataclass ──
 __factories["./src/extractors/python_dataclass"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   /**
@@ -17611,12 +17611,12 @@ __factories["./src/extractors/python_dataclass"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/r ──
 __factories["./src/extractors/r"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
@@ -17890,12 +17890,12 @@ __factories["./src/extractors/r"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/ruby ──
 __factories["./src/extractors/ruby"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
   const { readBalanced } = __require('./src/extractors/scan');
   const { withAnchor } = __require('./src/extractors/line-anchor');
@@ -18297,12 +18297,12 @@ __factories["./src/extractors/ruby"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/rust ──
 __factories["./src/extractors/rust"] = function(module, exports) {
-  
+
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
   const { stripComments, maskCode, readBalanced } = __require('./src/extractors/scan');
@@ -18512,12 +18512,12 @@ __factories["./src/extractors/rust"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/scala ──
 __factories["./src/extractors/scala"] = function(module, exports) {
-  
+
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
   const { stripComments, maskCode, readBalanced } = __require('./src/extractors/scan');
@@ -18809,12 +18809,12 @@ __factories["./src/extractors/scala"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/scan ──
 __factories["./src/extractors/scan"] = function(module, exports) {
-  
+
   /**
    * Shared tokenizer-grade scanning core (G4 increment 1, #526).
    *
@@ -19055,12 +19055,12 @@ __factories["./src/extractors/scan"] = function(module, exports) {
   }
 
   module.exports = { stripComments, maskCode, maskStrings, readBalanced };
-  
+
 };
 
 // ── ./src/extractors/scip_symbols ──
 __factories["./src/extractors/scip_symbols"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const path = require('path');
   const { parseIndex } = __require('./src/scip/reader');
@@ -19173,12 +19173,12 @@ __factories["./src/extractors/scip_symbols"] = function(module, exports) {
   }
 
   module.exports = { extractViaScip, acceptLabel, toolchainLabels };
-  
+
 };
 
 // ── ./src/extractors/shell ──
 __factories["./src/extractors/shell"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
@@ -19226,12 +19226,12 @@ __factories["./src/extractors/shell"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/sql ──
 __factories["./src/extractors/sql"] = function(module, exports) {
-  
+
   /**
    * Extract signatures from SQL source files.
    * Captures CREATE TABLE, VIEW, INDEX, FUNCTION, PROCEDURE, TRIGGER, TYPE, SEQUENCE.
@@ -19323,12 +19323,12 @@ __factories["./src/extractors/sql"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/svelte ──
 __factories["./src/extractors/svelte"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
@@ -19391,12 +19391,12 @@ __factories["./src/extractors/svelte"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/swift ──
 __factories["./src/extractors/swift"] = function(module, exports) {
-  
+
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
   const { stripComments, maskCode, readBalanced } = __require('./src/extractors/scan');
@@ -19604,12 +19604,12 @@ __factories["./src/extractors/swift"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/terraform ──
 __factories["./src/extractors/terraform"] = function(module, exports) {
-  
+
   /**
    * Extract signatures from Terraform (.tf / .tfvars) configuration files.
    * Captures resource, data, module, variable, output, locals, provider,
@@ -19682,12 +19682,12 @@ __factories["./src/extractors/terraform"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/todos ──
 __factories["./src/extractors/todos"] = function(module, exports) {
-  
+
   const { maskStrings } = __require('./src/extractors/scan');
 
   /**
@@ -19749,12 +19749,12 @@ __factories["./src/extractors/todos"] = function(module, exports) {
   }
 
   module.exports = { extractTodos };
-  
+
 };
 
 // ── ./src/extractors/toml ──
 __factories["./src/extractors/toml"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling discloses what it drops rather than truncating silently (#583).
@@ -19800,12 +19800,12 @@ __factories["./src/extractors/toml"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/typescript ──
 __factories["./src/extractors/typescript"] = function(module, exports) {
-  
+
   const { lineAt, withAnchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
   const { stripComments, maskCode, readBalanced } = __require('./src/extractors/scan');
@@ -20337,12 +20337,12 @@ __factories["./src/extractors/typescript"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/typescript_native ──
 __factories["./src/extractors/typescript_native"] = function(module, exports) {
-  
+
   const path = require('path');
   const { anchor } = __require('./src/extractors/line-anchor');
   const { capWithNotice, capMembersWithNotice } = __require('./src/util/truncate');
@@ -20531,12 +20531,12 @@ __factories["./src/extractors/typescript_native"] = function(module, exports) {
   }
 
   module.exports = { extract, resolveRepoTypescript };
-  
+
 };
 
 // ── ./src/extractors/typescript_react ──
 __factories["./src/extractors/typescript_react"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling discloses what it drops rather than truncating silently (#583).
@@ -20600,12 +20600,12 @@ __factories["./src/extractors/typescript_react"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/vue_sfc ──
 __factories["./src/extractors/vue_sfc"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   /**
@@ -20705,12 +20705,12 @@ __factories["./src/extractors/vue_sfc"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/xml ──
 __factories["./src/extractors/xml"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   /**
@@ -20757,12 +20757,12 @@ __factories["./src/extractors/xml"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/extractors/yaml ──
 __factories["./src/extractors/yaml"] = function(module, exports) {
-  
+
   const { capWithNotice } = __require('./src/util/truncate');
 
   // Ceiling sits above the default `maxSigsPerFile` so the configured budget
@@ -20838,12 +20838,12 @@ __factories["./src/extractors/yaml"] = function(module, exports) {
   }
 
   module.exports = { extract };
-  
+
 };
 
 // ── ./src/format/ask-output ──
 __factories["./src/format/ask-output"] = function(module, exports) {
-  
+
   /**
    * Default `sigmap ask` output (#966, from #879): the answer first, then as little
    * metadata as it takes to audit it.
@@ -20977,12 +20977,12 @@ __factories["./src/format/ask-output"] = function(module, exports) {
   }
 
   module.exports = { NO_MATCH_HINT, riskLevel, roundScore, formatRankedList, formatSummary, formatSourceStatus, selectionRisk, formatHeadsUp };
-  
+
 };
 
 // ── ./src/format/benchmark-report ──
 __factories["./src/format/benchmark-report"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const path = require('path');
 
@@ -21424,12 +21424,12 @@ __factories["./src/format/benchmark-report"] = function(module, exports) {
     generateBenchmarkReportHtml,
     writeBenchmarkReport,
   };
-  
+
 };
 
 // ── ./src/format/cache ──
 __factories["./src/format/cache"] = function(module, exports) {
-  
+
   /**
    * Format context output for Anthropic prompt cache API.
    *
@@ -21486,12 +21486,12 @@ __factories["./src/format/cache"] = function(module, exports) {
   }
 
   module.exports = { formatCache, formatCachePayload };
-  
+
 };
 
 // ── ./src/format/cache-layout ──
 __factories["./src/format/cache-layout"] = function(module, exports) {
-  
+
   /**
    * Cache-stable context layout (#683).
    *
@@ -21657,12 +21657,12 @@ __factories["./src/format/cache-layout"] = function(module, exports) {
     VOLATILE_MARKER, LAYOUTS, DEFAULT_LAYOUT, CACHE_TTLS, DEFAULT_TTL, BORDERLINE_BAND,
     resolveLayout, resolveTtl, splitVolatile, cacheControl, buildSystemBlocks, fitCheck, formatFit,
   };
-  
+
 };
 
 // ── ./src/format/dashboard ──
 __factories["./src/format/dashboard"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const path = require('path');
   const { readLog } = __require('./src/tracking/logger');
@@ -22265,12 +22265,12 @@ __factories["./src/format/dashboard"] = function(module, exports) {
   }
 
   module.exports = { generateDashboardHtml, renderHistoryCharts, computeExtractorCoverage, percentile, overBudgetStreak };
-  
+
 };
 
 // ── ./src/format/gain-terminal ──
 __factories["./src/format/gain-terminal"] = function(module, exports) {
-  
+
   /**
    * SigMap `gain` — terminal renderer.
    *
@@ -22475,12 +22475,12 @@ __factories["./src/format/gain-terminal"] = function(module, exports) {
     // exported for tests
     humanTokens, fmtUSD, fmtDuration, fmtPct,
   };
-  
+
 };
 
 // ── ./src/format/llm-txt ──
 __factories["./src/format/llm-txt"] = function(module, exports) {
-  
+
   const path = require('path');
   module.exports = { format, outputPath };
 
@@ -22508,12 +22508,12 @@ __factories["./src/format/llm-txt"] = function(module, exports) {
       `Generated: ${new Date().toISOString()} | SigMap v${version}`,
     ].join('\n');
   }
-  
+
 };
 
 // ── ./src/format/llms-txt ──
 __factories["./src/format/llms-txt"] = function(module, exports) {
-  
+
   const path = require('path');
   const fs   = require('fs');
   const { tryGit } = __require('./src/util/git');
@@ -22582,12 +22582,12 @@ __factories["./src/format/llms-txt"] = function(module, exports) {
 
     return lines.join('\n');
   }
-  
+
 };
 
 // ── ./src/format/terse ──
 __factories["./src/format/terse"] = function(module, exports) {
-  
+
   /**
    * Terse signature encoder (D7).
    *
@@ -22672,12 +22672,12 @@ __factories["./src/format/terse"] = function(module, exports) {
   }
 
   module.exports = { encodeTerseSig, encodeTerseSigs, measureTerse, splitAnchor };
-  
+
 };
 
 // ── ./src/format/usage-guidance ──
 __factories["./src/format/usage-guidance"] = function(module, exports) {
-  
+
   /**
    * Canonical "how to use SigMap" guidance block (v6.16/v7.0).
    *
@@ -22719,12 +22719,12 @@ __factories["./src/format/usage-guidance"] = function(module, exports) {
   }
 
   module.exports = { usageBlock };
-  
+
 };
 
 // ── ./src/format/verify-report ──
 __factories["./src/format/verify-report"] = function(module, exports) {
-  
+
   /**
    * Hallucination Guard report view (Surface A, v6.15.0).
    *
@@ -22918,12 +22918,12 @@ __factories["./src/format/verify-report"] = function(module, exports) {
   }
 
   module.exports = { renderReportHtml, renderReportMarkdown, escapeHtml };
-  
+
 };
 
 // ── ./src/graph/blast-radius ──
 __factories["./src/graph/blast-radius"] = function(module, exports) {
-  
+
   /**
    * Method-level blast-radius scoring (GR2).
    *
@@ -23054,12 +23054,12 @@ __factories["./src/graph/blast-radius"] = function(module, exports) {
   }
 
   module.exports = { methodBlastRadius, tierFor, DIRECT_WEIGHT, TRANSITIVE_WEIGHT };
-  
+
 };
 
 // ── ./src/graph/builder ──
 __factories["./src/graph/builder"] = function(module, exports) {
-  
+
   /**
    * Dependency graph builder (v2.5).
    *
@@ -23812,12 +23812,12 @@ __factories["./src/graph/builder"] = function(module, exports) {
   }
 
   module.exports = { build, buildFromCwd, buildRankingGraph, extractFileDeps, normalizePath, loadAliasMap, resolveAlias, _configuredSrcDirs, DEFAULT_SRC_DIRS, DEFAULT_WALK_DEPTH, GRAPH_FAMILIES, GRAPH_EXTS, LEGACY_FAMILIES, LEGACY_EXTS };
-  
+
 };
 
 // ── ./src/graph/call-graph ──
 __factories["./src/graph/call-graph"] = function(module, exports) {
-  
+
   /**
    * Method/caller-level call-graph (D4 v1, languages expanded in GR1).
    *
@@ -24332,12 +24332,12 @@ __factories["./src/graph/call-graph"] = function(module, exports) {
     extractDefs, maskJs, maskPy, maskRust,
     CALL_GRAPH_FAMILIES, CALL_GRAPH_EXTS,
   };
-  
+
 };
 
 // ── ./src/graph/call-graph-calls ──
 __factories["./src/graph/call-graph-calls"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const path = require('path');
   const { CALL_GRAPH_EXTS, DECL_RE, DEFAULT_WALK_DEPTH, JVM_KEYWORDS, NON_CALL } = __require('./src/graph/call-graph-lang');
@@ -24420,12 +24420,12 @@ __factories["./src/graph/call-graph-calls"] = function(module, exports) {
   }
 
   module.exports = { _walk, buildTypeMap, callsInRange, countDynamicLoads, receiverCallsInRange };
-  
+
 };
 
 // ── ./src/graph/call-graph-lang ──
 __factories["./src/graph/call-graph-lang"] = function(module, exports) {
-  
+
   const path = require('path');
   const { graphKey } = __require('./src/graph/path-key');
   const { maskCode } = __require('./src/extractors/scan');
@@ -24881,12 +24881,12 @@ __factories["./src/graph/call-graph-lang"] = function(module, exports) {
   const DEFAULT_WALK_DEPTH = 12;
 
   module.exports = { CALL_GRAPH_EXTS, CALL_GRAPH_FAMILIES, DECL_RE, DEFAULT_WALK_DEPTH, GO_EXTS, JAVA_EXTS, JVM_KEYWORDS, NON_CALL, extractDefs, javaTypeDecl, maskFor, maskJs, maskPy, maskRust, symId, toRel };
-  
+
 };
 
 // ── ./src/graph/centrality ──
 __factories["./src/graph/centrality"] = function(module, exports) {
-  
+
   /**
    * Zero-dependency import-graph centrality (Semantic Bridge II, B3).
    *
@@ -24950,12 +24950,12 @@ __factories["./src/graph/centrality"] = function(module, exports) {
   }
 
   module.exports = { computeCentrality, DAMPING, ITERATIONS };
-  
+
 };
 
 // ── ./src/graph/impact ──
 __factories["./src/graph/impact"] = function(module, exports) {
-  
+
   /**
    * Impact radius calculator (v2.5).
    *
@@ -25238,12 +25238,12 @@ __factories["./src/graph/impact"] = function(module, exports) {
   }
 
   module.exports = { getImpact, analyzeImpact, formatImpact, formatImpactJSON, isTestFile, isRouteFile };
-  
+
 };
 
 // ── ./src/graph/import-resolvers ──
 __factories["./src/graph/import-resolvers"] = function(module, exports) {
-  
+
   /**
    * Import resolvers for the languages added to the import graph in #980: C/C++/Objective-C,
    * PHP, C#, Dart, Vue/Svelte/Astro, Lua and GDScript. `builder.js` builds `GRAPH_FAMILIES`
@@ -26103,12 +26103,12 @@ __factories["./src/graph/import-resolvers"] = function(module, exports) {
   for (const f of FAMILIES) for (const e of f.EXTS) BY_EXT.set(e, f);
 
   module.exports = { FAMILIES, BY_EXT, sfc, ancestorDirs, stripComments, maskCode, readBalanced };
-  
+
 };
 
 // ── ./src/graph/language-support ──
 __factories["./src/graph/language-support"] = function(module, exports) {
-  
+
   /**
    * What the dependency graphs can and cannot read (#979).
    *
@@ -26390,12 +26390,12 @@ __factories["./src/graph/language-support"] = function(module, exports) {
     importNote, shortNote, callNote, unsearchedNote, markImpact, censusUntracked,
     RECEIVER_CALLS, RECEIVER_EXT, receiverCalls, receiverNote,
   };
-  
+
 };
 
 // ── ./src/graph/path-key ──
 __factories["./src/graph/path-key"] = function(module, exports) {
-  
+
   /**
    * The single definition of a graph node key.
    *
@@ -26450,12 +26450,12 @@ __factories["./src/graph/path-key"] = function(module, exports) {
   }
 
   module.exports = { graphKey, displayPath };
-  
+
 };
 
 // ── ./src/graph/src-dirs ──
 __factories["./src/graph/src-dirs"] = function(module, exports) {
-  
+
   /**
    * Which directories a graph walk starts from (#934).
    *
@@ -26587,12 +26587,12 @@ __factories["./src/graph/src-dirs"] = function(module, exports) {
   }
 
   module.exports = { resolveGraphDirs, configuredSrcDirs, mergeDirs, clearDetectionCache, ALWAYS_EXCLUDED };
-  
+
 };
 
 // ── ./src/graph/swift-modules ──
 __factories["./src/graph/swift-modules"] = function(module, exports) {
-  
+
   /**
    * Swift, at module level (#980).
    *
@@ -26728,12 +26728,12 @@ __factories["./src/graph/swift-modules"] = function(module, exports) {
   }
 
   module.exports = { moduleImpact, swiftFiles, importedModules, targetsOf };
-  
+
 };
 
 // ── ./src/health/scorer ──
 __factories["./src/health/scorer"] = function(module, exports) {
-  
+
   /**
    * SigMap health scorer (v8.11 — auditable composite).
    *
@@ -26966,12 +26966,12 @@ __factories["./src/health/scorer"] = function(module, exports) {
   }
 
   module.exports = { score, composeHealth };
-  
+
 };
 
 // ── ./src/init/creation-workflow ──
 __factories["./src/init/creation-workflow"] = function(module, exports) {
-  
+
   /**
    * Creation-workflow CLAUDE.md block (IMPL.md §6.2 — 2f).
    *
@@ -27029,12 +27029,12 @@ __factories["./src/init/creation-workflow"] = function(module, exports) {
   }
 
   module.exports = { renderCreationWorkflowBlock, injectCreationWorkflow, START, END };
-  
+
 };
 
 // ── ./src/judge/context-source ──
 __factories["./src/judge/context-source"] = function(module, exports) {
-  
+
   /**
    * Context-file resolution and freshness for `sigmap judge` (#780).
    *
@@ -27205,12 +27205,12 @@ __factories["./src/judge/context-source"] = function(module, exports) {
   };
 
   module.exports = { resolveContextFile, contextStaleness, stalenessWarning, STALE_TAILS, ADAPTER_OUTPUTS };
-  
+
 };
 
 // ── ./src/judge/judge-engine ──
 __factories["./src/judge/judge-engine"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const path = require('path');
   const { boostFiles, normalizeFile, penalizeFiles } = __require('./src/learning/weights');
@@ -27637,12 +27637,12 @@ __factories["./src/judge/judge-engine"] = function(module, exports) {
   }
 
   module.exports = { groundedness, claimGrounding, hasStrongEvidence, judge, scoreTokens, markerRegex, GENERIC_MARKERS, PROSE_STOP };
-  
+
 };
 
 // ── ./src/learning/weights ──
 __factories["./src/learning/weights"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const path = require('path');
 
@@ -27819,12 +27819,12 @@ __factories["./src/learning/weights"] = function(module, exports) {
     exportWeights,
     importWeights,
   };
-  
+
 };
 
 // ── ./src/lsp/client ──
 __factories["./src/lsp/client"] = function(module, exports) {
-  
+
   const { spawnSync } = require('child_process');
   const path = require('path');
 
@@ -27925,12 +27925,12 @@ __factories["./src/lsp/client"] = function(module, exports) {
   }
 
   module.exports = { documentSymbols, parseFrames, frame, SESSION_TIMEOUT_MS };
-  
+
 };
 
 // ── ./src/map/build-ci ──
 __factories["./src/map/build-ci"] = function(module, exports) {
-  
+
   /**
    * Build & CI extractor (v8.5 C1).
    *
@@ -28029,12 +28029,12 @@ __factories["./src/map/build-ci"] = function(module, exports) {
   }
 
   module.exports = { analyze, collectTargets };
-  
+
 };
 
 // ── ./src/map/class-hierarchy ──
 __factories["./src/map/class-hierarchy"] = function(module, exports) {
-  
+
   /**
    * Class hierarchy analyzer.
    * Extracts class declarations with extends/implements across
@@ -28150,12 +28150,12 @@ __factories["./src/map/class-hierarchy"] = function(module, exports) {
   }
 
   module.exports = { analyze };
-  
+
 };
 
 // ── ./src/map/config-manifest ──
 __factories["./src/map/config-manifest"] = function(module, exports) {
-  
+
   /**
    * Config & package-manifest extractor (v8.5 C1).
    *
@@ -28256,12 +28256,12 @@ __factories["./src/map/config-manifest"] = function(module, exports) {
   }
 
   module.exports = { analyze };
-  
+
 };
 
 // ── ./src/map/env-schema ──
 __factories["./src/map/env-schema"] = function(module, exports) {
-  
+
   /**
    * Environment-variable schema extractor (v8.5 C1).
    *
@@ -28371,12 +28371,12 @@ __factories["./src/map/env-schema"] = function(module, exports) {
   }
 
   module.exports = { analyze, collectEnvReads };
-  
+
 };
 
 // ── ./src/map/import-graph ──
 __factories["./src/map/import-graph"] = function(module, exports) {
-  
+
   /**
    * Import graph analyzer.
    * Extracts relative import relationships from JS/TS/Python files
@@ -28560,12 +28560,12 @@ __factories["./src/map/import-graph"] = function(module, exports) {
   }
 
   module.exports = { analyze, extractImports, buildReverseGraph, resolveJsPath, detectCycles };
-  
+
 };
 
 // ── ./src/map/knowledge-map ──
 __factories["./src/map/knowledge-map"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const path = require('path');
   const { buildFromCwd } = __require('./src/graph/builder');
@@ -29023,12 +29023,12 @@ __factories["./src/map/knowledge-map"] = function(module, exports) {
   }
 
   module.exports = { buildKnowledgeMap, loadOrBuild, upgradeImpact, fileNeighbors, envReaders, impactView, architectureView, relatedTestsView, canonicalJson, SCHEMA_VERSION };
-  
+
 };
 
 // ── ./src/map/migrations ──
 __factories["./src/map/migrations"] = function(module, exports) {
-  
+
   /**
    * Database-migration extractor (v8.5 C1).
    *
@@ -29119,12 +29119,12 @@ __factories["./src/map/migrations"] = function(module, exports) {
   }
 
   module.exports = { analyze, collectMigrations };
-  
+
 };
 
 // ── ./src/map/route-table ──
 __factories["./src/map/route-table"] = function(module, exports) {
-  
+
   /**
    * HTTP route table extractor.
    * Detects routes in Express, Fastify, NestJS, Flask, FastAPI, Gin, Spring.
@@ -29299,12 +29299,12 @@ __factories["./src/map/route-table"] = function(module, exports) {
   }
 
   module.exports = { analyze, collectRoutes };
-  
+
 };
 
 // ── ./src/mcp/handlers ──
 __factories["./src/mcp/handlers"] = function(module, exports) {
-  
+
   const fs   = require('fs');
   const path = require('path');
 
@@ -29781,12 +29781,12 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
   }
 
   module.exports = { readContext, searchSignatures, getMap, createCheckpoint, getRouting, explainFile, listModules, queryContext, getMethodImpact, getImpact, getLines, readMemory, getCalleeSignatures, notifyFileCreated, notifySymbolAdded, notifyFileDeleted, getDiffContext, getArchitectureOverview, verifySuggestion, squeezeOutput, getBudget, queryKnowledgeMap, logSessionUsage };
-  
+
 };
 
 // ── ./src/mcp/handlers-session ──
 __factories["./src/mcp/handlers-session"] = function(module, exports) {
-  
+
   const fs   = require('fs');
   const path = require('path');
   const { git } = __require('./src/util/git');
@@ -30140,12 +30140,12 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
   }
 
   module.exports = { createCheckpoint, getArchitectureOverview, getDiffContext, logSessionUsage, notifyFileCreated, notifyFileDeleted, notifySymbolAdded };
-  
+
 };
 
 // ── ./src/mcp/handlers-shared ──
 __factories["./src/mcp/handlers-shared"] = function(module, exports) {
-  
+
   const path = require('path');
 
   const CONTEXT_FILE = path.join('.github', 'copilot-instructions.md');
@@ -30153,12 +30153,12 @@ __factories["./src/mcp/handlers-shared"] = function(module, exports) {
   const CONTEXT_COLD_FILE = path.join('.github', 'context-cold.md');
 
   module.exports = { CONTEXT_COLD_FILE, CONTEXT_FILE };
-  
+
 };
 
 // ── ./src/mcp/handlers-tools ──
 __factories["./src/mcp/handlers-tools"] = function(module, exports) {
-  
+
   const fs   = require('fs');
   const path = require('path');
 
@@ -30513,12 +30513,12 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
   }
 
   module.exports = { getBudget, getCalleeSignatures, getLines, queryKnowledgeMap, readMemory, squeezeOutput, verifySuggestion };
-  
+
 };
 
 // ── ./src/mcp/install ──
 __factories["./src/mcp/install"] = function(module, exports) {
-  
+
   /**
    * Per-client MCP install (v8.0 E4).
    *
@@ -30829,12 +30829,12 @@ __factories["./src/mcp/install"] = function(module, exports) {
   }
 
   module.exports = { CLIENTS, listClients, installClient, resolveTarget, verifyClient };
-  
+
 };
 
 // ── ./src/mcp/profile ──
 __factories["./src/mcp/profile"] = function(module, exports) {
-  
+
   /**
    * MCP tool profile (#966, from #878).
    *
@@ -31031,12 +31031,12 @@ __factories["./src/mcp/profile"] = function(module, exports) {
   }
 
   module.exports = { CORE, LOCATE, resolveProfile, has, label, refusal, instructionsFor, definitionTokens };
-  
+
 };
 
 // ── ./src/mcp/server ──
 __factories["./src/mcp/server"] = function(module, exports) {
-  
+
   /**
    * SigMap MCP server — zero npm dependencies.
    *
@@ -31289,12 +31289,12 @@ __factories["./src/mcp/server"] = function(module, exports) {
   }
 
   module.exports = { start };
-  
+
 };
 
 // ── ./src/mcp/tools ──
 __factories["./src/mcp/tools"] = function(module, exports) {
-  
+
   /**
    * MCP tool definitions for SigMap (22 tools).
    * read_context, search_signatures, get_map, create_checkpoint, get_routing,
@@ -31733,12 +31733,12 @@ __factories["./src/mcp/tools"] = function(module, exports) {
   };
 
   module.exports = { TOOLS, LOG_SESSION_USAGE };
-  
+
 };
 
 // ── ./src/nudge ──
 __factories["./src/nudge"] = function(module, exports) {
-  
+
   /**
    * Star nudge + run counter (v7.0.0).
    *
@@ -31833,12 +31833,12 @@ __factories["./src/nudge"] = function(module, exports) {
   }
 
   module.exports = { checkStarNudge, readUsage, usagePath, showStarNudge, RUN_THRESHOLD, SUCCESS_THRESHOLD };
-  
+
 };
 
 // ── ./src/plan/planner ──
 __factories["./src/plan/planner"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const { buildFromCwd } = __require('./src/graph/builder');
   const { getImpact } = __require('./src/graph/impact');
@@ -31991,12 +31991,12 @@ __factories["./src/plan/planner"] = function(module, exports) {
       testsAffected: coveredFiles,
     };
   }
-  
+
 };
 
 // ── ./src/plan/verify-plan ──
 __factories["./src/plan/verify-plan"] = function(module, exports) {
-  
+
   /**
    * verify-plan (IMPL.md §6.1 — Gap 2, step 2 of the `create` pipeline).
    *
@@ -32211,12 +32211,12 @@ __factories["./src/plan/verify-plan"] = function(module, exports) {
   }
 
   module.exports = { verifyPlan, extractIntroductions, DEFAULT_BLAST_THRESHOLD, DEFAULT_SCOPE_THRESHOLD };
-  
+
 };
 
 // ── ./src/retrieval/bare-files ──
 __factories["./src/retrieval/bare-files"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -32286,12 +32286,12 @@ __factories["./src/retrieval/bare-files"] = function(module, exports) {
   }
 
   module.exports = { isBareCandidate, isBareLanguage, MIN_LINES, PROGRAMMING };
-  
+
 };
 
 // ── ./src/retrieval/bm25 ──
 __factories["./src/retrieval/bm25"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -32659,12 +32659,12 @@ __factories["./src/retrieval/bm25"] = function(module, exports) {
   }
 
   module.exports = { tokenize, stem, bm25rank, PATH_BOOST, STOP, expandQuery, EXPANSIONS, EXPANSION_WEIGHT, DOC_WEIGHT, BODY_FIELD, BODY_WEIGHT, BODY_LENGTH, MODULE_DOC_RE, stripAnchor };
-  
+
 };
 
 // ── ./src/retrieval/body-words ──
 __factories["./src/retrieval/body-words"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -32968,12 +32968,12 @@ __factories["./src/retrieval/body-words"] = function(module, exports) {
   }
 
   module.exports = { buildBodyWords, buildFor, loadOrBuild, forRepo, DISTINCTIVE_SHARE, PER_FILE, MIN_WORD_LENGTH, OPAQUE_WORD_LENGTH, MAX_LINE_LENGTH, MAX_SOURCE_BYTES, FRAMING_WORDS, SCHEMA_VERSION, CACHE_FILE };
-  
+
 };
 
 // ── ./src/retrieval/enrich-from-maps ──
 __factories["./src/retrieval/enrich-from-maps"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -33030,12 +33030,12 @@ __factories["./src/retrieval/enrich-from-maps"] = function(module, exports) {
   }
 
   module.exports = { enrichWithSurfaces };
-  
+
 };
 
 // ── ./src/retrieval/mined-expansions ──
 __factories["./src/retrieval/mined-expansions"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -33185,12 +33185,12 @@ __factories["./src/retrieval/mined-expansions"] = function(module, exports) {
   }
 
   module.exports = { mineExpansions, loadOrMine, canonicalJson, SCHEMA_VERSION, MIN_DF, MAX_DF_RATIO, MIN_COOC, TOP_K };
-  
+
 };
 
 // ── ./src/retrieval/module-doc ──
 __factories["./src/retrieval/module-doc"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -33312,12 +33312,12 @@ __factories["./src/retrieval/module-doc"] = function(module, exports) {
   }
 
   module.exports = { extractModuleDoc, moduleDocSig, MAX_CHARS };
-  
+
 };
 
 // ── ./src/retrieval/ranker ──
 __factories["./src/retrieval/ranker"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -33667,12 +33667,12 @@ __factories["./src/retrieval/ranker"] = function(module, exports) {
   }
 
   module.exports = { rank, buildSigIndex, scoreFile, _queryWants, _isDataHolder, detectIntents, formatRankTable, formatRankJSON, formatExplainTable, DEFAULT_WEIGHTS, GRAPH_BOOST_AMOUNTS, CENTRALITY_BLEND_WEIGHT, detectIntent };
-  
+
 };
 
 // ── ./src/retrieval/ranker-format ──
 __factories["./src/retrieval/ranker-format"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -33911,12 +33911,12 @@ __factories["./src/retrieval/ranker-format"] = function(module, exports) {
   }
 
   module.exports = { detectIntent, detectIntents, formatExplainTable, formatRankJSON, formatRankTable };
-  
+
 };
 
 // ── ./src/retrieval/ranker-index ──
 __factories["./src/retrieval/ranker-index"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -34180,12 +34180,12 @@ __factories["./src/retrieval/ranker-index"] = function(module, exports) {
   }
 
   module.exports = { buildSigIndex };
-  
+
 };
 
 // ── ./src/retrieval/ranker-signals ──
 __factories["./src/retrieval/ranker-signals"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -34543,12 +34543,12 @@ __factories["./src/retrieval/ranker-signals"] = function(module, exports) {
   }
 
   module.exports = { DEFAULT_WEIGHTS, GRAPH_BOOST_AMOUNTS, SIGNAL_BLEND, _computeHubs, _graphGet, _hop1Bonus, _isDataHolder, _isHub, _pathIdf, _queryWants, _registerKeys, _tokenCoverage, scoreFile };
-  
+
 };
 
 // ── ./src/retrieval/selection-quality ──
 __factories["./src/retrieval/selection-quality"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -34654,12 +34654,12 @@ __factories["./src/retrieval/selection-quality"] = function(module, exports) {
   }
 
   module.exports = { classifySelection, selectionWarning, formatComposition, isConfigPath, CONFIG_EXTS };
-  
+
 };
 
 // ── ./src/retrieval/sig-index-store ──
 __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -34838,12 +34838,12 @@ __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
   }
 
   module.exports = { writeFullIndex, readFullIndex, readFullIndexMeta, readIndexStamp, indexPath, SCHEMA, INDEX_FILE };
-  
+
 };
 
 // ── ./src/retrieval/tokenizer ──
 __factories["./src/retrieval/tokenizer"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -34899,12 +34899,12 @@ __factories["./src/retrieval/tokenizer"] = function(module, exports) {
   }
 
   module.exports = { tokenize, STOP_WORDS };
-  
+
 };
 
 // ── ./src/retrieval/with-source ──
 __factories["./src/retrieval/with-source"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -35137,12 +35137,12 @@ __factories["./src/retrieval/with-source"] = function(module, exports) {
     parseAnchor, collectSymbols, sliceSymbol, blastRadius, buildSourceSection,
     DEFAULT_MAX_PER_FILE, DEFAULT_MAX_SYMBOLS, DEFAULT_BLAST_FILES, MAX_SYMBOL_LINES, NON_BODY_HEAD,
   };
-  
+
 };
 
 // ── ./src/review/pr-evidence ──
 __factories["./src/review/pr-evidence"] = function(module, exports) {
-  
+
   /**
    * PR Evidence Report (v9.0 G3).
    *
@@ -35324,12 +35324,12 @@ __factories["./src/review/pr-evidence"] = function(module, exports) {
   }
 
   module.exports = { buildPrEvidence, formatPrEvidenceMarkdown };
-  
+
 };
 
 // ── ./src/review/review-pr ──
 __factories["./src/review/review-pr"] = function(module, exports) {
-  
+
   /**
    * review-pr (IMPL.md §6 step 4 — last guard stage of the `create` pipeline).
    *
@@ -35545,12 +35545,12 @@ __factories["./src/review/review-pr"] = function(module, exports) {
   }
 
   module.exports = { reviewPr, isSigmapOutput, SECURITY_PATTERNS, GOD_NODE_THRESHOLD, SCOPE_DIR_THRESHOLD };
-  
+
 };
 
 // ── ./src/routing/classifier ──
 __factories["./src/routing/classifier"] = function(module, exports) {
-  
+
   /**
    * Classify files by complexity tier for model routing hints.
    *
@@ -35651,12 +35651,12 @@ __factories["./src/routing/classifier"] = function(module, exports) {
   }
 
   module.exports = { classify, classifyAll };
-  
+
 };
 
 // ── ./src/routing/hints ──
 __factories["./src/routing/hints"] = function(module, exports) {
-  
+
   /**
    * Model routing hint definitions for SigMap.
    *
@@ -35786,12 +35786,12 @@ __factories["./src/routing/hints"] = function(module, exports) {
   }
 
   module.exports = { TIERS, tierInfo, formatRoutingSection };
-  
+
 };
 
 // ── ./src/scaffold/persist ──
 __factories["./src/scaffold/persist"] = function(module, exports) {
-  
+
   /**
    * Scaffold persistence (IMPL.md §6.2 — 2d).
    *
@@ -35835,12 +35835,12 @@ __factories["./src/scaffold/persist"] = function(module, exports) {
   }
 
   module.exports = { scaffoldPath, renderScaffoldMarkdown };
-  
+
 };
 
 // ── ./src/scaffold/propose ──
 __factories["./src/scaffold/propose"] = function(module, exports) {
-  
+
   /**
    * Scaffold proposal with a confidence floor (IMPL.md §5 — Cause 3).
    *
@@ -35951,12 +35951,12 @@ __factories["./src/scaffold/propose"] = function(module, exports) {
   }
 
   module.exports = { proposeScaffold, DEFAULT_THRESHOLD, HARD_FLOOR };
-  
+
 };
 
 // ── ./src/scip/reader ──
 __factories["./src/scip/reader"] = function(module, exports) {
-  
+
   // Zero-dep SCIP index reader (#618, tier T4 of #542). SCIP is Sourcegraph's
   // protobuf index format; indexers exist for TS/Java/Python/Rust/C++/Ruby and
   // more, and a repo whose CI already produces `index.scip` has compiler-grade
@@ -36061,12 +36061,12 @@ __factories["./src/scip/reader"] = function(module, exports) {
   }
 
   module.exports = { parseIndex, fields, readVarint, packedVarints, DEFINITION_ROLE };
-  
+
 };
 
 // ── ./src/security/patterns ──
 __factories["./src/security/patterns"] = function(module, exports) {
-  
+
   /**
    * Secret detection patterns for SigMap scanner.
    * Each pattern has a name and a regex tested against signature strings.
@@ -36154,12 +36154,12 @@ __factories["./src/security/patterns"] = function(module, exports) {
   ];
 
   module.exports = { PATTERNS };
-  
+
 };
 
 // ── ./src/security/redact ──
 __factories["./src/security/redact"] = function(module, exports) {
-  
+
   /**
    * Standalone text redaction (v8.24 G3a) — the same pattern bank the
    * generation-time scanner uses (security/patterns.js), applied to arbitrary
@@ -36214,12 +36214,12 @@ __factories["./src/security/redact"] = function(module, exports) {
   }
 
   module.exports = { redactText };
-  
+
 };
 
 // ── ./src/security/scanner ──
 __factories["./src/security/scanner"] = function(module, exports) {
-  
+
   const { PATTERNS } = __require('./src/security/patterns');
 
   /**
@@ -36258,12 +36258,12 @@ __factories["./src/security/scanner"] = function(module, exports) {
   }
 
   module.exports = { scan };
-  
+
 };
 
 // ── ./src/session/capabilities ──
 __factories["./src/session/capabilities"] = function(module, exports) {
-  
+
   /**
    * What each agent can tell SigMap about its own usage (#951, SI-4).
    *
@@ -36352,12 +36352,12 @@ __factories["./src/session/capabilities"] = function(module, exports) {
   }
 
   module.exports = { DECLARATIONS, MCP_VIA, forAgent, agentFromClient, labelsOf, describe, describeUndeclared };
-  
+
 };
 
 // ── ./src/session/capture ──
 __factories["./src/session/capture"] = function(module, exports) {
-  
+
   /**
    * Session capture (#922): the writers that feed `.context/sessions.ndjson`.
    *
@@ -36652,12 +36652,12 @@ __factories["./src/session/capture"] = function(module, exports) {
   }
 
   module.exports = { HOOK_EVENTS, recordTranscript, recordFromJson, recordFromMcp, recordCi, handleHook };
-  
+
 };
 
 // ── ./src/session/claude-transcript ──
 __factories["./src/session/claude-transcript"] = function(module, exports) {
-  
+
   /**
    * Claude Code transcript reader (#922).
    *
@@ -36861,12 +36861,12 @@ __factories["./src/session/claude-transcript"] = function(module, exports) {
   }
 
   module.exports = { parseTranscript, DEFAULT_DEADLINE_MS };
-  
+
 };
 
 // ── ./src/session/hooks-install ──
 __factories["./src/session/hooks-install"] = function(module, exports) {
-  
+
   /**
    * `sigmap hooks install claude` (#922): wire SigMap's session capture into
    * Claude Code's hooks.
@@ -37072,12 +37072,12 @@ __factories["./src/session/hooks-install"] = function(module, exports) {
     EVENTS, OPTIONAL_EVENTS, START_MATCHER, TIMEOUT_S,
     hookCommand, shellQuote, shellUnquote, isOwnCommand, scriptOf, targetFile, installClaudeHooks, removeClaudeHooks, inspectClaudeHooks,
   };
-  
+
 };
 
 // ── ./src/session/memory ──
 __factories["./src/session/memory"] = function(module, exports) {
-  
+
   const fs = require('fs');
   const path = require('path');
 
@@ -37132,12 +37132,12 @@ __factories["./src/session/memory"] = function(module, exports) {
     const p = sessionPath(cwd);
     if (fs.existsSync(p)) fs.unlinkSync(p);
   }
-  
+
 };
 
 // ── ./src/session/memory-inspect ──
 __factories["./src/session/memory-inspect"] = function(module, exports) {
-  
+
   /**
    * memory-inspect.js — one view over SigMap's existing cross-session stores.
    * No new storage: reads the JSON/NDJSON files the session, notes, weights,
@@ -37222,12 +37222,12 @@ __factories["./src/session/memory-inspect"] = function(module, exports) {
   }
 
   module.exports = { inspectMemory, clearMemory, STORES, CLEARABLE };
-  
+
 };
 
 // ── ./src/session/note-relevance ──
 __factories["./src/session/note-relevance"] = function(module, exports) {
-  
+
   /**
    * Notes as a retrieval signal (#776).
    *
@@ -37416,12 +37416,12 @@ __factories["./src/session/note-relevance"] = function(module, exports) {
     RELEVANCE_FLOOR,
     NOTE_BOOST,
   };
-  
+
 };
 
 // ── ./src/session/notes ──
 __factories["./src/session/notes"] = function(module, exports) {
-  
+
   /**
    * Decision-log notes (Memory, v6.15.0).
    *
@@ -37513,12 +37513,12 @@ __factories["./src/session/notes"] = function(module, exports) {
   }
 
   module.exports = { notesPath, addNote, readNotes, formatNotes, clearNotes };
-  
+
 };
 
 // ── ./src/session/prefetch ──
 __factories["./src/session/prefetch"] = function(module, exports) {
-  
+
   /**
    * The prefetch hook (`sigmap hooks install claude --prefetch`).
    *
@@ -37726,12 +37726,12 @@ __factories["./src/session/prefetch"] = function(module, exports) {
   }
 
   module.exports = { EVENT, HEADER, MIN_WORDS, READABLE_MIN, MAX_BYTES, TIMEOUT_MS, screen, readableShare, rankedFiles, compose, prefetch };
-  
+
 };
 
 // ── ./src/session/query-focus ──
 __factories["./src/session/query-focus"] = function(module, exports) {
-  
+
   /**
    * Query focus for the prefetch hook (src/session/prefetch.js).
    *
@@ -37845,12 +37845,12 @@ __factories["./src/session/query-focus"] = function(module, exports) {
   }
 
   module.exports = { focusQuery, MIN_WORDS, TAU, MIN_CONTENT, MAX_WORDS, MAX_INPUT, FUNCTION_WORDS, META_WORDS };
-  
+
 };
 
 // ── ./src/session/render ──
 __factories["./src/session/render"] = function(module, exports) {
-  
+
   /**
    * Rendering for `sigmap session list|show`, the `budget` measured block (#922) and
    * the sessions report (#951).
@@ -38069,12 +38069,12 @@ __factories["./src/session/render"] = function(module, exports) {
   }
 
   module.exports = { NOTE, COVERAGE_NOTE, NA_NOTE, formatUsage, totalsByProvenance, renderList, renderShow, renderReport, costText, classCostText, when: _when, duration: _dur, measuredBlock };
-  
+
 };
 
 // ── ./src/session/report ──
 __factories["./src/session/report"] = function(module, exports) {
-  
+
   /**
    * The sessions report (#951, SI-4): the data behind `sigmap --report --sessions`
    * and the dashboard's sessions panel. Pure — it reads the store, the pricing
@@ -38282,12 +38282,12 @@ __factories["./src/session/report"] = function(module, exports) {
   }
 
   module.exports = { buildReport, sumClass, perClass, costOf, COST_NOTE, SAVINGS_NOTE };
-  
+
 };
 
 // ── ./src/session/store ──
 __factories["./src/session/store"] = function(module, exports) {
-  
+
   /**
    * Session store (#922, SI-2 of the Session Intelligence epic #682).
    *
@@ -38845,12 +38845,12 @@ __factories["./src/session/store"] = function(module, exports) {
     storePath, sessionConfig, sessionId, agentOfId, appendEvent, readEvents, parseEvents, classifyLine, foldSessions,
     readSessions, queryRecord, compact, maybeCompact, inspect, tsMs, cleanStr, cleanIso, mergeUsage, usageOf,
   };
-  
+
 };
 
 // ── ./src/session/summary ──
 __factories["./src/session/summary"] = function(module, exports) {
-  
+
   /**
    * Warm-start session summary (#922, SI-3 of #682).
    *
@@ -39110,12 +39110,12 @@ __factories["./src/session/summary"] = function(module, exports) {
     SUMMARY_VERSION, MAX_TOKENS, DEFAULT_TTL_DAYS, OPEN, CLOSE, TARGETS,
     buildSummary, injectBlock, removeBlock, syncSummaryBlocks, estimateTokens,
   };
-  
+
 };
 
 // ── ./src/skills/skills ──
 __factories["./src/skills/skills"] = function(module, exports) {
-  
+
   /**
    * sigmap skills — canonical agent playbooks + multi-client installer (F3+F4, #517).
    *
@@ -39322,12 +39322,12 @@ __factories["./src/skills/skills"] = function(module, exports) {
   }
 
   module.exports = { SKILLS, SKILL_CLIENTS, renderSkill, renderAgentsBlock, injectSkillsBlock, installSkills, listSkillClients, clientPresent, START, END };
-  
+
 };
 
 // ── ./src/squeeze/cilog ──
 __factories["./src/squeeze/cilog"] = function(module, exports) {
-  
+
   /**
    * CI / build-log squeeze (v7.0.0).
    *
@@ -39397,12 +39397,12 @@ __factories["./src/squeeze/cilog"] = function(module, exports) {
   }
 
   module.exports = { squeezeCiLog, stripTimestamp, ERROR_RE };
-  
+
 };
 
 // ── ./src/squeeze/classify ──
 __factories["./src/squeeze/classify"] = function(module, exports) {
-  
+
   /**
    * Squeeze input classifier (v7.0.0).
    *
@@ -39516,12 +39516,12 @@ __factories["./src/squeeze/classify"] = function(module, exports) {
   }
 
   module.exports = { classify, countFrames };
-  
+
 };
 
 // ── ./src/squeeze/index ──
 __factories["./src/squeeze/index"] = function(module, exports) {
-  
+
   /**
    * Squeeze orchestrator (v7.0.0): classify → squeeze → reduction → decision.
    *
@@ -39589,12 +39589,12 @@ __factories["./src/squeeze/index"] = function(module, exports) {
   }
 
   module.exports = { squeeze, shouldPrompt, formatSummary, estimateTokens };
-  
+
 };
 
 // ── ./src/squeeze/jsonpayload ──
 __factories["./src/squeeze/jsonpayload"] = function(module, exports) {
-  
+
   /**
    * JSON-payload squeeze (v7.0.0).
    *
@@ -39647,12 +39647,12 @@ __factories["./src/squeeze/jsonpayload"] = function(module, exports) {
   }
 
   module.exports = { squeezeJsonPayload, squeezeValue };
-  
+
 };
 
 // ── ./src/squeeze/stacktrace ──
 __factories["./src/squeeze/stacktrace"] = function(module, exports) {
-  
+
   /**
    * Stack-trace squeeze (v7.0.0) — the highest-value squeeze module.
    *
@@ -39802,12 +39802,12 @@ __factories["./src/squeeze/stacktrace"] = function(module, exports) {
   }
 
   module.exports = { squeezeStackTrace, parseFrame, isVendor, inSrcDirs, enrichFrame };
-  
+
 };
 
 // ── ./src/tracking/aggregate ──
 __factories["./src/tracking/aggregate"] = function(module, exports) {
-  
+
   /**
    * SigMap usage aggregation for the `gain` dashboard.
    *
@@ -40012,12 +40012,12 @@ __factories["./src/tracking/aggregate"] = function(module, exports) {
   }
 
   module.exports = { aggregate, bucketBy, parseSince, normalize };
-  
+
 };
 
 // ── ./src/tracking/budget ──
 __factories["./src/tracking/budget"] = function(module, exports) {
-  
+
   /**
    * Session spend ledger (v8.23 F1) — a queryable view over the existing gain
    * log (.context/gain.ndjson, written by recordUsage).
@@ -40143,12 +40143,12 @@ __factories["./src/tracking/budget"] = function(module, exports) {
   }
 
   module.exports = { sessionKey, budgetStatus, contextMtime, entryInSession };
-  
+
 };
 
 // ── ./src/tracking/logger ──
 __factories["./src/tracking/logger"] = function(module, exports) {
-  
+
   /**
    * SigMap usage logger (v0.9)
    *
@@ -40346,12 +40346,12 @@ __factories["./src/tracking/logger"] = function(module, exports) {
   }
 
   module.exports = { logRun, recordUsage, readLog, readGainLog, summarize, isTrackingEnabled, GAIN_FILE };
-  
+
 };
 
 // ── ./src/tracking/pricing ──
 __factories["./src/tracking/pricing"] = function(module, exports) {
-  
+
   /**
    * SigMap pricing — input-token $/Mtok assumptions for `gain`, `--cost` and `ask`.
    *
@@ -40429,12 +40429,12 @@ __factories["./src/tracking/pricing"] = function(module, exports) {
   }
 
   module.exports = { PRICES, DEFAULT_MODEL, resolvePrice, listModels };
-  
+
 };
 
 // ── ./src/tracking/usage-source ──
 __factories["./src/tracking/usage-source"] = function(module, exports) {
-  
+
   /**
    * One read path for run history (#773).
    *
@@ -40555,12 +40555,12 @@ __factories["./src/tracking/usage-source"] = function(module, exports) {
   }
 
   module.exports = { readRuns, describeSource, summarizeRuns, USAGE_FILE, GAIN_FILE };
-  
+
 };
 
 // ── ./src/util/context-dir ──
 __factories["./src/util/context-dir"] = function(module, exports) {
-  
+
   /**
    * `.context/` — SigMap's own state directory — keeps itself out of git.
    *
@@ -40640,12 +40640,12 @@ __factories["./src/util/context-dir"] = function(module, exports) {
   }
 
   module.exports = { ensureSelfIgnore, isSelfIgnore, CONTEXT_DIR, SELF_IGNORE };
-  
+
 };
 
 // ── ./src/util/dir-listing ──
 __factories["./src/util/dir-listing"] = function(module, exports) {
-  
+
   /**
    * One listing of a directory per run (#971).
    *
@@ -40693,12 +40693,12 @@ __factories["./src/util/dir-listing"] = function(module, exports) {
   }
 
   module.exports = { begin, end, list };
-  
+
 };
 
 // ── ./src/util/file-class ──
 __factories["./src/util/file-class"] = function(module, exports) {
-  
+
   /**
    * file-class.js — single source of truth for file-category classification.
    *
@@ -40880,12 +40880,12 @@ __factories["./src/util/file-class"] = function(module, exports) {
     isDocsFile,
     isCiFile,
   };
-  
+
 };
 
 // ── ./src/util/git ──
 __factories["./src/util/git"] = function(module, exports) {
-  
+
   /**
    * Shell-free git invocation.
    *
@@ -40964,12 +40964,12 @@ __factories["./src/util/git"] = function(module, exports) {
   }
 
   module.exports = { git, tryGit, changedFiles, REF_RE };
-  
+
 };
 
 // ── ./src/util/host-limits ──
 __factories["./src/util/host-limits"] = function(module, exports) {
-  
+
   /**
    * host-limits.js — how much of an instruction file each host reads (#995).
    *
@@ -41055,12 +41055,12 @@ __factories["./src/util/host-limits"] = function(module, exports) {
   }
 
   module.exports = { hostLimit, measure, formatSize, codexConfiguredBytes, CODEX_DEFAULT_BYTES, CLAUDE_DEFAULT_LINES };
-  
+
 };
 
 // ── ./src/util/ignore ──
 __factories["./src/util/ignore"] = function(module, exports) {
-  
+
   /**
    * `.contextignore` / `.repomixignore` — the one definition (#926).
    *
@@ -41126,12 +41126,12 @@ __factories["./src/util/ignore"] = function(module, exports) {
   }
 
   module.exports = { loadIgnorePatterns, matchesIgnore };
-  
+
 };
 
 // ── ./src/util/late-last ──
 __factories["./src/util/late-last"] = function(module, exports) {
-  
+
   /**
    * Order a file's signature groups so that the entries for shapes an extractor LEARNED
    * to read (#996) come after every entry it always listed.
@@ -41192,12 +41192,12 @@ __factories["./src/util/late-last"] = function(module, exports) {
   }
 
   module.exports = { lateLast };
-  
+
 };
 
 // ── ./src/util/managed-section ──
 __factories["./src/util/managed-section"] = function(module, exports) {
-  
+
   /**
    * managed-section.js — the one place that finds SigMap's generated block inside
    * a human-owned context file (CLAUDE.md, AGENTS.md, GEMINI.md,
@@ -41402,12 +41402,12 @@ __factories["./src/util/managed-section"] = function(module, exports) {
     HEADING, STAMP, MARKER, GENERATED_OPENERS,
     findManagedSection, managedSectionLineStart, isEntirelyGenerated, looksGenerated, replaceManagedSection,
   };
-  
+
 };
 
 // ── ./src/util/post-commit-hook ──
 __factories["./src/util/post-commit-hook"] = function(module, exports) {
-  
+
   /**
    * The git post-commit hook `sigmap --setup` installs (#784, #918).
    *
@@ -41528,12 +41528,12 @@ __factories["./src/util/post-commit-hook"] = function(module, exports) {
   }
 
   module.exports = { HOOK_FLAG, hookLine, isOwnLine, scriptOf, installPostCommitHook, inspectPostCommitHook };
-  
+
 };
 
 // ── ./src/util/resolve-program ──
 __factories["./src/util/resolve-program"] = function(module, exports) {
-  
+
   /**
    * Which program a bare name starts.
    *
@@ -41615,12 +41615,12 @@ __factories["./src/util/resolve-program"] = function(module, exports) {
   }
 
   module.exports = { findOnPath, resolveProgram, notFoundError, notFoundResult };
-  
+
 };
 
 // ── ./src/util/statement-start ──
 __factories["./src/util/statement-start"] = function(module, exports) {
-  
+
   /**
    * Whether `index` begins a statement on its line: at the start of a line, or behind a `;` or a
    * `}` and any blanks (`} export const a = 1`).
@@ -41644,12 +41644,12 @@ __factories["./src/util/statement-start"] = function(module, exports) {
   }
 
   module.exports = { atStatementStart };
-  
+
 };
 
 // ── ./src/util/swallow ──
 __factories["./src/util/swallow"] = function(module, exports) {
-  
+
   /**
    * A failure SigMap deliberately carries on past: a fallback, a missing optional
    * file, an unreadable directory skipped (#1113).
@@ -41673,12 +41673,12 @@ __factories["./src/util/swallow"] = function(module, exports) {
   }
 
   module.exports = { swallow };
-  
+
 };
 
 // ── ./src/util/truncate ──
 __factories["./src/util/truncate"] = function(module, exports) {
-  
+
   /**
    * Visible truncation for extractor caps (v8.11).
    *
@@ -41748,12 +41748,12 @@ __factories["./src/util/truncate"] = function(module, exports) {
   }
 
   module.exports = { capWithNotice, capMembersWithNotice, keepDeclarations };
-  
+
 };
 
 // ── ./src/util/vendored-dir ──
 __factories["./src/util/vendored-dir"] = function(module, exports) {
-  
+
   /**
    * vendored-dir.js — directories that are never the project's own source, whatever `exclude` says.
    *
@@ -41805,12 +41805,12 @@ __factories["./src/util/vendored-dir"] = function(module, exports) {
   }
 
   module.exports = { isVendoredName, isEnvironmentRoot, VENDORED_NAMES };
-  
+
 };
 
 // ── ./src/verify/arity ──
 __factories["./src/verify/arity"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -42014,12 +42014,12 @@ __factories["./src/verify/arity"] = function(module, exports) {
   }
 
   module.exports = { parseParams, buildArityIndex, extractCallArgCounts, checkArity, cleanSig, EXACT_PARAM_EXTS };
-  
+
 };
 
 // ── ./src/verify/closest-match ──
 __factories["./src/verify/closest-match"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -42217,12 +42217,12 @@ __factories["./src/verify/closest-match"] = function(module, exports) {
     suggestionConfidence,
     formatSuggestion,
   };
-  
+
 };
 
 // ── ./src/verify/code-calls ──
 __factories["./src/verify/code-calls"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -42447,12 +42447,12 @@ __factories["./src/verify/code-calls"] = function(module, exports) {
   }
 
   module.exports = { extractCodeCalls, rawLanguage, fencedBlocks };
-  
+
 };
 
 // ── ./src/verify/coverage ──
 __factories["./src/verify/coverage"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -42631,12 +42631,12 @@ __factories["./src/verify/coverage"] = function(module, exports) {
   }
 
   module.exports = { NOT_CHECKED, NOT_FOUND_HEADING, indexState, coverageOf, exitCodeFor, claimsLine, detailLines, libraryLines, notFoundLines, notFoundCount };
-  
+
 };
 
 // ── ./src/verify/globals ──
 __factories["./src/verify/globals"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -42816,12 +42816,12 @@ __factories["./src/verify/globals"] = function(module, exports) {
   );
 
   module.exports = { LANG_GLOBALS, GROUPS, ES_GLOBALS, WEB_GLOBALS, NODE_GLOBALS, TEST_GLOBALS, PY_GLOBALS, PY_STDLIB, GO_STDLIB };
-  
+
 };
 
 // ── ./src/verify/hallucination-guard ──
 __factories["./src/verify/hallucination-guard"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -43456,12 +43456,12 @@ __factories["./src/verify/hallucination-guard"] = function(module, exports) {
   }
 
   module.exports = { verify, buildSymbolSet, loadDeps, loadScripts, isTestPath, treeFileNames };
-  
+
 };
 
 // ── ./src/verify/imports ──
 __factories["./src/verify/imports"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -43853,12 +43853,12 @@ __factories["./src/verify/imports"] = function(module, exports) {
     missingNames,
     parseGoMod,
   };
-  
+
 };
 
 // ── ./src/verify/lib-index ──
 __factories["./src/verify/lib-index"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -44547,12 +44547,12 @@ __factories["./src/verify/lib-index"] = function(module, exports) {
     collectVersionPins,
     extractPyExports, pythonDirectDeps, findSitePackages, resolvePyEntry,
   };
-  
+
 };
 
 // ── ./src/verify/parsers ──
 __factories["./src/verify/parsers"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -44952,12 +44952,12 @@ __factories["./src/verify/parsers"] = function(module, exports) {
     extractSymbols,
     extractNpmScripts,
   };
-  
+
 };
 
 // ── ./src/verify/source-confirm ──
 __factories["./src/verify/source-confirm"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -45180,12 +45180,12 @@ __factories["./src/verify/source-confirm"] = function(module, exports) {
   }
 
   module.exports = { confirmSymbols, symbolForms, listSourceFiles, excludedNames, MAX_FILE_BYTES, MAX_SCAN_BYTES, MAX_SCAN_FILES };
-  
+
 };
 
 // ── ./src/verify/stdlib-names ──
 __factories["./src/verify/stdlib-names"] = function(module, exports) {
-  
+
   // @ts-check
   'use strict';
 
@@ -45469,12 +45469,12 @@ __factories["./src/verify/stdlib-names"] = function(module, exports) {
   );
 
   module.exports = { NODE_NAMES, PY_NAMES };
-  
+
 };
 
 // ── ./src/wiki/generate ──
 __factories["./src/wiki/generate"] = function(module, exports) {
-  
+
   /**
    * Wiki generation (D9) — `sigmap wiki`.
    *
@@ -45742,12 +45742,12 @@ __factories["./src/wiki/generate"] = function(module, exports) {
   }
 
   module.exports = { buildWiki, renderWikiMarkdown };
-  
+
 };
 
 // ── ./src/workspace/detector ──
 __factories["./src/workspace/detector"] = function(module, exports) {
-  
+
   const fs   = require('fs');
   const path = require('path');
   module.exports = { detectWorkspaces, inferPackage, scopeToPackage };
@@ -45832,7 +45832,7 @@ __factories["./src/workspace/detector"] = function(module, exports) {
     }
     return 0;
   }
-  
+
 };
 
 // ═══ END SIGMAP BUNDLED MODULES ═══

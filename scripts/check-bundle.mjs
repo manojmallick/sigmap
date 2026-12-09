@@ -73,7 +73,7 @@ export function generateFactory(key) {
   });
   body = body.replace(/\s+$/, '');
   const indented = body.split('\n').map((l) => (l.length ? '  ' + l : l)).join('\n');
-  return `// ── ${key} ──\n__factories["${key}"] = function(module, exports) {\n  \n${indented}\n  \n};`;
+  return `// ── ${key} ──\n__factories["${key}"] = function(module, exports) {\n\n${indented}\n\n};`;
 }
 
 // ── CLI ──────────────────────────────────────────────────────────────────────
