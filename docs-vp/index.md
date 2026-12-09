@@ -78,14 +78,14 @@ features:
 
 <div style="max-width:840px;margin:0 auto;padding:18px 24px 0;text-align:center">
 <div style="display:inline-flex;flex-wrap:wrap;gap:.5rem;justify-content:center;background:var(--vp-c-brand-soft,#ede9fe);border:1px solid rgba(124,106,247,.25);border-radius:999px;padding:.55rem .9rem;font-size:.9rem;color:var(--vp-c-text-1)">
-  <span><strong>Release:</strong> v8.89.0</span>
+  <span><strong>Release:</strong> v8.90.0</span>
   <span>·</span>
-  <span><strong>New — <code>sigmap verify</code> catches more of what an answer invents:</strong> a named import that an installed library does not export is now reported, and calls in code blocks that are found nowhere are listed (listed, not counted as issues). PHP methods and the later classes of large files now reach the index. <a href="/guide/verify-ai-output">What verify checks →</a></span>
+  <span><strong>New — Workbench support:</strong> query expansion understands common word forms such as “multiplication” → <code>multiply</code>, and <code>review-pr --worktree</code> includes staged, unstaged, tracked, and non-ignored untracked changes for IDE review.</span>
 </div>
 <div style="margin-top:.4rem;display:inline-flex;flex-wrap:wrap;gap:.5rem;justify-content:center;background:var(--vp-c-default-soft,#f3f4f6);border:1px solid rgba(0,0,0,.08);border-radius:999px;padding:.55rem .9rem;font-size:.9rem;color:var(--vp-c-text-2)">
-  <span><strong>Benchmark:</strong> sigmap-v8.89-main</span>
+  <span><strong>Benchmark:</strong> sigmap-v8.90-main</span>
   <span>·</span>
-  <span>80.4% hit@5 · 95.2% token reduction · 2026-12-01</span>
+  <span>80.4% hit@5 · 95.3% token reduction · 2026-12-09</span>
 </div>
 </div>
 
@@ -192,10 +192,10 @@ See the full [end-to-end walkthrough](/guide/walkthrough) to watch this in actio
 | Prompts per task | 2.84 | **1.58** |
 | Retrieval hit@5 (retrieval corpus) | — | **80.4%** |
 | Honest corpus hit@5 (125 tasks) | 40.0% (single-shot grep) | **92.8%** (2.32× lift) |
-| Overall token reduction | — | **95.2%** |
+| Overall token reduction | — | **95.3%** |
 | GPT-4o overflow repos | 14/21 | **0/21** |
 
-Latest saved benchmark run: **2026-12-01 (v8.89.0)**.
+Latest saved benchmark run: **2026-12-09 (v8.90.0)**.
 
 </div>
 

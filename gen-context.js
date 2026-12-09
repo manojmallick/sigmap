@@ -3796,7 +3796,7 @@ __factories["./src/cli/command-table"] = function(module, exports) {
     { argv: 'scaffold "<name>"', desc: 'Propose a convention-matched file/dir scaffold (--ext, --threshold, --force, --json)' },
     { argv: 'verify-plan <plan.md|->', desc: 'Check a plan vs the live index — files/symbols exist, blast radius, scope (--json)' },
     { argv: 'verify-plan <plan.md> --creates <names>', desc: 'Mark names the plan INTRODUCES (comma-separated) — checked in reverse: they must not exist yet' },
-    { argv: 'review-pr', desc: 'Audit a diff — scope drift, god-node edits, missing tests, security files (--staged, --base, --json, --markdown)' },
+    { argv: 'review-pr', desc: 'Audit a diff — scope drift, god-node edits, missing tests, security files (--worktree, --staged, --base, --json, --markdown)' },
     { argv: 'review-pr --markdown', desc: 'PR Evidence Report — branded Markdown (signatures + blast radius + tests) to post as a PR comment' },
     { argv: 'create "<task>"', desc: 'Grounded-creation pipeline: scaffold → verify-plan → verify-ai-output → review-pr (--staged, --creates)' },
     { argv: 'wiki', desc: 'Deterministic architecture wiki from signatures + graph — no LLM (--json, --out <path>)' },
@@ -10197,7 +10197,7 @@ __factories["./src/evidence/pack"] = function(module, exports) {
   // benchmark:test-discovery` and update together, never hand-invent.
   const TEST_DISCOVERY = {
     method: 'stem-affix-match',
-    measured: { f1: 0.98, precision: 0.971, recall: 0.988, pairs: 3617, repos: 28 },
+    measured: { f1: 0.974, precision: 0.964, recall: 0.985, pairs: 2926, repos: 13 },
     benchmark: 'npm run benchmark:test-discovery',
   };
 
@@ -31060,7 +31060,7 @@ __factories["./src/mcp/server"] = function(module, exports) {
 
   const SERVER_INFO = {
     name: 'sigmap',
-    version: '8.89.0',
+    version: '8.90.0',
     description: 'SigMap MCP server — code signatures on demand',
   };
 
@@ -32444,6 +32444,7 @@ __factories["./src/retrieval/bm25"] = function(module, exports) {
     ['fn', 'func', 'function'],
     ['btn', 'button'],
     ['calc', 'calculate', 'calculation'],
+    ['multiply', 'multiplication'],
     ['gen', 'generate', 'generator'],
     ['val', 'validate', 'validation'],
     ['del', 'delete', 'remove'],
@@ -33677,6 +33678,26 @@ __factories["./src/retrieval/ranker-format"] = function(module, exports) {
 
   const path = require('path');
   const { isTestFile, isMockFile, isGeneratedDir, isDocsFile, isCiFile } = __require('./src/util/file-class');
+  const { tokenize, expandQuery } = __require('./src/retrieval/bm25');
+
+  /** Choose the indexed signature with the strongest exact or curated expanded overlap. */
+  function previewSignature(signatures, query) {
+    const values = Array.isArray(signatures) ? signatures : [];
+    if (!values.length) return null;
+    const weights = expandQuery(tokenize(query));
+    let best = null;
+    let bestScore = 0;
+    for (const signature of values) {
+      const terms = new Set(tokenize(signature));
+      let score = 0;
+      for (const [term, weight] of weights) if (terms.has(term)) score += weight;
+      if (score > bestScore) {
+        best = signature;
+        bestScore = score;
+      }
+    }
+    return best || values[0];
+  }
 
   /**
    * Format ranked results as a markdown table string.
@@ -33740,6 +33761,7 @@ __factories["./src/retrieval/ranker-format"] = function(module, exports) {
         file: r.file,
         score: r.score,
         sigs: r.sigs,
+        previewSignature: previewSignature(r.sigs, query),
         tokens: r.tokens,
         signals: r.signals || {},
       })),
@@ -45856,7 +45878,7 @@ function writeAll(fd, text) {
   }
 }
 
-const VERSION = '8.89.0';
+const VERSION = '8.90.0';
 // A module resolves to the same thing for the life of the process, and this is asked for in per-file loops
 // (thousands of calls a run), so the answer is kept: each call used to cost a filesystem probe.
 const __sourceOrBundled = new Map();
@@ -52953,12 +52975,18 @@ function main() {
   // missing tests, security-sensitive files). Last guard stage of `create`.
   if (args[0] === 'review-pr') {
     const jsonOut = args.includes('--json');
+    const worktree = args.includes('--worktree');
     const staged = args.includes('--staged');
     const baseIdx = args.indexOf('--base');
     const baseArg = baseIdx !== -1 && args[baseIdx + 1] && !args[baseIdx + 1].startsWith('--') ? args[baseIdx + 1] : null;
 
     let nameStatus = '';
-    if (staged) {
+    if (worktree) {
+      const tracked = __tryGit(['diff', 'HEAD', '--name-status'], { cwd });
+      const untracked = __tryGit(['ls-files', '--others', '--exclude-standard'], { cwd })
+        .split('\n').filter(Boolean).map((file) => `A\t${file}`).join('\n');
+      nameStatus = [tracked, untracked].filter(Boolean).join('\n');
+    } else if (staged) {
       nameStatus = __tryGit(['diff', '--cached', '--name-status'], { cwd });
     } else {
       let base = baseArg;
@@ -52981,7 +53009,7 @@ function main() {
     // --markdown / --evidence: emit the branded, deterministic PR Evidence Report.
     if (args.includes('--markdown') || args.includes('--evidence')) {
       const { buildPrEvidence, formatPrEvidenceMarkdown } = requireSourceOrBundled('./src/review/pr-evidence');
-      const scope = staged ? 'staged' : (baseArg ? `vs ${baseArg}` : 'branch');
+      const scope = worktree ? 'working tree' : (staged ? 'staged' : (baseArg ? `vs ${baseArg}` : 'branch'));
       const ev = buildPrEvidence(changedFiles, cwd, { scope });
       writeAll(1, formatPrEvidenceMarkdown(ev) + '\n');
       process.exit(ev.review.summary.ok ? 0 : 1);

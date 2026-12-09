@@ -4,7 +4,7 @@
 
 ### Zero-dependency AI context engine for VS Code
 
-**97.9% token reduction · 31 languages and formats · Always-on · Node 18+**
+**95.3% average token reduction · 38 languages and formats · Always-on · Node 18+**
 
 [![VS Marketplace](https://img.shields.io/visual-studio-marketplace/v/manojmallick.sigmap?color=7c6af7&label=VS%20Marketplace&logo=visual-studio-code)](https://marketplace.visualstudio.com/items?itemName=manojmallick.sigmap)
 [![Open VSX](https://img.shields.io/open-vsx/v/manojmallick/sigmap?color=a251e3&label=Open%20VSX&logo=vscodium)](https://open-vsx.org/extension/manojmallick/sigmap)
@@ -28,24 +28,22 @@ Before SigMap:  "I don't know your codebase structure — can you share some fil
 After SigMap:   "I can see your AuthService, UserRepository, 47 API routes …"
 ```
 
-**A 50,000-line TypeScript monorepo → ~3,800 tokens of pure signatures — 97% reduction, zero information loss.**
+**The 21-repository benchmark averages 95.3% fewer tokens while keeping compact, queryable code signatures across 38 languages.**
 
 ---
 
-## 🆕 What's new in 2.0
+## 🆕 What's new in v5.0
 
 | Feature | Description |
 |---|---|
-| **TODO extraction** | Inline TODO/FIXME/HACK comments surfaced in context output |
-| **Recent changes** | Git log summary so the AI knows what you've been working on |
-| **Coverage gaps** | Highlights files/functions lacking tests |
-| **PR diff context** | `--diff <base>` shows changed-file signatures for focused reviews |
-| **Dependency map** | Import/require graph for Python and TypeScript |
-| **Impact radius** | Reverse dependency annotations (used by: ...) |
-| **Enriched signatures** | Return types, type hints, and schema field collapse across all 31 languages and formats |
-| **New helper extractors** | `deps.js`, `todos.js`, `coverage.js`, `prdiff.js` |
+| **SigMap Workbench** | Ask, Changes, Explore, Health, and Verify sections in one panel |
+| **Diff review** | Review working tree, staged files, or a branch against a chosen base |
+| **Architecture explorer** | Browse module summaries and key files from the SigMap architecture map |
+| **Workspace health** | Inspect doctor checks, health score, CLI version, and MCP setup |
+| **Editor actions** | Ask about a selection, explain a file, inspect impact, and verify Markdown plans or AI answers |
+| **Multi-root workspaces** | Select the project root used for each Workbench operation |
 
-Several v2 enhancements (deps map, TODOs, recent changes) are enabled by default. All v2 sections can be tuned or disabled via `gen-context.config.json`.
+The full Workbench requires SigMap CLI v8.90.0 or later.
 
 ---
 

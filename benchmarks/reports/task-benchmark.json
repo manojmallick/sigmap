@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T11:49:07.517Z",
+  "generated": "2026-12-09T16:51:31.638Z",
   "methodology": {
     "promptWeights": {
       "correct": 1,
@@ -26,9 +26,9 @@
     "hitAt5Without": 13.6,
     "hitAt5With": 80.4,
     "avgImprovement": 60.2,
-    "totalGroundedSymbols": 17981,
-    "totalDarkSymbols": 50640,
-    "hallucinationRiskPct": 73.8
+    "totalGroundedSymbols": 17666,
+    "totalDarkSymbols": 50955,
+    "hallucinationRiskPct": 74.3
   },
   "repos": [
     {
@@ -55,9 +55,9 @@
       "promptsWith": 1.75,
       "promptsWithout": 2.68,
       "reductionPct": 34.8,
-      "groundedSymbols": 274,
-      "darkSymbols": 150,
-      "hallucinationRiskPct": 35.4
+      "groundedSymbols": 247,
+      "darkSymbols": 177,
+      "hallucinationRiskPct": 41.7
     },
     {
       "repo": "gin",
@@ -83,9 +83,9 @@
       "promptsWith": 1.4,
       "promptsWithout": 2.54,
       "reductionPct": 44.8,
-      "groundedSymbols": 411,
-      "darkSymbols": 125,
-      "hallucinationRiskPct": 23.3
+      "groundedSymbols": 356,
+      "darkSymbols": 180,
+      "hallucinationRiskPct": 33.6
     },
     {
       "repo": "rails",
@@ -209,9 +209,9 @@
       "promptsWith": 1.6,
       "promptsWithout": 2.97,
       "reductionPct": 46.2,
-      "groundedSymbols": 1737,
-      "darkSymbols": 3387,
-      "hallucinationRiskPct": 66.1
+      "groundedSymbols": 1708,
+      "darkSymbols": 3416,
+      "hallucinationRiskPct": 66.7
     },
     {
       "repo": "vapor",
@@ -231,29 +231,29 @@
       "repo": "vue-core",
       "fileCount": 232,
       "tasks": 5,
-      "correctPct": 60,
-      "partialPct": 40,
+      "correctPct": 80,
+      "partialPct": 20,
       "wrongPct": 0,
-      "promptsWith": 1.4,
+      "promptsWith": 1.2,
       "promptsWithout": 2.97,
-      "reductionPct": 52.9,
-      "groundedSymbols": 893,
-      "darkSymbols": 1835,
-      "hallucinationRiskPct": 67.3
+      "reductionPct": 59.6,
+      "groundedSymbols": 795,
+      "darkSymbols": 1933,
+      "hallucinationRiskPct": 70.9
     },
     {
       "repo": "svelte",
       "fileCount": 370,
       "tasks": 5,
-      "correctPct": 60,
-      "partialPct": 20,
+      "correctPct": 40,
+      "partialPct": 40,
       "wrongPct": 20,
-      "promptsWith": 1.6,
+      "promptsWith": 1.8,
       "promptsWithout": 2.98,
-      "reductionPct": 46.4,
-      "groundedSymbols": 1256,
-      "darkSymbols": 946,
-      "hallucinationRiskPct": 43
+      "reductionPct": 39.7,
+      "groundedSymbols": 1150,
+      "darkSymbols": 1052,
+      "hallucinationRiskPct": 47.8
     },
     {
       "repo": "fastify",
@@ -284,5 +284,5 @@
       "hallucinationRiskPct": 61.9
     }
   ],
-  "version": "8.89.0"
+  "version": "8.90.0"
 }

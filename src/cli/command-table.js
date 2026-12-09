@@ -110,7 +110,7 @@ const USAGE = [
   { argv: 'scaffold "<name>"', desc: 'Propose a convention-matched file/dir scaffold (--ext, --threshold, --force, --json)' },
   { argv: 'verify-plan <plan.md|->', desc: 'Check a plan vs the live index — files/symbols exist, blast radius, scope (--json)' },
   { argv: 'verify-plan <plan.md> --creates <names>', desc: 'Mark names the plan INTRODUCES (comma-separated) — checked in reverse: they must not exist yet' },
-  { argv: 'review-pr', desc: 'Audit a diff — scope drift, god-node edits, missing tests, security files (--staged, --base, --json, --markdown)' },
+  { argv: 'review-pr', desc: 'Audit a diff — scope drift, god-node edits, missing tests, security files (--worktree, --staged, --base, --json, --markdown)' },
   { argv: 'review-pr --markdown', desc: 'PR Evidence Report — branded Markdown (signatures + blast radius + tests) to post as a PR comment' },
   { argv: 'create "<task>"', desc: 'Grounded-creation pipeline: scaffold → verify-plan → verify-ai-output → review-pr (--staged, --creates)' },
   { argv: 'wiki', desc: 'Deterministic architecture wiki from signatures + graph — no LLM (--json, --out <path>)' },

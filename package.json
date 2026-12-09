@@ -1,6 +1,6 @@
 {
   "name": "sigmap",
-  "version": "8.89.0",
+  "version": "8.90.0",
   "description": "The deterministic, verifiable grounding layer for AI code work. Checks the files, imports and calls AI answers name against your repo, and says what it did not check. Zero dependencies, offline, byte-stable; also a ranked signature map and MCP server.",
   "mcpName": "io.github.manojmallick/sigmap",
   "main": "packages/core/index.js",

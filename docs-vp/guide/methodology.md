@@ -101,8 +101,8 @@ Example tasks:
 
 **Metric:** Token count of final context
 - **Full repo signatures:** 13.7M tokens (before SigMap)
-- **SigMap output:** 257K tokens (after ranking/filtering)
-- **Reduction:** 95.2% average, 89–99% per repo
+- **SigMap output:** 278,479 tokens (after ranking/filtering; latest saved run)
+- **Reduction:** 95.3% average, 89–99% per repo
 
 **Impact:** Without SigMap, 14 of 21 repos overflow GPT-4o's 128K context window. With SigMap, all 21 fit.
 

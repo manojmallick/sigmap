@@ -41,7 +41,7 @@ const DEFAULT_TOP = 12;
 // benchmark:test-discovery` and update together, never hand-invent.
 const TEST_DISCOVERY = {
   method: 'stem-affix-match',
-  measured: { f1: 0.98, precision: 0.971, recall: 0.988, pairs: 3617, repos: 28 },
+  measured: { f1: 0.974, precision: 0.964, recall: 0.985, pairs: 2926, repos: 13 },
   benchmark: 'npm run benchmark:test-discovery',
 };
 

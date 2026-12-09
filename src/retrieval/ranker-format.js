@@ -3,6 +3,26 @@
 
 const path = require('path');
 const { isTestFile, isMockFile, isGeneratedDir, isDocsFile, isCiFile } = require('../util/file-class');
+const { tokenize, expandQuery } = require('./bm25');
+
+/** Choose the indexed signature with the strongest exact or curated expanded overlap. */
+function previewSignature(signatures, query) {
+  const values = Array.isArray(signatures) ? signatures : [];
+  if (!values.length) return null;
+  const weights = expandQuery(tokenize(query));
+  let best = null;
+  let bestScore = 0;
+  for (const signature of values) {
+    const terms = new Set(tokenize(signature));
+    let score = 0;
+    for (const [term, weight] of weights) if (terms.has(term)) score += weight;
+    if (score > bestScore) {
+      best = signature;
+      bestScore = score;
+    }
+  }
+  return best || values[0];
+}
 
 /**
  * Format ranked results as a markdown table string.
@@ -66,6 +86,7 @@ function formatRankJSON(results, query) {
       file: r.file,
       score: r.score,
       sigs: r.sigs,
+      previewSignature: previewSignature(r.sigs, query),
       tokens: r.tokens,
       signals: r.signals || {},
     })),

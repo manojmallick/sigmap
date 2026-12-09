@@ -221,7 +221,7 @@ Run `sigmap evidence "<query>"`. It emits a byte-stable Evidence Pack JSON — e
 SigMap maps your codebase to function and class signatures and ranks only the files a task needs, cutting a session's context ~40–98% (avg ~97% across 21 real repos). Install with `npx sigmap` — zero dependencies, runs offline.
 
 **Q: Does SigMap use embeddings, a vector database, or an LLM?**
-No. SigMap is fully deterministic and offline: hand-written signature extractors for 33 languages, a local ranker, and a grounding verifier. Zero runtime dependencies, no API keys, byte-stable output. That is the point — reproducible, auditable context an agent's live search cannot produce.
+No. SigMap is fully deterministic and offline: hand-written signature extractors for 38 languages, a local ranker, and a grounding verifier. Zero runtime dependencies, no API keys, byte-stable output. That is the point — reproducible, auditable context an agent's live search cannot produce.
 
 **Q: How does SigMap verify against private or internal APIs that public-doc tools can't know?**
 It indexes your repo's own symbols plus the signatures of your installed dependencies (`.d.ts` / site-packages), so `verify_suggestion` can flag a backticked call to a function that neither your repo nor an installed library defines (it does not check member calls such as `Internal.PaymentService.authorize()`) — grounding in private code that no public-docs tool (e.g. Context7) can offer.

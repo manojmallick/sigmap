@@ -180,6 +180,25 @@ test('rank: returns empty array for empty sigIndex', () => {
   assert.deepStrictEqual(results, []);
 });
 
+test('rank: natural multiplication wording reaches a multiply symbol', () => {
+  const index = new Map([
+    ['src/math.js', ['export function add(a, b)', 'export function multiply(a, b)', 'export function divide(a, b)']],
+    ['src/logger.js', ['export function writeLog(message)']],
+  ]);
+  const results = rank('where is multiplication implemented', index, { topK: 5, learned: false });
+  assert.strictEqual(results[0].file, 'src/math.js');
+  assert.ok(results[0].score > 0, 'the matched file should have a positive relevance score');
+});
+
+test('formatRankJSON: query-expanded preview selects the matching signature', () => {
+  const query = 'where is multiplication implemented';
+  const index = new Map([
+    ['src/math.js', ['export function add(a, b)', 'export function multiply(a, b)', 'export function divide(a, b)']],
+  ]);
+  const obj = formatRankJSON(rank(query, index, { learned: false }), query);
+  assert.strictEqual(obj.results[0].previewSignature, 'export function multiply(a, b)');
+});
+
 test('rank: python extractor file in top-3 for "python extractor" query', () => {
   if (sigIndex.size === 0) return; // no context file — skip, don't fail
   const results = rank('python extractor', sigIndex, { topK: 10 });

@@ -542,7 +542,7 @@ Where a manifest declares a **range** rather than a pin, the lower bound is used
 
 ## evidence
 
-Build an **Evidence Pack** — a deterministic, machine-consumable signature-and-evidence map for a query. Where [`ask`](#ask) is tuned for a human reading a terminal, `evidence` emits a byte-stable JSON artifact (**schema v2**, v8.16.0) that an agent or CI can ingest directly: every file entry is anchored to real symbols and line ranges, carries a relevance reason and confidence, **multi-factor risk labels** (`riskFactors`, with `riskLabel` as the dominant factor for v1 consumers), and the pack is signed with a sha256 `contextHash`. Schema v2 also publishes a validatable **JSON Schema** at [sigmap.io/schemas/evidence-pack-2.json](https://sigmap.io/schemas/evidence-pack-2.json) (`schemaUrl` in the pack), a **`testDiscovery` provenance block** stating the measured accuracy of the related-tests method (F1 0.98 on 3,701 pairs / 28 repos — guard-tested against the committed benchmark report), and a `generator` identity. It always writes the artifact to `.context/evidence-pack.json`; stdout carries the requested mode (JSON by default, or Markdown with `--markdown`). Since v8.44 the pack's `relatedTests` are served from the cached [knowledge map](/guide/mcp#query-knowledge-map)'s `tests` edges instead of a per-file rescan — the output is byte-identical (same `contextHash`), just cheaper to produce.
+Build an **Evidence Pack** — a deterministic, machine-consumable signature-and-evidence map for a query. Where [`ask`](#ask) is tuned for a human reading a terminal, `evidence` emits a byte-stable JSON artifact (**schema v2**) that an agent or CI can ingest directly: every file entry is anchored to real symbols and line ranges, carries a relevance reason and confidence, **multi-factor risk labels** (`riskFactors`, with `riskLabel` as the dominant factor for v1 consumers), and the pack is signed with a sha256 `contextHash`. Schema v2 also publishes a validatable **JSON Schema** at [sigmap.io/schemas/evidence-pack-2.json](https://sigmap.io/schemas/evidence-pack-2.json) (`schemaUrl` in the pack), a **`testDiscovery` provenance block** stating the measured accuracy of the related-tests method (F1 97.4% on 2,926 pairs / 13 repos — guard-tested against the committed benchmark report), and a `generator` identity. It always writes the artifact to `.context/evidence-pack.json`; stdout carries the requested mode (JSON by default, or Markdown with `--markdown`). Since v8.44 the pack's `relatedTests` are served from the cached [knowledge map](/guide/mcp#query-knowledge-map)'s `tests` edges instead of a per-file rescan — the output is byte-identical (same `contextHash`), just cheaper to produce.
 
 The pack carries **no wall-clock timestamp** — running it twice on an unchanged repository produces byte-identical output and an identical `contextHash`. That is the point: the artifact is auditable, exactly what an agentic grep loop cannot produce.
 
@@ -556,7 +556,7 @@ sigmap evidence "fix the login bug" --top 8 --budget 4000 --out pack.json
 {
   "schemaVersion": "2.0",
   "schemaUrl": "https://sigmap.io/schemas/evidence-pack-2.json",
-  "generator": { "name": "sigmap", "version": "8.16.0" },
+  "generator": { "name": "sigmap", "version": "8.90.0" },
   "query": "how does the ranker score files",
   "intent": "explain",
   "files": [
@@ -575,7 +575,7 @@ sigmap evidence "fix the login bug" --top 8 --budget 4000 --out pack.json
   "droppedFiles": [],
   "testDiscovery": {
     "method": "stem-affix-match",
-    "measured": { "f1": 0.98, "precision": 0.971, "recall": 0.988, "pairs": 3617, "repos": 28 },
+    "measured": { "f1": 0.974, "precision": 0.964, "recall": 0.985, "pairs": 2926, "repos": 13 },
     "benchmark": "npm run benchmark:test-discovery"
   },
   "grounding": {
@@ -2298,7 +2298,7 @@ sigmap compare --json
 ────────────────────────────────────────────
  hit@5         92.8% vs 45.6%   (2.04× lift)
  Corpus        125 tasks · 19 repos (honest split)
- Token cut     95.2% average (saved benchmark, 21 repos)
+ Token cut     95.3% average (saved benchmark, 21 repos)
 ────────────────────────────────────────────
 ```
 
@@ -2323,7 +2323,7 @@ sigmap share
 
 ```
 Generated with SigMap — the deterministic, verifiable grounding layer for AI code work
-95.2% fewer tokens · 78% retrieval accuracy (this repo) · 2.04× vs a grep agent (published)
+95.3% fewer tokens · 78% retrieval accuracy (this repo) · 2.04× vs a grep agent (published)
 https://sigmap.io
 [sigmap] Copied to clipboard.
 ```
@@ -2464,7 +2464,7 @@ sigmap bench --submit --json
 ────────────────────────────────────────────────────────
  Canonical metrics (official release):
  hit@5          : 80.4%
- token reduction: 95.2%
+ token reduction: 95.3%
 ────────────────────────────────────────────────────────
  Local run metrics: none yet — run node scripts/run-retrieval-benchmark.mjs
 ────────────────────────────────────────────────────────
@@ -2623,7 +2623,7 @@ SigMap treats the index as **live** when *a file save is reflected in query resu
 
 ```
 $ sigmap status
-  Last index:    4m ago (v8.89.0, 508 files) — from .context/sig-index.json
+  Last index:    4m ago (v8.90.0, 508 files) — from .context/sig-index.json
   Live index:    watcher running (pid 41234) · 3 files in the live overlay · last save → index 346 ms (patch) · written files refresh after 5000 ms quiet
 ```
 

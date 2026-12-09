@@ -1,6 +1,6 @@
 ---
 title: How I built SigMap
-description: How I fixed the LLM context problem — deterministic AI code retrieval without embeddings, vector databases, or external services. 80.4% hit@5, 95.2% token reduction.
+description: How I fixed the LLM context problem — deterministic AI code retrieval without embeddings, vector databases, or external services. 80.4% hit@5, 95.3% average token reduction.
 head:
   - - meta
     - property: og:title
@@ -199,7 +199,7 @@ Hit@5:              78.6%  (baseline 13.6%  — 5.8× lift)
 Prompt reduction:   40.6%
 Task success:       52.2%  (baseline 10%)
 Prompts per task:   1.72   (baseline 2.84)
-Token reduction:    40–98% (avg 97.9% across 21 repos, including R language)
+Token reduction:    89–99% per repo (95.3% average across 21 repos; 98.0% pooled)
 ```
 
 Measured on 90 coding tasks across 21 real public repos (18 core + 3 R repos). No LLM API. Fully reproducible.
