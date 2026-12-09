@@ -158,8 +158,9 @@ test('aggregateRuns: single run mean equals that run', () => {
 // ── MiniMax provider metadata ──────────────────────────────────────────────
 test('MiniMax models: target input pricing is registered', () => {
   assert.deepStrictEqual(listModels().filter((id) => id.startsWith('minimax-')),
-    ['minimax-m3.1-flash', 'minimax-m3']);
+    ['minimax-m3.1-flash', 'minimax-m4', 'minimax-m3']);
   assert.strictEqual(resolvePrice('MiniMax-M3.1-Flash').perMtok, 0.15);
+  assert.strictEqual(resolvePrice('MiniMax-M4').perMtok, 0.8);
   assert.strictEqual(resolvePrice('MiniMax-M3').perMtok, 0.3);
   assert.strictEqual(resolvePrice('MiniMax-M2.7').perMtok, 0.3);
   assert.strictEqual(resolvePrice('MiniMax-M2.7').fallback, false);
@@ -182,6 +183,7 @@ for (const scenario of [
   { name: 'auto-detected default', model: 'MiniMax-M3.1-Flash' },
   { name: 'regional default', model: 'MiniMax-M3.1-Flash', base: 'https://api.minimaxi.com/v1///', args: ['--provider', 'minimax'] },
   { name: 'explicit Flash', model: 'MiniMax-M3.1-Flash', args: ['--model', 'MiniMax-M3.1-Flash'] },
+  { name: 'explicit M4', model: 'MiniMax-M4', args: ['--model', 'MiniMax-M4'] },
   { name: 'explicit M3', model: 'MiniMax-M3', args: ['--model', 'MiniMax-M3'] },
   { name: 'explicit legacy', model: 'MiniMax-M2.7', args: ['--model', 'MiniMax-M2.7'] },
   { name: 'custom model and endpoint', model: 'my-minimax-deployment', base: 'https://example.invalid/custom/v1/', args: ['--model', 'my-minimax-deployment'] },
