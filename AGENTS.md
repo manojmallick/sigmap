@@ -49,7 +49,7 @@ reading the same files costs thousands. `:425-425` means line 425: read that ran
 |--------|-------|------------|
 | `.` | 1 | 6 |
 | `packages` | 13 | 74 |
-| `src` | 210 | 1503 |
+| `src` | 222 | 1546 |
 
 ## entry points
 
@@ -57,7 +57,7 @@ reading the same files costs thousands. `:425-425` means line 425: read that ran
 
 ## retrieval
 
-224 file(s) and 1583 signature(s) — about 33932 tokens —
+236 file(s) and 1626 signature(s) — about 35170 tokens —
 are indexed in `.context/sig-index.json`, which is **not** injected into any prompt.
 
 Pull only what the task needs:
