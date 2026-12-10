@@ -253,6 +253,35 @@ test('CLI: review-pr --staged clean (source + test) exits 0', () => {
     assert.ok(/no findings/.test(res.stdout));
   });
 });
+
+test('CLI: review-pr --worktree includes staged, unstaged, and untracked files', () => {
+  withGitRepo((dir, g) => {
+    fs.mkdirSync(path.join(dir, 'src'));
+    fs.writeFileSync(path.join(dir, 'src', 'tracked.js'), 'module.exports = 1;\n');
+    g(['add', 'src/tracked.js']);
+    g(['commit', '-q', '-m', 'tracked source']);
+    fs.writeFileSync(path.join(dir, 'src', 'tracked.js'), 'module.exports = 2;\n');
+    fs.writeFileSync(path.join(dir, 'src', 'staged.js'), 'module.exports = 3;\n');
+    g(['add', 'src/staged.js']);
+    fs.writeFileSync(path.join(dir, 'src', 'untracked.js'), 'module.exports = 4;\n');
+
+    const res = spawnSync('node', [SCRIPT, 'review-pr', '--worktree', '--json'], { cwd: dir, encoding: 'utf8' });
+    assert.strictEqual(res.status, 1, res.stdout + res.stderr);
+    const data = JSON.parse(res.stdout.trim().split('\n').pop());
+    assert.strictEqual(data.summary.filesChanged, 3, JSON.stringify(data.summary));
+    assert.deepStrictEqual(
+      data.findings.filter((finding) => finding.type === 'missing-tests').map((finding) => finding.file).sort(),
+      ['src/staged.js', 'src/tracked.js', 'src/untracked.js'],
+    );
+  });
+});
+
+test('CLI help: review-pr advertises the working-tree scope', () => {
+  const res = spawnSync('node', [SCRIPT, 'review-pr', '--help'], { cwd: ROOT, encoding: 'utf8' });
+  assert.strictEqual(res.status, 0, res.stdout + res.stderr);
+  assert.ok(/review-pr\s+.*--worktree/.test(res.stdout), res.stdout);
+});
+
 // The defect as a user met it (#918): generate, stage the real change together
 // with what SigMap wrote, review. The same four real dirs passed without the
 // generated files and failed with them.

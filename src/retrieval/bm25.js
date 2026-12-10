@@ -150,6 +150,7 @@ const EXPANSION_GROUPS = [
   ['fn', 'func', 'function'],
   ['btn', 'button'],
   ['calc', 'calculate', 'calculation'],
+  ['multiply', 'multiplication'],
   ['gen', 'generate', 'generator'],
   ['val', 'validate', 'validation'],
   ['del', 'delete', 'remove'],

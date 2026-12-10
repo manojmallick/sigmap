@@ -1,13 +1,13 @@
 ---
 title: Quality benchmark
-description: What token reduction means operationally in v8.89.0. 14/21 repos overflow GPT-4o without SigMap, 5,355 files would be hidden, 17,981 symbols are grounded, and input-cost savings reach $10,000+/month (GPT-4o), $12,000+ (Claude Sonnet), or $4,000+ (Claude Haiku) at 10 calls/day.
+description: What token reduction means operationally in v8.90.0. 14/21 repos overflow GPT-4o without SigMap, 5,355 files would be hidden, 17,666 symbols are grounded, and projected monthly input savings are $10,066 (GPT-4o), $12,079 (Claude Sonnet), or $4,026 (Claude Haiku) at 10 calls/day.
 head:
   - - meta
     - property: og:title
       content: "SigMap quality benchmark — overflow, hidden files, and cost"
   - - meta
     - property: og:description
-      content: "14/21 repos overflow GPT-4o without SigMap. 5,355 files would be hidden. 17,981 symbols grounded. Input-cost savings: $10,000+/mo GPT-4o, $12,000+ Claude Sonnet, $4,000+ Claude Haiku at 10 calls/day."
+      content: "14/21 repos overflow GPT-4o without SigMap. 5,355 files would be hidden. 17,666 symbols grounded. Projected monthly input savings: $10,066 GPT-4o, $12,079 Claude Sonnet, $4,026 Claude Haiku at 10 calls/day."
   - - meta
     - property: og:url
       content: "https://sigmap.io/guide/quality-benchmark"
@@ -15,8 +15,8 @@ head:
 
 # Quality benchmark
 
-::: info Official v8.89.0 benchmark snapshot
-**Benchmark ID:** sigmap-v8.89-main &nbsp;·&nbsp; **Date:** 2026-12-01 (with R language)
+::: info Official v8.90.0 benchmark snapshot
+**Benchmark ID:** sigmap-v8.90-main &nbsp;·&nbsp; **Date:** 2026-12-09 (21 repos, including R language)
 
 | Metric | Value |
 |---|---:|
@@ -25,7 +25,7 @@ head:
 | Honest lift (vs grep agent) | **2.04×** |
 | Prompt reduction | **44.4%** (2.84 → 1.58) |
 | Task success proxy | **61.9%** |
-| Overall token reduction | **95.2%** |
+| Overall token reduction | **95.3%** |
 | GPT-4o overflow (without → with) | **14/21 → 0/21** |
 :::
 
@@ -35,7 +35,7 @@ Token reduction is the mechanism. This benchmark shows the operational consequen
 - how much code would be hidden without SigMap?
 - what does that mean for API cost?
 
-Latest saved run: **2026-12-01 (v8.89.0)**
+Latest saved run: **2026-12-09 (v8.90.0)**
 
 How the repos and tasks are picked, and what the token numbers do and don't prove, is in [benchmark methodology](/guide/methodology).
 
@@ -44,9 +44,9 @@ How the repos and tasks are picked, and what the token numbers do and don't prov
 | Metric | Without SigMap | With SigMap |
 |---|:---:|:---:|
 | GPT-4o overflow repos | **14 / 21** | 0 / 21 |
-| Files left out of the context | **5,355** | 4,589 (omitted from the written map by its token budget; still reachable through `sigmap ask`) |
-| Grounded symbols surfaced | 0 | **17,981** |
-| Monthly input savings (10 calls/day) | — | **$10,000+** GPT-4o · **$12,000+** Sonnet · **$4,000+** Haiku |
+| Files left out of the context | **5,355** | 4,612 (omitted from the written map by its token budget; still reachable through `sigmap ask`) |
+| Grounded symbols surfaced | 0 | **17,666** |
+| Monthly input savings (10 calls/day) | — | **$10,066.15** GPT-4o · **$12,079.38** Sonnet · **$4,026.46** Haiku |
 
 ## 1. Context window fit
 
@@ -62,7 +62,7 @@ That means a tool has to omit or truncate content before the model answers. SigM
 
 ## 2. Hidden-file risk
 
-Across the benchmark repos, **5,355** files would be hidden from the model in the raw-flow scenario.
+Across the benchmark repos, **5,355** files would be hidden from the model in the raw-flow scenario; **4,612** are omitted from the written map by its token budget.
 
 This is the clearest explanation for why "just send the repo" is unreliable:
 
@@ -74,16 +74,16 @@ SigMap changes that by surfacing compact signatures for the project structure ah
 
 ## 3. Grounded symbols
 
-The latest saved run surfaced **17,981** grounded symbols across the benchmark repos, against **50,640** that stay dark without SigMap. That is the structural map the model can actually reason over.
+The latest saved run surfaced **17,666** grounded symbols across the benchmark repos, against **50,955** that stay dark without SigMap. That is the structural map the model can actually reason over.
 
 Counting is **structural** — non-empty lines inside the fenced blocks the generated context already delimits. Until v8.51.4 the counter matched each line against a keyword-prefix allowlist (`function `, `class `, `def `, …), so every language whose signature begins with the identifier read as zero. R was the worst case: `name <- function(args)` matched nothing, so ggplot2 reported **1** grounded symbol against 964 real ones and this page published **0% grounding for R**. See [#694](https://github.com/manojmallick/sigmap/issues/694).
 
 | Repo | Language | Grounded symbols | Grounding % |
 |---|---|---:|---:|
 | express | JavaScript | 94 | ≥100%* |
-| flask | Python | 274 | 65% |
+| flask | Python | 247 | 58% |
 | gin | Go | 709 | 67% |
-| spring-petclinic | Java | 411 | 77% |
+| spring-petclinic | Java | 356 | 66% |
 | rails | Ruby | 2,147 | 29% |
 | axios | TypeScript | 239 | ≥100%* |
 | rust-analyzer | Rust | 1,747 | 10% |
@@ -92,19 +92,19 @@ Counting is **structural** — non-empty lines inside the fenced blocks the gene
 | riverpod | Dart | 1,765 | 47% |
 | okhttp | Kotlin | 209 | ≥100%* |
 | laravel | PHP | 1,640 | 19% |
-| akka | Scala | 1,737 | 34% |
+| akka | Scala | 1,708 | 33% |
 | vapor | Swift | 479 | 43% |
-| vue-core | Vue | 893 | 33% |
-| svelte | Svelte | 1,256 | 57% |
+| vue-core | Vue | 795 | 29% |
+| svelte | Svelte | 1,150 | 52% |
 | fastify | JavaScript | 231 | 74% |
 | fastapi | Python | 340 | 38% |
 | ggplot2 | R | 955 | 50% |
 | dplyr | R | 531 | 73% |
 | shiny | R | 554 | 42% |
 
-Average across the **19 of 21** repos whose raw-symbol estimate held: **46%**.
+Average across the **18 of 21** repos whose raw-symbol estimate held: **43.8%**.
 
-\* `Grounding %` divides by `estimatedRawSymbols`, a `rawTokens / 200` heuristic. For **axios** (235 measured vs 182 estimated) and **okhttp** (209 measured vs 156 estimated) the measured count exceeds the estimate, so the ratio is not meaningful — the estimate is what is wrong there, not the measurement. Those rows are clamped, flagged, and excluded from the average rather than published as the impossible percentages they used to be (okhttp read 114%).
+\* `Grounding %` divides by `estimatedRawSymbols`, a `rawTokens / 200` heuristic. For **express** (94 measured vs 77 estimated), **axios** (239 vs 187), and **okhttp** (209 vs 156), the measured count exceeds the estimate, so the ratio is not meaningful — the estimate is what is wrong there, not the measurement. Those rows are clamped, flagged, and excluded from the average.
 
 ## 4. Cost impact
 
@@ -121,7 +121,7 @@ The table is priced from a literal inside `scripts/run-quality-benchmark.mjs`, l
 
 The same script treats "Claude" as a 200K window in the context-fit section above. That holds for Haiku 4.5; Sonnet 4.6 and later carry 1M.
 
-The benchmark was not re-priced in this release, so the published figures are unchanged from v8.62.2.
+The report uses the same fixed rates and the refreshed v8.90.0 token counts; it is a projection, not a live price feed.
 :::
 
 This is why the benchmark story is not just "smaller output." It directly affects the latency and cost profile of daily AI-assisted work — across whichever model you run.

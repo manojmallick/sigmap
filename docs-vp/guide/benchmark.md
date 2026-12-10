@@ -1,13 +1,13 @@
 ---
 title: Benchmark overview
-description: Official v8.89.0 benchmark snapshot. 95.2% average token reduction across 21 repos, 80.4% retrieval hit@5, 44.4% fewer prompts, and R language support verified.
+description: Official v8.90.0 benchmark snapshot. 95.3% average token reduction across 21 repos, 80.4% retrieval hit@5, 44.4% fewer prompts, and R language support verified.
 head:
   - - meta
     - property: og:title
-      content: "SigMap benchmark overview — v8.89.0 snapshot with R language"
+      content: "SigMap benchmark overview — v8.90.0 snapshot with R language"
   - - meta
     - property: og:description
-      content: "Token, retrieval, quality, and task metrics from latest v8.89.0 benchmark run (2026-12-01) with 21 repositories including R language support."
+      content: "Token, retrieval, quality, and task metrics from latest v8.90.0 benchmark run (2026-12-09) with 21 repositories including R language support."
   - - meta
     - property: og:url
       content: "https://sigmap.io/guide/benchmark"
@@ -15,18 +15,18 @@ head:
 
 # Benchmark overview
 
-::: info Official v8.89.0 benchmark snapshot (21 repos, including R language)
-**Benchmark ID:** sigmap-v8.89-main &nbsp;·&nbsp; **Date:** 2026-12-01
+::: info Official v8.90.0 benchmark snapshot (21 repos, including R language)
+**Benchmark ID:** sigmap-v8.90-main &nbsp;·&nbsp; **Date:** 2026-12-09
 
 | Metric | Value |
 |---|---:|
 | Hit@5 (retrieval corpus, 105 tasks / 18 repos) | **80.4%** |
 | Honest grep comparison (125 tasks / 19 repos) | **92.8%** vs 45.6% single-shot grep — **2.04× lift** · 72.8% for a grep that weights rare terms and paths — **1.27×** |
-| Token reduction (21 repos) | **95.2%** |
+| Token reduction (21 repos) | **95.3%** |
 | Honest lift (vs grep agent) | **2.04×** |
 | Prompt reduction | **44.4%** (2.84 → 1.58) |
 | Task success proxy | **61.9%** |
-| Test discovery (impl→test) | **F1 98.0%** · hit@1 97.4% (28 repos) |
+| Test discovery (impl→test) | **F1 97.4%** · hit@1 96.8% (13 repos / 2,926 pairs) |
 | GPT-4o overflow (without → with) | **14/21 → 0/21** |
 :::
 
@@ -39,9 +39,9 @@ This is the landing page for the public benchmark story. It answers four differe
 | SigMap reduces retries and wrong-context answers | [Task benchmark](/guide/task-benchmark) |
 | SigMap keeps large repos inside model limits | [Quality benchmark](/guide/quality-benchmark) |
 
-## Official v8.89.0 snapshot (with R language support)
+## Official v8.90.0 snapshot (with R language support)
 
-Latest saved benchmark run: **2026-12-01 (v8.89.0)**
+Latest saved benchmark run: **2026-12-09 (v8.90.0)**
 
 Task selection, metric definitions, baselines, and the limits of what these tests cover are in [benchmark methodology](/guide/methodology).
 
@@ -88,7 +88,7 @@ So this is a deliberate trade, not drift: more accurate Python grounding at slig
 | Token reduction repos | 21 (including R: ggplot2, dplyr, shiny) |
 | Retrieval benchmark repos | 18 (core languages) |
 | Total tasks | 105 |
-| Average token reduction (all 21) | **95.2%** |
+| Average token reduction (all 21) | **95.3%** |
 | Retrieval hit@5 (18 core) | **80.4%** |
 | Graph-boosted hit@5 | **80.4%** |
 | Grep-agent baseline hit@5 (125 tasks, 19 repos) | 45.6% — **2.04× honest lift** |
@@ -96,16 +96,16 @@ So this is a deliberate trade, not drift: more accurate Python grounding at slig
 | Random baseline hit@5 (data only, no longer quoted) | 13.6% |
 | Prompt reduction | **44.4%** (2.84 → 1.58 prompts) |
 | GPT-4o overflow repos without SigMap | **14 / 21** |
-| GPT-4o monthly input savings at 10 calls/day | **$10,062.67** |
+| GPT-4o monthly input savings at 10 calls/day | **$10,066.15** |
 
 ## What each benchmark proves
 
 ### 1. Token reduction (21 repositories)
 
 - Raw source across benchmark set: **13,700,011** tokens (21 repos)
-- Final SigMap output: **283,117** tokens
-- Pooled reduction across the whole corpus: **97.9%**
-- Average per-repo reduction — **the published figure**: **95.2%**
+- Final SigMap output: **278,479** tokens
+- Pooled reduction across the whole corpus: **98.0%**
+- Average per-repo reduction — **the published figure**: **95.3%**
 - **New in v6.11.1:** R language support verified
   - ggplot2: 94.7% reduction (381.5K → 20.1K tokens)
   - dplyr: 93.7% reduction (145.1K → 9.1K tokens)
@@ -136,8 +136,8 @@ This is the best benchmark when the question is: *"Does the developer need fewer
 
 - **14/21** repos overflow GPT-4o's 128K context window without SigMap
 - R repos add to overflow risk: ggplot2 and shiny both overflow without SigMap
-- **5,200+** files would be hidden from the model in the raw-flow scenario
-- **17,981** symbols are surfaced in SigMap output across all benchmark repos
+- **5,355** files would be hidden from the model in the raw-flow scenario; **4,612** are omitted from the written map by its token budget
+- **17,666** symbols are surfaced in SigMap output across all benchmark repos; **50,955** stay dark without SigMap
 - With SigMap: **0/21 repos overflow** — all repos fit within 128K context
 
 This is the best benchmark when the question is: *"Why does token reduction matter operationally?"*
@@ -145,10 +145,10 @@ This is the best benchmark when the question is: *"Why does token reduction matt
 ### 5. Test discovery (v8.7)
 
 - Impl→test discovery scored against an **independent canonical-name gold oracle** (no LLM, pure string math)
-- **F1 98.0%** · precision 97.1% · recall 98.8% · **hit@1 97.4%**
-- Measured across **28 repos / 3,617** canonical impl↔test pairs
+- **F1 97.4%** · precision 96.4% · recall 98.5% · **hit@1 96.8%**
+- Measured across **13 repos / 2,926** canonical impl↔test pairs
 - Cross-language: `test_x.py`↔`x.py`, `x_test.go`↔`x.go`, `XTest.java`↔`X.java`, `x.spec.ts`↔`x.ts`
-- The corpus is every checkout under `benchmarks/repos` except the xrepo-only ones, each at a pinned commit: `node scripts/run-benchmark.mjs` clones its 21 repositories, `npm run fetch:xrepo` and `npm run fetch:corpus` fetch the rest. Until 8.89.0, fifteen of them (in `benchmarks/corpus-repos.json`) were pinned nowhere; pinned at 2026-12-03 commits, the corpus has 3,617 pairs where it had 3,701, with precision, recall, F1 and hit@1 unchanged
+- The current measured set includes the pinned repositories under `benchmarks/repos` that contain matched implementation and test files. The latest run finds 2,926 pairs across 13 repositories; `npm run benchmark:test-discovery` reproduces it.
 - Reproduce: `npm run benchmark:test-discovery`
 
 This is the best benchmark when the question is: *"When SigMap points at a file, does it also find the tests that cover it?"*

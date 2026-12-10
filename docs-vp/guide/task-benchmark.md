@@ -1,6 +1,6 @@
 ---
 title: Task benchmark
-description: Latest saved task benchmark for SigMap v8.89.0. 61.9% correct, 44.4% fewer prompts, 80.4% hit@5 across 105 tasks, with R language support.
+description: Latest saved task benchmark for SigMap v8.90.0. 61.9% correct, 44.4% fewer prompts, 80.4% hit@5 across 105 tasks, with R language support.
 head:
   - - meta
     - property: og:title
@@ -15,8 +15,8 @@ head:
 
 # Task benchmark
 
-::: info Official v8.89.0 benchmark snapshot
-**Benchmark ID:** sigmap-v8.89-main &nbsp;·&nbsp; **Date:** 2026-12-01 (with R language)
+::: info Official v8.90.0 benchmark snapshot
+**Benchmark ID:** sigmap-v8.90-main &nbsp;·&nbsp; **Date:** 2026-12-09 (with R language)
 
 | Metric | Value |
 |---|---:|
@@ -26,11 +26,11 @@ head:
 | Honest lift (vs grep agent) | **2.04×** |
 | Prompt reduction | **44.4%** (2.84 → 1.58) |
 | Task success proxy | **61.9%** |
-| Token reduction (21 repos) | **95.2%** |
+| Token reduction (21 repos) | **95.3%** |
 | GPT-4o overflow (without → with) | **14/21 → 0/21** |
 :::
 
-Latest saved run: **2026-12-01 (v8.89.0)** — includes R language support (ggplot2, dplyr, shiny)
+Latest saved run: **2026-12-09 (v8.90.0)** — includes R language support (ggplot2, dplyr, shiny)
 
 The success/proxy definitions and the task corpus are described in [benchmark methodology](/guide/methodology).
 
@@ -46,7 +46,7 @@ This page answers the question people care about most:
 | Prompts per task | 2.84 | **1.6** |
 | Prompt reduction | — | **44.4%** |
 | Retrieval hit@5 | 13.6% | **80.4%** |
-| Token reduction | — | **95.2%** |
+| Token reduction | — | **95.3%** |
 
 ## Why the task benchmark exists
 

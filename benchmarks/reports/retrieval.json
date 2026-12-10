@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-01T11:48:56.567Z",
+  "generated": "2026-12-09T16:51:22.565Z",
   "repos": [
     {
       "repo": "express",
@@ -104,7 +104,7 @@
     {
       "repo": "flask",
       "fileCount": 19,
-      "sigCount": 16,
+      "sigCount": 14,
       "tasks": 8,
       "hitAt5": 0.625,
       "mrr": 0.625,
@@ -309,7 +309,7 @@
     {
       "repo": "spring-petclinic",
       "fileCount": 13,
-      "sigCount": 43,
+      "sigCount": 35,
       "tasks": 5,
       "hitAt5": 0.8,
       "mrr": 0.8,
@@ -978,7 +978,7 @@
     {
       "repo": "akka",
       "fileCount": 211,
-      "sigCount": 141,
+      "sigCount": 135,
       "tasks": 5,
       "hitAt5": 1,
       "mrr": 0.617,
@@ -1120,15 +1120,15 @@
     {
       "repo": "vue-core",
       "fileCount": 232,
-      "sigCount": 146,
+      "sigCount": 143,
       "tasks": 5,
       "hitAt5": 1,
-      "mrr": 0.8,
+      "mrr": 0.9,
       "randomBaseline": 0.022,
       "improvement": 46.4,
       "tiers": {
-        "correct": 3,
-        "partial": 2,
+        "correct": 4,
+        "partial": 1,
         "wrong": 0
       },
       "taskDetails": [
@@ -1140,9 +1140,9 @@
             "packages/runtime-core/src/componentProps.ts",
             "packages/runtime-core/src/componentOptions.ts"
           ],
-          "top1": "packages/runtime-core/src/apiSetupHelpers.ts",
-          "firstHitRank": 2,
-          "tier": "partial"
+          "top1": "packages/runtime-core/src/componentEmits.ts",
+          "firstHitRank": 1,
+          "tier": "correct"
         },
         {
           "id": "vue-t002",
@@ -1194,15 +1194,15 @@
     {
       "repo": "svelte",
       "fileCount": 370,
-      "sigCount": 151,
+      "sigCount": 147,
       "tasks": 5,
       "hitAt5": 0.8,
-      "mrr": 0.689,
+      "mrr": 0.592,
       "randomBaseline": 0.014,
       "improvement": 59.2,
       "tiers": {
-        "correct": 3,
-        "partial": 1,
+        "correct": 2,
+        "partial": 2,
         "wrong": 1
       },
       "taskDetails": [
@@ -1224,7 +1224,7 @@
             "packages/svelte/src/internal/client/reactivity/effects.js"
           ],
           "top1": "packages/svelte/src/internal/client/reactivity/batch.js",
-          "firstHitRank": 9,
+          "firstHitRank": 8,
           "tier": "wrong"
         },
         {
@@ -1245,9 +1245,9 @@
             "packages/svelte/src/internal/server/renderer.js",
             "packages/svelte/src/internal/server/blocks/snippet.js"
           ],
-          "top1": "packages/svelte/src/internal/server/blocks/snippet.js",
-          "firstHitRank": 1,
-          "tier": "correct"
+          "top1": "packages/svelte/src/internal/server/types.d.ts",
+          "firstHitRank": 2,
+          "tier": "partial"
         },
         {
           "id": "svelte-t005",

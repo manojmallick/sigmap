@@ -1,6 +1,6 @@
 ---
 title: Retrieval benchmark
-description: Latest saved retrieval benchmark for SigMap v8.89.0. 80.4% hit@5 across 105 tasks on 18 repos; the honest grep comparison scores 92.8% vs 45.6% (2.04× lift) on its own 125-task corpus.
+description: Latest saved retrieval benchmark for SigMap v8.90.0. 80.4% hit@5 across 105 tasks on 18 repos; the honest grep comparison scores 92.8% vs 45.6% (2.04× lift) on its own 125-task corpus.
 head:
   - - meta
     - property: og:title
@@ -15,8 +15,8 @@ head:
 
 # Retrieval benchmark
 
-::: info Official v8.89.0 benchmark snapshot
-**Benchmark ID:** sigmap-v8.89-main &nbsp;·&nbsp; **Date:** 2026-12-01 (with R language)
+::: info Official v8.90.0 benchmark snapshot
+**Benchmark ID:** sigmap-v8.90-main &nbsp;·&nbsp; **Date:** 2026-12-09 (with R language)
 
 | Metric | Value |
 |---|---:|
@@ -26,11 +26,11 @@ head:
 | Honest lift (vs grep agent) | **2.04×** |
 | Prompt reduction | **44.4%** (2.84 → 1.58) |
 | Task success proxy | **61.9%** |
-| Overall token reduction | **95.2%** |
+| Overall token reduction | **95.3%** |
 | GPT-4o overflow (without → with) | **14/21 → 0/21** |
 :::
 
-Latest saved run: **2026-12-01 (v8.89.0)**
+Latest saved run: **2026-12-09 (v8.90.0)**
 
 The task set, baselines, and the hit@5 definition are documented in [benchmark methodology](/guide/methodology).
 

@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-06T16:35:02.180Z",
+  "generated": "2026-12-09T16:52:25.494Z",
   "methodology": {
     "corpus": "benchmarks/tasks/*.jsonl",
     "scorer": "src/eval/scorer.js hitAtK/reciprocalRank, k=5",
@@ -13,7 +13,7 @@
     "repos": 19,
     "sigmap": {
       "hitAt5": 0.928,
-      "mrr": 0.776
+      "mrr": 0.775
     },
     "grepBaseline": {
       "hitAt5": 0.456,
@@ -23,7 +23,7 @@
     "deltaPts": 47.2,
     "rarityBaseline": {
       "hitAt5": 0.728,
-      "mrr": 0.491
+      "mrr": 0.495
     },
     "liftOverRarity": 1.27,
     "rarityAhead": [],
@@ -32,7 +32,7 @@
         "tasks": 110,
         "sigmap": {
           "hitAt5": 0.945,
-          "mrr": 0.788
+          "mrr": 0.787
         },
         "grepBaseline": {
           "hitAt5": 0.445,
@@ -40,7 +40,7 @@
         },
         "rarityBaseline": {
           "hitAt5": 0.745,
-          "mrr": 0.532
+          "mrr": 0.536
         }
       },
       "hard": {
@@ -94,15 +94,15 @@
         "tasks": 60,
         "sigmap": {
           "hitAt5": 0.933,
-          "mrr": 0.769
+          "mrr": 0.766
         },
         "grepBaseline": {
           "hitAt5": 0.383,
-          "mrr": 0.198
+          "mrr": 0.199
         },
         "rarityBaseline": {
           "hitAt5": 0.65,
-          "mrr": 0.468
+          "mrr": 0.475
         }
       }
     }
@@ -284,5 +284,5 @@
       "reason": "repo not cloned"
     }
   ],
-  "version": "8.89.0"
+  "version": "8.90.0"
 }

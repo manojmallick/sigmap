@@ -153,6 +153,16 @@ test('a synonym query surfaces a file that only uses the abbreviation', () => {
   assert.ok(r[0].score > 0, 'expanded synonym should produce a non-zero score');
 });
 
+test('natural multiplication wording surfaces a multiply symbol', () => {
+  const cands = [
+    { file: 'src/math.js', sigs: ['export function add(a, b)', 'export function multiply(a, b)', 'export function divide(a, b)'] },
+    { file: 'src/logger.js', sigs: ['export function writeLog(message)'] },
+  ];
+  const r = bm25rank('where is multiplication implemented', cands);
+  assert.strictEqual(r[0].file, 'src/math.js', 'multiplication should expand to the multiply symbol');
+  assert.ok(r[0].score > 0, 'curated arithmetic expansion should produce a non-zero score');
+});
+
 test('an exact-term match still outranks a synonym-only match', () => {
   const cands = [
     { file: 'src/exact.js', sigs: ['function authentication()'] }, // literal query term

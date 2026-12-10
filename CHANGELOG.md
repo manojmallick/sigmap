@@ -8,6 +8,11 @@ Format: [Semantic Versioning](https://semver.org/)
 
 ## [Unreleased]
 
+### Added
+- `sigmap review-pr --worktree` audits staged and unstaged tracked changes plus non-ignored untracked files against `HEAD`, so local edits can be reviewed before staging.
+- Curated retrieval expansions connect natural-language math terms such as `multiplication` to code symbols such as `multiply`.
+- Query JSON includes a query-matched `previewSignature`, using the same curated expansions as file ranking.
+
 ---
 
 ## [8.89.0] — 2026-12-03
