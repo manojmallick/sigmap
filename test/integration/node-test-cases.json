@@ -4,13 +4,14 @@
     {
       "batch": 1,
       "directory": "test/integration/mcp",
-      "casesBefore": 151,
+      "casesBefore": 154,
       "files": {
         "mcp/conformance.test.js": 8,
         "mcp/diff-architecture-tools.test.js": 6,
         "mcp/get-lines.test.js": 6,
         "mcp/host-readers.test.js": 3,
         "mcp/install.test.js": 28,
+        "mcp/notify-disk-backed.test.js": 3,
         "mcp/register.test.js": 9,
         "mcp/server.test.js": 29,
         "mcp/tool-profile.test.js": 44,
