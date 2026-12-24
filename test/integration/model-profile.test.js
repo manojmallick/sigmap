@@ -140,7 +140,7 @@ test('shipped figures are well-formed: dated, positive, never a guess', () => {
 test('MiniMax listings prefer current models while explicit legacy pricing survives', () => {
   const p = models.resolveProfile();
   assert.deepStrictEqual(pricing.listModels(p).filter((id) => id.startsWith('minimax-')),
-    ['minimax-m3.1-flash', 'minimax-m3']);
+    ['minimax-m3.1-flash', 'minimax-m4', 'minimax-m3']);
   assert.strictEqual(models.lookup(p, 'MiniMax-M3.1-Flash').model.window, 1000000);
   assert.strictEqual(pricing.resolvePrice('MiniMax-M2.7', p).model, 'minimax-m2.7');
   assert.strictEqual(pricing.resolvePrice('MiniMax-M2.7', p).fallback, false);
@@ -148,6 +148,7 @@ test('MiniMax listings prefer current models while explicit legacy pricing survi
     const listed = cli(dir, ['gain', '--models']);
     assert.strictEqual(listed.status, 0, listed.stderr);
     assert.ok(listed.stdout.includes('minimax-m3.1-flash'));
+    assert.ok(listed.stdout.includes('minimax-m4'));
     assert.ok(!listed.stdout.includes('minimax-m2.7'));
     const legacy = cli(dir, ['gain', '--model', 'MiniMax-M2.7']);
     assert.strictEqual(legacy.status, 0, legacy.stderr);

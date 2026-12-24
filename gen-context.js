@@ -4878,6 +4878,7 @@ __factories["./src/config/models"] = function(module, exports) {
     // Flash price/window verified 2026-10-20: platform.minimax.io/docs/guides/models-intro
     // and platform.minimax.io/docs/guides/pricing-paygo. Keep AS_OF conservative for the rest.
     'minimax-m3.1-flash': { vendor: 'minimax', tier: null,       inputPerMtok: 0.15, window: 1000000, cacheMin: null },
+    'minimax-m4':        { vendor: 'minimax',   tier: null,       inputPerMtok: 0.80, window: 1000000, cacheMin: null },
     // minimax-m3: requests up to 512K input tokens; longer requests cost more.
     'minimax-m3':        { vendor: 'minimax',   tier: null,       inputPerMtok: 0.3,  window: null,    cacheMin: null },
     // Retain explicit legacy estimates without advertising the model by default.
