@@ -254,7 +254,14 @@ function diagnose(cwd, opts = {}) {
     if (ctxFiles.length) {
       const { liveIndexState } = require('../analysis/index-state');
       const live = liveIndexState(cwd);
-      if (live.overlayDepth > 0 || live.watcher) {
+      if (live.store && (live.store.state === 'corrupt' || live.store.state === 'unreadable')) {
+        // Writes are refused until the store is repaired, so the live index cannot be kept current.
+        const what = live.store.state === 'corrupt'
+          ? `not a valid overlay (${live.store.reason})`
+          : `unreadable (${live.store.code})`;
+        add('live', 'Live index', 'warn', `.context/overlay.json is ${what}; writes are refused and the file is left unchanged`,
+          'move or delete .context/overlay.json (keep a copy), then run: sigmap');
+      } else if (live.overlayDepth > 0 || live.watcher) {
         const parts = [];
         if (live.overlayDepth > 0) parts.push(`${live.overlayDepth} file(s) served from the overlay, not yet in the written context files`);
         if (live.watcher) parts.push(live.watcher.running ? `watcher running (pid ${live.watcher.pid})` : 'last watcher is not running');

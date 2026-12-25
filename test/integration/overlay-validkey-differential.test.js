@@ -151,8 +151,11 @@ test('5,000 seeded random strings (seed 0x5EED, reproducible) agree with the ori
   assert.ok(n > 4000, `expected most random keys to be distinct, got ${n}`);
 });
 
-test('a key with a dot-segment inside a longer valid path is still rejected by both', () => {
+test('inside a longer path, only a ".." or empty segment is rejected, by both rules', () => {
   // A regression guard for the scan's segment-length check (lengths 1, 2 and 3 next to separators).
-  const cases = ['a/../b', 'a/./b', 'a/..x/b', 'a/x../b', 'a/.../b', 'a/..', '..//a'];
-  compare('segment boundaries', cases);
+  const rejected = ['a/../b', 'a/..', '..//a'];
+  const accepted = ['a/./b', 'a/..x/b', 'a/x../b', 'a/.../b'];
+  const got = acceptedBy([...rejected, ...accepted]);
+  for (const k of rejected) assert.deepStrictEqual([legacyValidKey(k), got.has(k)], [false, false], k);
+  for (const k of accepted) assert.deepStrictEqual([legacyValidKey(k), got.has(k)], [true, true], k);
 });

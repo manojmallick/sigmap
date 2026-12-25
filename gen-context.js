@@ -3282,11 +3282,12 @@ __factories["./src/cache/freshen"] = function(module, exports) {
     return path.relative(cwd, abs).split(path.sep).join('/');
   }
 
-  // A path is in scope unless it sits under an out-of-scope root. "" (the project root) and a root outside
-  // the project cannot be matched to keys, so either one puts every path out of scope: no removal.
+  // A path is in scope unless it sits under an out-of-scope root. "" (the project root) and an ancestor of it
+  // ("..", "../..") contain every path, so either one puts every path out of scope. Any other root outside the
+  // project can hold only its own "../" keys, so it leaves the rest of the project in scope.
   function _inScope(key, outOfScope) {
     for (const r of outOfScope) {
-      if (r === '' || r.startsWith('..') || key.startsWith(r + '/')) return false;
+      if (r === '' || /^\.\.(\/\.\.)*$/.test(r) || key.startsWith(r + '/')) return false;
     }
     return true;
   }
@@ -3457,7 +3458,10 @@ __factories["./src/cache/freshen"] = function(module, exports) {
       let planning = entries;
       const build = (rel) => {
         const abs = path.join(cwd, rel);
-        const obs = overlay.observeFile(abs);
+        let obs;
+        // A file that cannot be read is skipped, as the parent did: one unreadable candidate must not stop the
+        // refresh for every other file. Nothing is recorded for it, so neither a removal nor a stale entry is written.
+        try { obs = overlay.observeFile(abs); } catch (_) { return null; }
         if (obs.kind) return null;
         const have = planning.get(rel);
         if (obs.missing) {
@@ -3592,10 +3596,11 @@ __factories["./src/cache/overlay"] = function(module, exports) {
   function livePath(cwd) { return path.join(cwd, DIR, LIVE_FILE); }
   function lockPath(cwd) { return path.join(cwd, DIR, LOCK_FILE); }
 
-  /** Repo-relative key with forward slashes, or null for a path outside `cwd`. */
+  /** Repo-relative key with forward slashes, or null for a path outside `cwd` or one the store cannot hold. */
   function relKey(cwd, p) {
     const rel = path.relative(cwd, path.resolve(cwd, p)).replace(/\\/g, '/');
-    return !rel || rel.startsWith('..') ? null : rel;
+    // The reader's key rule decides: a key it rejects, once written, makes every later write refuse the store.
+    return rel.startsWith('..') || !_validKey(rel) ? null : rel;
   }
 
   // ── Failures ────────────────────────────────────────────────────────────────
@@ -3633,8 +3638,8 @@ __factories["./src/cache/overlay"] = function(module, exports) {
     'lock-release': () => `${SHOWN_LOCK} could not be removed after the change was written. A later writer will report `
       + `it as held; check the filesystem, then delete ${SHOWN_LOCK} when no sigmap process is running.`,
     callback: (code) => `the change could not be computed (${code}). Nothing was written.`,
-    'stale-source': () => 'the source file kept changing while it was being read, so the change was not recorded. '
-      + 'Save the file once more and sigmap will record it on the next read.',
+    'stale-source': () => 'the source file kept changing or could not be read, so the change was not recorded. '
+      + 'Check that the file is readable and save it once more; sigmap will record it on the next read.',
   };
 
   function _fail(category, code, pid) {
@@ -3883,7 +3888,9 @@ __factories["./src/cache/overlay"] = function(module, exports) {
     const at = Date.now();
     let fd;
     try {
-      fd = fs.openSync(abs, 'r');
+      // O_NONBLOCK: opening a named pipe for reading otherwise waits for a writer, before fstat can
+      // tell that it is not a file. It has no effect on a regular file and is undefined on Windows.
+      fd = fs.openSync(abs, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
     } catch (err) {
       if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return { at, missing: true };
       throw err;
@@ -4069,6 +4076,8 @@ __factories["./src/cache/overlay"] = function(module, exports) {
    * @returns {boolean} whether the entry was recorded
    */
   function put(entries, rel, entry) {
+    // Not every key comes through relKey (removals use base-index paths).
+    if (!_validKey(rel)) return false;
     const cur = entries.get(rel);
     if (cur) {
       if (entry.src && cur.src) { entries.set(rel, entry); return true; }
@@ -4103,7 +4112,9 @@ __factories["./src/cache/overlay"] = function(module, exports) {
     if (!r.entries) return { ok: true, changed: false, written: 0, stale: [] };
     const stale = [];
     for (const it of items) {
-      const cur = observeFile(it.abs);
+      let cur;
+      // Unreadable now: not evidence of the bytes it was planned from, so it is stale and planned again.
+      try { cur = observeFile(it.abs); } catch (_) { stale.push(it.rel); continue; }
       if (!_sameSource(it.obs, cur)) { stale.push(it.rel); continue; }
       if ('plan' in it && !_sameEntry(it.plan, r.entries.get(it.rel))) { stale.push(it.rel); continue; }
       if (!cur.missing) markVerified(it.abs, cur);
@@ -4120,7 +4131,9 @@ __factories["./src/cache/overlay"] = function(module, exports) {
       const stale = [];
       let written = 0;
       for (const it of items) {
-        const cur = observeFile(it.abs);
+        let cur;
+        // Unreadable under the lock: stale, so it is planned again. This keeps one unreadable file from failing the batch.
+        try { cur = observeFile(it.abs); } catch (_) { stale.push(it.rel); continue; }
         // An item with no entry only verifies its plan: nothing to write if the store agrees.
         const wantsGone = !it.entry || it.entry.deleted === true;
         if (!_sameSource(it.obs, cur) || (!wantsGone && cur.missing)) { stale.push(it.rel); continue; }
@@ -48576,7 +48589,9 @@ function patchLiveFiles(cwd, config, absFiles, ctx) {
     if (st && st.isDirectory()) { full = true; return null; }
     // lstat, not stat: a full run lists regular files only, so a symlink is not indexed here either.
     const regular = st !== null && st.isFile();
-    const obs = regular ? overlay.observeFile(abs) : { at: Date.now(), missing: true };
+    let obs = { at: Date.now(), missing: true };
+    // A file that cannot be read is left as it is (as freshen does): it must not stop the other files' patch.
+    if (regular) { try { obs = overlay.observeFile(abs); } catch (_) { return null; } }
     // A directory, a special file, or a file that kept changing under us: only a full run can settle it.
     if (obs.kind) { full = true; return null; }
     if (obs.missing && st === null) {

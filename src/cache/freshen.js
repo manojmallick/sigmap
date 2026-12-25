@@ -119,11 +119,12 @@ function _relPosix(cwd, abs) {
   return path.relative(cwd, abs).split(path.sep).join('/');
 }
 
-// A path is in scope unless it sits under an out-of-scope root. "" (the project root) and a root outside
-// the project cannot be matched to keys, so either one puts every path out of scope: no removal.
+// A path is in scope unless it sits under an out-of-scope root. "" (the project root) and an ancestor of it
+// ("..", "../..") contain every path, so either one puts every path out of scope. Any other root outside the
+// project can hold only its own "../" keys, so it leaves the rest of the project in scope.
 function _inScope(key, outOfScope) {
   for (const r of outOfScope) {
-    if (r === '' || r.startsWith('..') || key.startsWith(r + '/')) return false;
+    if (r === '' || /^\.\.(\/\.\.)*$/.test(r) || key.startsWith(r + '/')) return false;
   }
   return true;
 }
@@ -294,7 +295,10 @@ function freshen(cwd, opts = {}) {
     let planning = entries;
     const build = (rel) => {
       const abs = path.join(cwd, rel);
-      const obs = overlay.observeFile(abs);
+      let obs;
+      // A file that cannot be read is skipped, as the parent did: one unreadable candidate must not stop the
+      // refresh for every other file. Nothing is recorded for it, so neither a removal nor a stale entry is written.
+      try { obs = overlay.observeFile(abs); } catch (_) { return null; }
       if (obs.kind) return null;
       const have = planning.get(rel);
       if (obs.missing) {

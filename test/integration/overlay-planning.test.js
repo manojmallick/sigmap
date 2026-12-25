@@ -86,19 +86,26 @@ function countLoads(fn) {
   return n;
 }
 
-/** Runs `action` once, between planning and publication: at the first observation of `rel`. */
-function injectOnce(root, rel, action) {
+/**
+ * Runs `action` once, during planning: at the first observation of `rel`, before the file is read
+ * (or, with `after`, once it has been read). `restore.ran()` says whether the action ran; a race test
+ * must assert it, or it can pass without the race.
+ */
+function injectOnce(root, rel, action, { after = false } = {}) {
   const real = overlay.observeFile;
   let done = false;
   overlay.observeFile = function (abs) {
-    if (!done && abs === path.join(root, rel)) {
-      done = true;
-      overlay.observeFile = real;
-      action();
-    }
-    return real.call(this, abs);
+    if (done || abs !== path.join(root, rel)) return real.call(this, abs);
+    done = true;
+    overlay.observeFile = real;
+    if (!after) { action(); return real.call(this, abs); }
+    const seen = real.call(this, abs);
+    action();
+    return seen;
   };
-  return () => { overlay.observeFile = real; };
+  const restore = () => { overlay.observeFile = real; };
+  restore.ran = () => done;
+  return restore;
 }
 
 const BASE_FILES = {};
@@ -176,6 +183,7 @@ test('a second writer that replaces the same path between planning and publicati
   } finally {
     restore();
   }
+  assert.ok(restore.ran(), 'the competing write ran');
   assertSettled(root, ['src/m2.js']);
   assert.strictEqual(loads, 2, 'planning, then one re-plan after the conflict');
   assert.strictEqual(fs.existsSync(overlay.lockPath(root)), false);
@@ -194,6 +202,7 @@ test('a second writer that records an older version of the same path is supersed
   } finally {
     restore();
   }
+  assert.ok(restore.ran(), 'the competing write ran');
   assertSettled(root, ['src/m3.js']);
 });
 
@@ -202,16 +211,19 @@ test('a second writer that disjoint paths commits between planning and publicati
   writeFile(root, 'src/other.js', fnText('other', 1));
   writeFile(root, 'src/m4.js', fnText('edited4', 4));
   const restore = injectOnce(root, 'src/m4.js', () => {
-    // A commit for another file while this refresh is planning.
-    overlay.update(root, (m) => overlay.put(m, 'src/other.js', { at: Date.now(), sigs: cleanSigs(root, 'src/other.js') }));
+    // A commit while this refresh is planning, for a file the refresh itself does not record: only
+    // the second writer can put src/m7.js in the store.
+    overlay.update(root, (m) => overlay.put(m, 'src/m7.js', { at: Date.now(), sigs: ['export function secondWriter()'] }));
   });
   try {
     freshen(root, { force: true });
   } finally {
     restore();
   }
+  assert.ok(restore.ran(), 'the competing write ran');
   assertSettled(root, ['src/m4.js', 'src/other.js']);
-  assert.ok(overlay.load(root).has('src/other.js'), 'the other writer entry is kept');
+  const kept = overlay.load(root).get('src/m7.js');
+  assert.deepStrictEqual(kept && kept.sigs, ['export function secondWriter()'], 'the other writer entry is kept');
 });
 
 test('a file deleted between planning and publication is removed from the view', () => {
@@ -219,13 +231,17 @@ test('a file deleted between planning and publication is removed from the view',
   writeFile(root, 'src/m5.js', fnText('edited5', 5));
   freshen(root, { force: true });
   writeFile(root, 'src/m5.js', fnText('edited5b', 55));
-  const restore = injectOnce(root, 'src/m5.js', () => fs.unlinkSync(path.join(root, 'src/m5.js')));
+  // after: the plan holds the bytes that were read, and the file is gone before they are published.
+  const restore = injectOnce(root, 'src/m5.js', () => fs.unlinkSync(path.join(root, 'src/m5.js')), { after: true });
+  let loads;
   try {
-    freshen(root, { force: true });
+    loads = countLoads(() => freshen(root, { force: true }));
   } finally {
     restore();
   }
+  assert.ok(restore.ran(), 'the delete ran');
   assertSettled(root, ['src/m5.js']);
+  assert.strictEqual(loads, 2, 'the stale plan was rejected and re-planned');
 });
 
 test('a file added after the index and deleted before refresh stays absent when another writer recorded it', () => {
@@ -243,6 +259,7 @@ test('a file added after the index and deleted before refresh stays absent when 
   } finally {
     restore();
   }
+  assert.ok(restore.ran(), 'the delete and competing write ran');
   assertSettled(root, ['src/ghost.js', 'src/m6.js']);
   assert.strictEqual(loads, 2, 'planned without the competing entry, re-planned with it');
 });

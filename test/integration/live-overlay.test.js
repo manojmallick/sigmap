@@ -140,10 +140,20 @@ test('freshen: a same-count rename replaces the old symbol', async () => {
 test('notify_file_deleted removes a file the BASE index holds', () => {
   const dir = mkProject({ 'src/a.js': A_V1, 'src/b.js': B_V1 });
   assert.ok(buildSigIndex(dir).has('src/b.js'), 'precondition: b.js is in the base index');
+  fs.unlinkSync(path.join(dir, 'src/b.js'));
   const msg = handlers.notifyFileDeleted({ path: 'src/b.js' }, dir);
   assert.ok(/Removed/.test(msg), msg);
   assert.ok(!buildSigIndex(dir).has('src/b.js'), 'b.js must be gone from the index');
   assert.ok(buildSigIndex(dir).has('src/a.js'), 'other files are untouched');
+});
+
+test('notify_file_deleted refuses a file that still exists: a tombstone would hide a real file', () => {
+  const dir = mkProject({ 'src/a.js': A_V1, 'src/b.js': B_V1 });
+  const before = buildSigIndex(dir).get('src/b.js');
+  const msg = handlers.notifyFileDeleted({ path: 'src/b.js' }, dir);
+  assert.ok(/still exists on disk/.test(msg), msg);
+  assert.ok(!overlay.load(dir).has('src/b.js'), 'no tombstone is written for a file on disk');
+  assert.deepStrictEqual(buildSigIndex(dir).get('src/b.js'), before, 'the live index is unchanged');
 });
 
 test('notify_symbol_added adds to a file without replacing its other symbols', () => {
@@ -161,6 +171,7 @@ test('notify_file_created that yields no signatures leaves the index unchanged',
   // An empty extraction cannot tell "no signatures" from "a file this tier cannot read",
   // and a wrong removal is worse than a stale entry the next full run replaces.
   assert.ok(buildSigIndex(dir).has('src/a.js'), 'no tombstone from an empty extraction');
+  fs.unlinkSync(path.join(dir, 'src/a.js'));
   handlers.notifyFileDeleted({ path: 'src/a.js' }, dir);
   assert.ok(!buildSigIndex(dir).has('src/a.js'), 'an explicit delete is the way to remove a file');
 });
@@ -431,6 +442,7 @@ test('the notify tools say so when the overlay cannot be written', () => {
   fs.mkdirSync(overlay.overlayPath(dir), { recursive: true }); // the store's path is a directory
   assert.ok(/could not write/.test(handlers.notifyFileCreated({ path: 'src/a.js', content: A_V1 + 'function x() {}\n' }, dir)));
   assert.ok(/could not write/.test(handlers.notifySymbolAdded({ signature: 'function z()', file: 'src/a.js' }, dir)));
+  fs.unlinkSync(path.join(dir, 'src/a.js'));
   assert.ok(/could not write/.test(handlers.notifyFileDeleted({ path: 'src/a.js' }, dir)));
   assert.ok(/outside/.test(handlers.notifyFileCreated({ path: '../elsewhere.js', content: 'function q() {}' }, dir)));
 });

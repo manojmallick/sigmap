@@ -32,8 +32,6 @@ after(() => {
   for (const d of dirs) { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) { /* best effort */ } }
 });
 
-const isRoot = typeof process.getuid === 'function' && process.getuid() === 0;
-
 function home() {
   const h = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-recon-home-'));
   dirs.push(h);
@@ -111,20 +109,30 @@ test('R2 a missing source root removes nothing: its paths are out of scope', () 
   assert.ok(symbols(d, 'lib/x.js').includes('xOne'), 'the base entry is kept until a full run decides');
 });
 
-test('R2 a deletion under a directory the walk cannot read is not a removal', { skip: isRoot ? 'root reads every directory' : false }, () => {
+test('R2 a deletion under a directory the walk cannot read is not a removal', () => {
   const d = project({ 'src/keep/a.js': 'function aOne() {}\n', 'src/other/b.js': 'function bOne() {}\n' });
   const keep = path.join(d, 'src/keep');
   fs.unlinkSync(path.join(keep, 'a.js'));
-  // Search and write, not read: readdir fails, but a stat of a child answers ENOENT. Only the scope check
-  // keeps this path from being recorded as removed.
-  fs.chmodSync(keep, 0o311);
-  restore.push(() => fs.chmodSync(keep, 0o755));
-
-  freshen(d, { force: true });
+  // Search and write, not read: the walk's listing of this directory fails, but a stat of its child still
+  // answers ENOENT. Only the scope check keeps this path from being recorded as removed. The failing listing
+  // is made by replacing fs.readdirSync for this one directory, so the result is the same for root and others.
+  const realReaddir = fs.readdirSync;
+  fs.readdirSync = function readdirSync(p, ...rest) {
+    if (p === keep) {
+      const e = new Error(`EACCES: permission denied, scandir '${p}'`);
+      e.code = 'EACCES';
+      throw e;
+    }
+    return realReaddir.call(fs, p, ...rest);
+  };
+  try {
+    freshen(d, { force: true });
+  } finally {
+    fs.readdirSync = realReaddir;
+  }
   assert.ok(!(recordOf(d, 'src/keep/a.js') || {}).deleted, 'no removal is recorded under an unreadable directory');
   assert.ok(symbols(d, 'src/keep/a.js').includes('aOne'), 'the base entry is kept while the directory is unreadable');
 
-  fs.chmodSync(keep, 0o755);
   assert.strictEqual(freshen(d, { force: true }), 1, 'once the directory is readable, the absence is confirmed');
   assert.strictEqual(symbols(d, 'src/keep/a.js'), '', 'and the removal is recorded');
   assert.ok(symbols(d, 'src/other/b.js').includes('bOne'), 'an unrelated file is untouched');
@@ -165,4 +173,52 @@ test('R2 a path re-created between planning and the lock is extracted, not remov
   assert.ok(planned, 'the planning step saw the file missing');
   assert.ok(symbols(d, 'src/b.js').includes('bTwo'), 'the re-created file is extracted');
   assert.ok(!(recordOf(d, 'src/b.js') || {}).deleted, 'no removal is recorded for it');
+});
+
+test('a candidate that cannot be read does not stop the other candidates from being recorded', () => {
+  const d = project({ 'src/a.js': 'function aOne() {}\n', 'src/b.js': 'function bOne() {}\n' });
+  // Both files change after the base index, so both are candidates on the next refresh.
+  fs.writeFileSync(path.join(d, 'src/a.js'), 'function aTwo() {}\n');
+  fs.writeFileSync(path.join(d, 'src/b.js'), 'function bTwo() {}\n');
+  // a.js stays a candidate (stat succeeds) but its read fails. The failing read is made by replacing
+  // fs.openSync for this one path, so the result is the same for root and for other users.
+  const realOpen = fs.openSync;
+  const blocked = path.join(d, 'src/a.js');
+  fs.openSync = function openSync(p, ...rest) {
+    if (p === blocked) {
+      const e = new Error(`EACCES: permission denied, open '${p}'`);
+      e.code = 'EACCES';
+      throw e;
+    }
+    return realOpen.call(fs, p, ...rest);
+  };
+  let recorded;
+  try {
+    recorded = freshen(d, { force: true });
+  } finally {
+    fs.openSync = realOpen;
+  }
+
+  assert.strictEqual(recorded, 1, 'the readable file is recorded; the unreadable one is skipped');
+  assert.ok(symbols(d, 'src/b.js').includes('bTwo'), 'the readable file is served with its new signature');
+  assert.strictEqual(recordOf(d, 'src/a.js'), undefined, 'nothing is recorded for the unreadable file: no removal and no stale entry');
+});
+
+test('R2 a missing root outside the project does not stop removals inside it', () => {
+  const d = project({ 'src/a.js': 'function aOne() {}\n', 'src/b.js': 'function bOne() {}\n' }, { srcDirs: ['src', '../absent-root'] });
+  fs.unlinkSync(path.join(d, 'src/b.js'));
+  freshen(d, { force: true });
+  assert.strictEqual(overlay.load(d).get('src/b.js').deleted, true);
+});
+
+test('R2 an ancestor root that cannot be read still blocks every removal', () => {
+  const d = project({ 'src/a.js': 'function aOne() {}\n', 'src/b.js': 'function bOne() {}\n' }, { srcDirs: ['src', '..'] });
+  fs.unlinkSync(path.join(d, 'src/b.js'));
+  const real = fs.readdirSync;
+  fs.readdirSync = function (p, ...rest) {
+    if (p === path.dirname(d)) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+    return real.call(fs, p, ...rest);
+  };
+  try { freshen(d, { force: true }); } finally { fs.readdirSync = real; }
+  assert.strictEqual(overlay.load(d).get('src/b.js'), undefined);
 });

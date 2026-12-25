@@ -47,9 +47,11 @@ function longLivedReader(cwd) {
       if (resolve) { waiting.delete(msg.id); resolve(msg); }
     }
   });
-  const call = (method, params) => new Promise((resolve) => {
+  // A crashed or silent server fails the test instead of hanging the run.
+  const call = (method, params) => new Promise((resolve, reject) => {
     const id = nextId++;
-    waiting.set(id, resolve);
+    const timer = setTimeout(() => reject(new Error(`no reply to ${method} within 60s`)), 60000);
+    waiting.set(id, (msg) => { clearTimeout(timer); resolve(msg); });
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
   });
   const text = (msg) => ((msg.result && msg.result.content) || []).map((c) => c.text).join('\n');
@@ -83,7 +85,11 @@ test('disk-backed: notify_symbol_added on a file that is on disk is found by sea
       { jsonrpc: '2.0', method: 'tools/call', id: 1, params: { name: 'sigmap_notify_symbol_added', arguments: { signature: 'function quickHash(s)', file: 'src/util.js', line: 1 } } },
       { jsonrpc: '2.0', method: 'tools/call', id: 2, params: { name: 'search_signatures', arguments: { query: 'quickHash' } } },
     ]);
-    assert.ok(/quickHash/.test(res.find((r) => r.id === 2).result.content[0].text), 'symbol should be searchable');
+    // The reply is what shows the notify call ran: the search below re-reads util.js from disk and indexes it,
+    // so it is a hit with or without the call (the no-hit message also contains the query, hence the heading).
+    const added = (res.find((r) => r.id === 1) || { result: { content: [{ text: '(no reply)' }] } }).result.content[0].text;
+    assert.match(added, /^Added signature to src\/util\.js \(\d+ total\)\.$/, added);
+    assert.ok(res.find((r) => r.id === 2).result.content[0].text.includes('### src/util.js'), 'the file should be a search hit');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

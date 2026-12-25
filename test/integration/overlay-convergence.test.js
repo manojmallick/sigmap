@@ -121,3 +121,15 @@ test('R2 convergence: the same change set converges when refreshed in one long-l
   const clean = cleanCopyOf(d);
   assert.deepStrictEqual(view(d), view(clean), 'the persistent process converges to the clean rebuild');
 });
+
+test('a name the reader rejects as a key is never written, so the store stays usable', () => {
+  const overlay = require('../../src/cache/overlay');
+  const d = tmp('sigmap-conv-key-');
+  assert.strictEqual(overlay.relKey(d, 'a:b.js'), null);
+  overlay.update(d, (entries) => {
+    assert.strictEqual(overlay.put(entries, 'a:b.js', { at: Date.now(), sigs: ['x'] }), false);
+    overlay.put(entries, 'ok.js', { at: Date.now(), sigs: ['y'] });
+  });
+  assert.strictEqual(overlay.inspect(d).state, 'ok');
+  assert.deepStrictEqual([...overlay.load(d).keys()], ['ok.js']);
+});
