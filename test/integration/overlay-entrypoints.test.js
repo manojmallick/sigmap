@@ -144,7 +144,7 @@ test('D2 an MCP caller sees the failure category; stdout stays JSON-RPC only; no
   assert.deepStrictEqual(snap(overlay.overlayPath(d)), before, 'the corrupt overlay was modified');
 });
 
-test('D2 a CLI caller (the watcher) reports a refused patch with its category and keeps running', { timeout: 90000, skip: !RECURSIVE_WATCH && 'no recursive fs.watch on this platform' }, async () => {
+test('D2 a CLI caller (the watcher) reports a refused patch with its category and keeps running', { timeout: 300000, skip: !RECURSIVE_WATCH && 'no recursive fs.watch on this platform' }, async () => {
   const d = project();
   fs.writeFileSync(overlay.overlayPath(d), '{not json');
   const watch = spawn(process.execPath, [GEN, '--watch'], { cwd: d, env: { ...process.env, HOME: home() }, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -152,9 +152,21 @@ test('D2 a CLI caller (the watcher) reports a refused patch with its category an
   let err = '';
   watch.stderr.on('data', (c) => { err += c; });
   try {
-    await sleep(1500);
-    fs.writeFileSync(path.join(d, 'src/a.js'), 'function alphaOne() {}\nfunction cliEdit() {}\n');
-    await until(() => /could not write \.context\/overlay\.json \(corrupt\)/.test(err), 30000);
+    // live.json is written after the watch is attached: it is the watcher's readiness signal.
+    await until(() => overlay.readLive(d)?.pid === watch.pid, 120000);
+    // macOS can start delivering events a moment after that, so edit until the watcher reacts.
+    // The edits are further apart than the debounce, so they cannot keep postponing the patch.
+    const refused = /could not write \.context\/overlay\.json \(corrupt\)/;
+    let edits = 0;
+    const edit = () => fs.writeFileSync(path.join(d, 'src/a.js'), `function alphaOne() {}\nfunction cliEdit${++edits}() {}\n`);
+    const editUntilRefused = async (from) => {
+      edit();
+      const again = setInterval(edit, 3000);
+      try { await until(() => refused.test(err.slice(from)) || watch.exitCode !== null, 90000); } finally { clearInterval(again); }
+    };
+    await editUntilRefused(0);
+    // It keeps running: it reports a later edit too (exitCode alone can lag behind stderr).
+    await editUntilRefused(err.length);
     assert.strictEqual(watch.exitCode, null, 'the watcher exited on a refused patch');
     assert.ok(!/patched \d+ file/.test(err), 'a refused patch was reported as success');
     assert.match(err, /live patch failed|overlay: could not write/, err);

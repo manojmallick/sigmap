@@ -90,7 +90,8 @@ function startWatcher(dir, env) {
 }
 
 async function watcherReady(dir) {
-  await waitFor(() => overlay.readLive(dir), 'the watcher to record live.json');
+  // A full generation runs first, which takes far longer than usual on a loaded machine.
+  await waitFor(() => overlay.readLive(dir), 'the watcher to record live.json', 90000);
   await sleep(300); // let the OS finish registering the recursive watch
 }
 
@@ -844,11 +845,13 @@ test('watcher: a watched root that is replaced leaves no stale file behind', asy
   // On Linux the platform says NOTHING when a root is replaced and keeps watching the
   // deleted directory, so re-indexing is not enough: the watcher must be re-attached to
   // the new one, or an edit made from now on is never seen.
-  const before = overlay.readLive(dir).patches;
   await sleep(300);
   fs.appendFileSync(path.join(dir, 'src/a.js'), 'function afterReplace() {}\n');
   await waitFor(() => /afterReplace/.test((buildSigIndex(dir).get('src/a.js') || []).join()), 'an edit in the NEW root to be seen', 30000);
-  assert.ok(overlay.readLive(dir).patches > before, 'and it was patched, so the watcher is attached to the new root');
+  // Seen through a patch, not a full run: only a patch writes an overlay entry. The entry is read,
+  // not the counter in live.json, which the watcher writes after the overlay and may still be behind.
+  await waitFor(() => /afterReplace/.test((overlay.load(dir).get('src/a.js')?.sigs || []).join()),
+    'the edit to be patched, so the watcher is attached to the new root', 30000);
   stopWatcher(w);
 }, { needsWatch: true });
 

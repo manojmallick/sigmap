@@ -83,9 +83,9 @@ fs.unlinkSync = function (p) {
   return realUnlink.call(fs, p);
 };
 if (E.START) waitFor(E.START, 15000);
+const began = Date.now();
 const r = overlay.updateEx(E.DIR, (m) => {
-  if (E.HOLD_UNTIL) waitFor(E.HOLD_UNTIL, 15000);
-  if (E.HOLD_MS) sleep(Number(E.HOLD_MS));
+  if (E.HOLD_UNTIL) waitFor(E.HOLD_UNTIL, 60000); // the cap only frees a holder whose test died
   if (E.TAKE_OVER) {
     // A successor's record replaces ours while we are in the critical section (manual recovery).
     fs.writeFileSync(LOCK, JSON.stringify({ token: 'successor', pid: process.pid, host: require('os').hostname(), at: Date.now() }));
@@ -93,7 +93,7 @@ const r = overlay.updateEx(E.DIR, (m) => {
   overlay.put(m, E.LABEL + '.ts', { at: Date.now(), sigs: ['function ' + E.LABEL + '()'] });
   return true;
 });
-process.stdout.write(JSON.stringify({ label: E.LABEL, ok: r.ok, category: r.failure ? r.failure.category : null }) + '\\n');
+process.stdout.write(JSON.stringify({ label: E.LABEL, ok: r.ok, category: r.failure ? r.failure.category : null, ms: Date.now() - began }) + '\\n');
 `;
 
 function writer(env) {
@@ -185,12 +185,17 @@ test('successor acquiring after a live holder: the waiter enters only once the h
 test('a writer past the wait limit is declined as lock-held; the holder completes; no overlap', async () => {
   const d = fixture();
   const log = path.join(d, 'events.log');
-  const holder = writer({ DIR: d, LABEL: 'H', LOG: log, HOLD_MS: 2600 });
+  const release = path.join(d, 'release-H');
+  // The holder keeps the lock until the waiter has answered, however late the waiter starts.
+  const holder = writer({ DIR: d, LABEL: 'H', LOG: log, HOLD_UNTIL: release });
   await until(log, (t) => t.includes('acquired H'));
   const waiter = await writer({ DIR: d, LABEL: 'W', LOG: log });
+  fs.writeFileSync(release, 'go');
   const h = await holder;
   assert.strictEqual(waiter.result.ok, false);
   assert.strictEqual(waiter.result.category, 'lock-held');
+  // Timed inside the waiter, so its start-up does not count: the 2 s limit, with room for a slow machine.
+  assert.ok(waiter.result.ms < 20000, `the waiter took ${waiter.result.ms} ms to give up`);
   assert.strictEqual(h.result.ok, true);
   const { violations, acquisitions } = check(log);
   assert.deepStrictEqual(violations, []);
