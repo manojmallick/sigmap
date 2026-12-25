@@ -558,9 +558,10 @@ function updateEx(cwd, fn) {
  * Record one entry unless the store already holds a NEWER one for the file.
  *
  * Entries with `src` were verified against the file under the lock, so each one describes
- * the current bytes at its commit and either may replace the other. An unverified entry
- * (no `src`) may not replace an entry stamped at or after its own time; a verified entry
- * wins a tie with an unverified one. Ties between unverified entries keep the existing one.
+ * the current bytes at its commit and either may replace the other. A removal has no `src`,
+ * but it is recorded only after the file was found missing, so it counts as verified too. An
+ * unverified entry may not replace an entry stamped at or after its own time; a verified one
+ * wins a tie with it. Ties between unverified entries keep the existing one.
  *
  * @returns {boolean} whether the entry was recorded
  */
@@ -570,7 +571,7 @@ function put(entries, rel, entry) {
   const cur = entries.get(rel);
   if (cur) {
     if (entry.src && cur.src) { entries.set(rel, entry); return true; }
-    if (entry.src) { if (cur.at > entry.at) return false; }
+    if (entry.src || entry.deleted) { if (cur.at > entry.at) return false; }
     else if (cur.at >= entry.at) return false;
   }
   entries.set(rel, entry);

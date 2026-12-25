@@ -318,6 +318,11 @@ test('overlay.put keeps the newer entry; a non-string signature is not trusted',
   assert.deepStrictEqual(m.get('a.js').sigs, ['new']);
   assert.strictEqual(overlay.put(m, 'a.js', { at: 300, sigs: ['newest'] }), true);
   assert.strictEqual(overlay.put(m, 'b.js', { at: 1, deleted: true }), true);
+  // A removal is confirmed against disk, so an equal stamp must not keep the content it removes.
+  assert.strictEqual(overlay.put(m, 'a.js', { at: 300, deleted: true }), true, 'a removal wins a tie');
+  assert.strictEqual(m.get('a.js').deleted, true);
+  assert.strictEqual(overlay.put(m, 'c.js', { at: 300, sigs: ['x'] }), true);
+  assert.strictEqual(overlay.put(m, 'c.js', { at: 299, deleted: true }), false, 'a strictly newer entry still stands');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-live-'));
   dirs.push(dir);
