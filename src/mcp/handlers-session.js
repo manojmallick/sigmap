@@ -128,24 +128,35 @@ function notifyFileCreated(args, cwd) {
     if (!key) return `${rel} is outside the project.`;
     // The filter a full run applies: an ignored file is not resurrected by a hook.
     if (matchesIgnore(key, loadIgnorePatterns(cwd))) return `${rel} is excluded by .contextignore — not indexed.`;
-    const at = Date.now();
-    let content = args.content;
-    if (typeof content !== 'string') {
-      try { content = fs.readFileSync(abs, 'utf8'); } catch (_) { content = ''; }
+    // Content the agent supplies is not on disk, so it has no source identity to verify. It is
+    // recorded as an unverified entry (the stamp decides ties).
+    if (typeof args.content === 'string') {
+      const at = Date.now();
+      // The same stages a full run applies — a secret in the file is redacted here too.
+      const { sigs, more } = entryParts(abs, args.content, cwd);
+      if (sigs.length === 0) return `No signatures found in ${rel}; the index is unchanged.`;
+      const r = overlay.updateEx(cwd, (entries) => overlay.put(entries, key, more.length > 0 ? { at, sigs, more } : { at, sigs }));
+      if (!r.ok) return `_notify_file_created failed: ${overlay.describeFailure(r.failure)}_`;
+      if (!r.changed) return `${rel} is already indexed from a newer observation; the index is unchanged.`;
+      return `Indexed ${rel}: ${sigs.length} signature(s) now live.`;
     }
-    // The same stages a full run applies — a secret in the file is redacted here
-    // too, and the module-doc line is kept — so this entry cannot replace a
-    // redacted base entry with a leaky one.
-    const { sigs, more } = entryParts(abs, content, cwd);
-    // An empty result is NOT a removal: this tier cannot tell a file with no
-    // signatures from one it cannot read or does not know, and a wrong removal is
-    // worse than a stale entry the next full run replaces. Use notify_file_deleted
-    // for a file that is gone.
-    if (sigs.length === 0) return `No signatures found in ${rel}; the index is unchanged.`;
-    if (!overlay.update(cwd, (entries) => overlay.put(entries, key, more.length > 0 ? { at, sigs, more } : { at, sigs }))) {
-      return `_notify_file_created failed: could not write the live overlay_`;
-    }
-    return `Indexed ${rel}: ${sigs.length} signature(s) now live.`;
+    // Read from disk: the bytes are verified under the writer lock before the entry is recorded.
+    let sigCount = 0;
+    const r = overlay.publish(cwd, [key], (k) => {
+      const obs = overlay.observeFile(abs);
+      if (obs.missing || obs.kind) return null;
+      // An empty result is not recorded (see freshen): it cannot be told apart from an extractor failure.
+      const { sigs, more } = entryParts(abs, obs.text, cwd);
+      sigCount = sigs.length;
+      if (sigs.length === 0) return null;
+      const entry = { at: obs.at, sigs };
+      if (more.length > 0) entry.more = more;
+      return { abs, obs, entry };
+    });
+    if (!r.ok) return `_notify_file_created failed: ${overlay.describeFailure(r.failure)}_`;
+    if (sigCount === 0) return `No signatures found in ${rel}; the index is unchanged.`;
+    if (r.written === 0) return `${rel} is already indexed from a newer observation; the index is unchanged.`;
+    return `Indexed ${rel}: ${sigCount} signature(s) now live.`;
   } catch (err) {
     return `_notify_file_created failed: ${err.message}_`;
   }
@@ -168,7 +179,7 @@ function notifySymbolAdded(args, cwd) {
     // A signature an agent hands over is scanned like any other.
     const sig = redactSecrets([String(args.signature) + line], abs, entryConfig(cwd)).sigs[0];
     let count = 1;
-    const wrote = overlay.update(cwd, (entries) => {
+    const wrote = overlay.updateEx(cwd, (entries) => {
       const cur = entries.get(key);
       // Adding one symbol must never REPLACE the file's other symbols, so an
       // entry that did not come from a whole-file extraction is additive.
@@ -181,7 +192,7 @@ function notifySymbolAdded(args, cwd) {
       entries.set(key, entry);
       count = entry.sigs.length;
     });
-    if (!wrote) return `_notify_symbol_added failed: could not write the live overlay_`;
+    if (!wrote.ok) return `_notify_symbol_added failed: ${overlay.describeFailure(wrote.failure)}_`;
     try {
       const total = require('../retrieval/ranker').buildSigIndex(cwd).get(key);
       if (total) count = total.length;
@@ -198,15 +209,21 @@ function notifyFileDeleted(args, cwd) {
   if (!rel) return 'Missing required argument: path';
   try {
     const overlay = require('../cache/overlay');
-    const key = overlay.relKey(cwd, path.resolve(cwd, rel));
+    const abs = path.resolve(cwd, rel);
+    const key = overlay.relKey(cwd, abs);
     if (!key) return `${rel} is outside the project.`;
     let had = false;
     try { had = require('../retrieval/ranker').buildSigIndex(cwd).has(key); } catch (_) {}
     // A tombstone, not a dropped entry: the file may live in the base index,
-    // which only a full run rewrites.
-    if (!overlay.update(cwd, (entries) => overlay.put(entries, key, { at: Date.now(), deleted: true }))) {
-      return `_notify_file_deleted failed: could not write the live overlay_`;
-    }
+    // which only a full run rewrites. It is recorded only if the file is gone on disk.
+    let stillThere = false;
+    const r = overlay.publish(cwd, [key], () => {
+      const obs = overlay.observeFile(abs);
+      if (!obs.missing) { stillThere = true; return null; }
+      return { abs, obs, entry: { at: obs.at, deleted: true } };
+    });
+    if (!r.ok) return `_notify_file_deleted failed: ${overlay.describeFailure(r.failure)}_`;
+    if (stillThere) return `${rel} still exists on disk, so the live index is unchanged. Use notify_file_created to re-index it.`;
     return had ? `Removed ${rel} from the live index.` : `${rel} was not in the live index.`;
   } catch (err) {
     return `_notify_file_deleted failed: ${err.message}_`;

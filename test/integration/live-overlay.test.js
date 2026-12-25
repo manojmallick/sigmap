@@ -90,7 +90,8 @@ function startWatcher(dir, env) {
 }
 
 async function watcherReady(dir) {
-  await waitFor(() => overlay.readLive(dir), 'the watcher to record live.json');
+  // A full generation runs first, which takes far longer than usual on a loaded machine.
+  await waitFor(() => overlay.readLive(dir), 'the watcher to record live.json', 90000);
   await sleep(300); // let the OS finish registering the recursive watch
 }
 
@@ -140,10 +141,20 @@ test('freshen: a same-count rename replaces the old symbol', async () => {
 test('notify_file_deleted removes a file the BASE index holds', () => {
   const dir = mkProject({ 'src/a.js': A_V1, 'src/b.js': B_V1 });
   assert.ok(buildSigIndex(dir).has('src/b.js'), 'precondition: b.js is in the base index');
+  fs.unlinkSync(path.join(dir, 'src/b.js'));
   const msg = handlers.notifyFileDeleted({ path: 'src/b.js' }, dir);
   assert.ok(/Removed/.test(msg), msg);
   assert.ok(!buildSigIndex(dir).has('src/b.js'), 'b.js must be gone from the index');
   assert.ok(buildSigIndex(dir).has('src/a.js'), 'other files are untouched');
+});
+
+test('notify_file_deleted refuses a file that still exists: a tombstone would hide a real file', () => {
+  const dir = mkProject({ 'src/a.js': A_V1, 'src/b.js': B_V1 });
+  const before = buildSigIndex(dir).get('src/b.js');
+  const msg = handlers.notifyFileDeleted({ path: 'src/b.js' }, dir);
+  assert.ok(/still exists on disk/.test(msg), msg);
+  assert.ok(!overlay.load(dir).has('src/b.js'), 'no tombstone is written for a file on disk');
+  assert.deepStrictEqual(buildSigIndex(dir).get('src/b.js'), before, 'the live index is unchanged');
 });
 
 test('notify_symbol_added adds to a file without replacing its other symbols', () => {
@@ -161,6 +172,7 @@ test('notify_file_created that yields no signatures leaves the index unchanged',
   // An empty extraction cannot tell "no signatures" from "a file this tier cannot read",
   // and a wrong removal is worse than a stale entry the next full run replaces.
   assert.ok(buildSigIndex(dir).has('src/a.js'), 'no tombstone from an empty extraction');
+  fs.unlinkSync(path.join(dir, 'src/a.js'));
   handlers.notifyFileDeleted({ path: 'src/a.js' }, dir);
   assert.ok(!buildSigIndex(dir).has('src/a.js'), 'an explicit delete is the way to remove a file');
 });
@@ -306,6 +318,11 @@ test('overlay.put keeps the newer entry; a non-string signature is not trusted',
   assert.deepStrictEqual(m.get('a.js').sigs, ['new']);
   assert.strictEqual(overlay.put(m, 'a.js', { at: 300, sigs: ['newest'] }), true);
   assert.strictEqual(overlay.put(m, 'b.js', { at: 1, deleted: true }), true);
+  // A removal is confirmed against disk, so an equal stamp must not keep the content it removes.
+  assert.strictEqual(overlay.put(m, 'a.js', { at: 300, deleted: true }), true, 'a removal wins a tie');
+  assert.strictEqual(m.get('a.js').deleted, true);
+  assert.strictEqual(overlay.put(m, 'c.js', { at: 300, sigs: ['x'] }), true);
+  assert.strictEqual(overlay.put(m, 'c.js', { at: 299, deleted: true }), false, 'a strictly newer entry still stands');
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sigmap-live-'));
   dirs.push(dir);
@@ -431,6 +448,7 @@ test('the notify tools say so when the overlay cannot be written', () => {
   fs.mkdirSync(overlay.overlayPath(dir), { recursive: true }); // the store's path is a directory
   assert.ok(/could not write/.test(handlers.notifyFileCreated({ path: 'src/a.js', content: A_V1 + 'function x() {}\n' }, dir)));
   assert.ok(/could not write/.test(handlers.notifySymbolAdded({ signature: 'function z()', file: 'src/a.js' }, dir)));
+  fs.unlinkSync(path.join(dir, 'src/a.js'));
   assert.ok(/could not write/.test(handlers.notifyFileDeleted({ path: 'src/a.js' }, dir)));
   assert.ok(/outside/.test(handlers.notifyFileCreated({ path: '../elsewhere.js', content: 'function q() {}' }, dir)));
 });
@@ -832,11 +850,13 @@ test('watcher: a watched root that is replaced leaves no stale file behind', asy
   // On Linux the platform says NOTHING when a root is replaced and keeps watching the
   // deleted directory, so re-indexing is not enough: the watcher must be re-attached to
   // the new one, or an edit made from now on is never seen.
-  const before = overlay.readLive(dir).patches;
   await sleep(300);
   fs.appendFileSync(path.join(dir, 'src/a.js'), 'function afterReplace() {}\n');
   await waitFor(() => /afterReplace/.test((buildSigIndex(dir).get('src/a.js') || []).join()), 'an edit in the NEW root to be seen', 30000);
-  assert.ok(overlay.readLive(dir).patches > before, 'and it was patched, so the watcher is attached to the new root');
+  // Seen through a patch, not a full run: only a patch writes an overlay entry. The entry is read,
+  // not the counter in live.json, which the watcher writes after the overlay and may still be behind.
+  await waitFor(() => /afterReplace/.test((overlay.load(dir).get('src/a.js')?.sigs || []).join()),
+    'the edit to be patched, so the watcher is attached to the new root', 30000);
   stopWatcher(w);
 }, { needsWatch: true });
 
