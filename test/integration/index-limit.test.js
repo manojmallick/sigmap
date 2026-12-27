@@ -293,6 +293,8 @@ test('a deleted file takes what was kept apart with it', () => {
   const dir = project({ 'src/big.js': fns(40), 'src/keep.js': fns(2, 'k') });
   generate(dir);
   assert.ok(buildSigIndex(dir, { full: true }).get('src/big.js').length > 25);
+  // The file is gone from disk first: notify_file_deleted records a removal only for a file that no longer exists.
+  fs.unlinkSync(path.join(dir, 'src/big.js'));
   handlers.notifyFileDeleted({ path: 'src/big.js' }, dir);
   assert.ok(!buildSigIndex(dir, { full: true }).has('src/big.js'));
   assert.ok(buildSigIndex(dir, { full: true }).has('src/keep.js'));

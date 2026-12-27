@@ -86,6 +86,28 @@ function writeFullIndex(cwd, fileEntries, opts = {}) {
 }
 
 /**
+ * Paths the index holds (files with signatures, and bare files), for the removal check in cache/freshen.
+ * Parsed once per index file: cached by its mtime, size and inode, so a rewritten index is read again.
+ * A corrupt or foreign-schema index yields an empty list, which removes nothing.
+ * @param {string} cwd
+ * @returns {{rels: string[], abs: string[]}|null} the relative paths and, at the same index, their absolute
+ *   forms (computed once per index version); null when there is no index file
+ */
+const _pathCache = new Map();
+function readIndexPaths(cwd) {
+  let st;
+  try { st = fs.statSync(indexPath(cwd)); } catch (_) { return null; }
+  const sig = `${st.mtimeMs}:${st.size}:${st.ino}`;
+  const hit = _pathCache.get(cwd);
+  if (hit && hit.sig === sig) return hit.paths;
+  const meta = readFullIndexMeta(cwd);
+  const rels = [...meta.index.keys(), ...meta.bare];
+  const paths = { rels, abs: rels.map((k) => path.join(cwd, k)) };
+  _pathCache.set(cwd, { sig, paths });
+  return paths;
+}
+
+/**
  * Load the complete signature index, or an empty Map when absent/unreadable.
  *
  * Deliberately NOT version-busted (unlike .sigmap-cache.json): a stale but
@@ -175,4 +197,4 @@ function readIndexStamp(cwd) {
   return readFullIndexMeta(cwd).baseMs;
 }
 
-module.exports = { writeFullIndex, readFullIndex, readFullIndexMeta, readIndexStamp, indexPath, SCHEMA, INDEX_FILE };
+module.exports = { writeFullIndex, readFullIndex, readFullIndexMeta, readIndexStamp, readIndexPaths, indexPath, SCHEMA, INDEX_FILE };

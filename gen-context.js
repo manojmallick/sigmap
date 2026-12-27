@@ -2482,6 +2482,8 @@ __factories["./src/analysis/index-state"] = function(module, exports) {
     return {
       overlayDepth: pending.size,
       overlay: all,
+      // The store itself: 'absent', 'ok', 'corrupt' or 'unreadable'. A refused store must be visible here.
+      store: overlay.inspect(cwd),
       watcher,
       lastLatencyMs: t ? num(t.lastLatencyMs) : null,
       lastLatencyPath: t && typeof t.lastLatencyPath === 'string' ? t.lastLatencyPath : null,
@@ -3172,10 +3174,18 @@ __factories["./src/cache/freshen"] = function(module, exports) {
    * the file's base entry, so the next read is fresh — including a renamed or
    * removed symbol, which the old additive cache merge could never show (#926).
    *
+   * An entry is trusted from its stat alone only while the stat matches and the
+   * racy-clean rule holds (overlay.isUnchanged). Any other entry is checked against
+   * the bytes on disk, and a file whose content changed is re-extracted. A stale
+   * extraction is never published (overlay.publish re-checks the source under the
+   * writer lock).
+   *
    * Throttled per cwd. Skips entirely when there is no generated index to heal
-   * (a cold repo should run `generate` or use the notify hooks). Deleted files are
-   * not swept here (that is a stat per indexed file on every read): the watcher
-   * and `notify_file_deleted` record those as they happen.
+   * (a cold repo should run `generate` or use the notify hooks). A file that is
+   * gone is recorded only when an overlay entry already describes it, so a removal
+   * costs one stat per overlay entry, not a stat per indexed file. A removal the walk cannot see
+   * (watcher off) is recorded by _reconcileRemovals: at most RECONCILE_LIMIT stats per call, and none under a
+   * root that is missing or unreadable. The watcher and `notify_file_deleted` record removals sooner.
    *
    * Zero-dependency, bundle-safe (fs + dispatch + overlay).
    */
@@ -3183,7 +3193,7 @@ __factories["./src/cache/freshen"] = function(module, exports) {
   const fs = require('fs');
   const path = require('path');
   const overlay = __require('./src/cache/overlay');
-  const { readIndexStamp } = __require('./src/retrieval/sig-index-store');
+  const { readIndexStamp, readIndexPaths } = __require('./src/retrieval/sig-index-store');
   const { entryConfig, entryParts } = __require('./src/cache/entry');
   const { langFor } = __require('./src/extractors/dispatch');
   const { loadIgnorePatterns, matchesIgnore } = __require('./src/util/ignore');
@@ -3221,24 +3231,115 @@ __factories["./src/cache/freshen"] = function(module, exports) {
     return newest;
   }
 
-  function _walk(dir, exclude, out, depth, maxDepth) {
+  function _walk(dir, exclude, out, depth, maxDepth, failed) {
     if (depth > maxDepth) return;
     let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { if (failed) failed.push(dir); return; }
     if (isEnvironmentRoot(entries)) return; // a virtualenv: the generator never indexed it
     for (const e of entries) {
       if (exclude.has(e.name) || isVendoredName(e.name)) continue;
       const full = path.join(dir, e.name);
-      if (e.isDirectory()) _walk(full, exclude, out, depth + 1, maxDepth);
+      if (e.isDirectory()) _walk(full, exclude, out, depth + 1, maxDepth, failed);
       else if (e.isFile() && langFor(e.name)) out.push(full);
     }
+  }
+
+  // Removals the walk cannot see (watcher off). See the header: a path is judged only under a root that is
+  // present and was read completely, and only by lstat. RECONCILE_LIMIT bounds the stats per call.
+  const RECONCILE_LIMIT = 200;
+  // The window's start lives in .context/reconcile.json, not in memory. A one-shot CLI process starts with
+  // no memory: an in-memory cursor reinspects the same first 200 paths on every run and starves the rest.
+  // The file exists only while a backlog remains (pending > 0), so a refresh with nothing pending writes nothing.
+  const RECONCILE_FILE = 'reconcile.json';
+
+  function _reconcilePath(cwd) { return path.join(cwd, '.context', RECONCILE_FILE); }
+
+  function _readCursor(cwd) {
+    try {
+      const d = JSON.parse(fs.readFileSync(_reconcilePath(cwd), 'utf8'));
+      return d && d.schema === 1 && Number.isInteger(d.cursor) && d.cursor >= 0 ? d.cursor : 0;
+    } catch (_) { return 0; }
+  }
+
+  // Advisory and never throws: a lost write repeats one window, it cannot stop the window from moving.
+  function _writeCursor(cwd, cursor, pending) {
+    const file = _reconcilePath(cwd);
+    const tmp = `${file}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(tmp, JSON.stringify({ schema: 1, cursor, pending, limit: RECONCILE_LIMIT }) + '\n');
+      fs.renameSync(tmp, file);
+    } catch (_) {
+      try { fs.unlinkSync(tmp); } catch (_e) { /* nothing was written */ }
+    }
+  }
+
+  function _clearCursor(cwd) {
+    try { fs.unlinkSync(_reconcilePath(cwd)); } catch (_) { /* absent: no backlog was recorded */ }
+  }
+
+  // Relative path with forward slashes; "" for the project root itself.
+  function _relPosix(cwd, abs) {
+    return path.relative(cwd, abs).split(path.sep).join('/');
+  }
+
+  // A path is in scope unless it sits under an out-of-scope root. "" (the project root) and an ancestor of it
+  // ("..", "../..") contain every path, so either one puts every path out of scope. Any other root outside the
+  // project can hold only its own "../" keys, so it leaves the rest of the project in scope.
+  function _inScope(key, outOfScope) {
+    for (const r of outOfScope) {
+      if (r === '' || /^\.\.(\/\.\.)*$/.test(r) || key.startsWith(r + '/')) return false;
+    }
+    return true;
+  }
+
+  function _reconcileRemovals(cwd, o) {
+    const idx = readIndexPaths(cwd);
+    if (!idx || idx.rels.length === 0) { _clearCursor(cwd); return { removals: [], next: null }; }
+    const unseen = [];
+    for (let i = 0; i < idx.rels.length; i++) {
+      if (o.reached.has(idx.abs[i])) continue;
+      const k = idx.rels[i];
+      if (o.entries.has(k)) continue;
+      if (matchesIgnore(k, o.ignore) || !_inScope(k, o.outOfScope)) continue;
+      unseen.push(k);
+    }
+    if (unseen.length === 0) { _clearCursor(cwd); return { removals: [], next: null }; }
+    unseen.sort();
+    let start = _readCursor(cwd);
+    if (start >= unseen.length) start = 0;
+    const n = Math.min(RECONCILE_LIMIT, unseen.length);
+    const removals = [];
+    for (let i = 0; i < n; i++) {
+      const k = unseen[(start + i) % unseen.length];
+      try {
+        fs.lstatSync(path.join(cwd, k));
+      } catch (err) {
+        // ENOENT/ENOTDIR: the path is gone. Any other error (EACCES, EIO) is not evidence of removal.
+        if (err.code === 'ENOENT' || err.code === 'ENOTDIR') removals.push(k);
+      }
+    }
+    // Paths not yet inspected remain: the next window starts at `next`. Written by the caller after the window's removals are recorded.
+    if (unseen.length > n) return { removals, next: { cursor: (start + n) % unseen.length, pending: unseen.length - n } };
+    _clearCursor(cwd);
+    return { removals, next: null };
+  }
+
+  /**
+   * Whether a legacy (unverified) entry has been superseded by a change to its file.
+   * Entries with `src` are judged by overlay.isUnchanged instead.
+   */
+  function _legacyCurrent(have, changed, now) {
+    if (have.additive) return false;
+    // A timestamp in the future (clock skew, a restored file) cannot be ordered against any
+    // entry's stamp, so a whole-file entry that exists covers it.
+    return have.at >= Math.floor(changed) || changed > now + FUTURE_SLACK_MS;
   }
 
   /**
    * Re-extract source files changed since the last generate.
    * @param {string} cwd
    * @param {{force?:boolean, now?:number}} [opts]
-   * @returns {number} overlay entries written
+   * @returns {number} overlay entries persisted (a failed write is reported, not counted)
    */
   function freshen(cwd, opts = {}) {
     const now = opts.now != null ? opts.now : Date.now();
@@ -3268,54 +3369,136 @@ __factories["./src/cache/freshen"] = function(module, exports) {
       const maxDepth = Number.isFinite(cfg.maxDepth) ? cfg.maxDepth : 8;
 
       const walked = [];
+      const failedDirs = [];
+      const outOfScope = [];
       for (const d of srcDirs) {
         const abs = path.isAbsolute(d) ? d : path.join(cwd, d);
-        if (fs.existsSync(abs)) _walk(abs, exclude, walked, 0, maxDepth);
+        if (fs.existsSync(abs)) _walk(abs, exclude, walked, 0, maxDepth, failedDirs);
+        else outOfScope.push(_relPosix(cwd, abs));
       }
+      for (const d of failedDirs) outOfScope.push(_relPosix(cwd, d));
       // Roots may nest (`.` beside `src`); a file is healed once however often the
       // walk reached it.
-      const files = [...new Set(walked)];
-
-      // Candidates = files changed after the index began that the overlay has not
-      // already described (an entry stamped at or after the change has). "Changed"
-      // is the later of mtime and ctime: `mv`, `git mv` and `cp -p` keep a file's
-      // mtime but move its ctime, and a moved file is new to the index.
-      const stale = [];
+      // The walk may reach a file more than once (nested roots): the Set keeps one.
+      const reached = new Set(walked); // every file the walk saw, whether or not it changed
+      const files = [...reached];
       const ignore = loadIgnorePatterns(cwd); // the same filter a full run applies
-      for (const f of files) {
-        let changed;
-        try { const st = fs.statSync(f); changed = Math.max(st.mtimeMs, st.ctimeMs); } catch (_) { continue; }
-        if (changed <= base) continue;
-        const key = overlay.relKey(cwd, f);
-        if (!key || matchesIgnore(key, ignore)) continue;
-        const have = entries.get(key);
-        // An additive entry vouches only for the symbol it added, not the file.
-        // A timestamp in the future (clock skew, a restored file) cannot be ordered
-        // against any entry's stamp, so a whole-file entry that exists covers it —
-        // otherwise it would be read again on every call. Whole-ms stamp vs a
-        // fractional file time, hence the floor.
-        if (have && !have.additive && (have.at >= Math.floor(changed) || changed > Date.now() + FUTURE_SLACK_MS)) continue;
-        stale.push({ f, key });
-      }
-      if (stale.length === 0) return 0;
 
-      const entryCfg = entryConfig(cwd);
-      const fresh = [];
+      // Candidates = files whose recorded picture may be wrong. "Changed" is the later of
+      // mtime and ctime: `mv`, `git mv` and `cp -p` keep a file's mtime but move its ctime,
+      // and a moved file is new to the index.
+      const candidates = [];
+      const walkedKeys = new Set();
+      // Entry keys by absolute path: a walked file with an entry is found by a map lookup, not a path
+      // computation. A file with no entry needs its key only when it changed after the index.
+      const keyOfAbs = new Map();
+      for (const k of entries.keys()) keyOfAbs.set(path.join(cwd, k), k);
+      for (const f of files) {
+        let st;
+        try { st = fs.statSync(f); } catch (_) { continue; }
+        let key = keyOfAbs.get(f);
+        if (key === undefined) {
+          if (Math.max(st.mtimeMs, st.ctimeMs) <= base) continue;
+          key = overlay.relKey(cwd, f);
+        }
+        if (!key || matchesIgnore(key, ignore)) continue;
+        walkedKeys.add(key);
+        const have = entries.get(key);
+        // A removal recorded earlier is not evidence the file is still gone: a directory moved back
+        // keeps its children's ctime, so the restored file would look older than the removal. The file
+        // is observed again instead, and the removal is replaced only by a read that finds signatures.
+        if (have && have.deleted) { candidates.push(key); continue; }
+        if (have && have.src) {
+          if (!overlay.isUnchanged(f, have, st)) candidates.push(key);
+          continue;
+        }
+        const changed = Math.max(st.mtimeMs, st.ctimeMs);
+        if (changed <= base) continue;
+        if (have && _legacyCurrent(have, changed, Date.now())) continue;
+        candidates.push(key);
+      }
+      // Overlay entries for files the walk did not reach: a removal the watcher or a hook has not
+      // recorded yet, or a file that changed outside the walk.
+      // An unverified entry (its content came from notify_file_created, not from disk) is removed only when the
+      // base index holds its path: the file existed at the last refresh, so its absence is a removal. A path the
+      // index never held keeps the content the agent supplied, as the notify contract states; notify_file_deleted,
+      // the watcher or a full run removes it.
+      let baseKeys = null;
+      const inBase = (key) => {
+        if (baseKeys === null) { const idx = readIndexPaths(cwd); baseKeys = new Set(idx ? idx.rels : []); }
+        return baseKeys.has(key);
+      };
+      for (const [key, have] of entries) {
+        if (walkedKeys.has(key) || matchesIgnore(key, ignore)) continue;
+        if (!have.src) {
+          if (!have.deleted && inBase(key)) { try { fs.lstatSync(path.join(cwd, key)); } catch (err) { if (err.code === 'ENOENT' || err.code === 'ENOTDIR') candidates.push(key); } }
+          continue;
+        }
+        const abs = path.join(cwd, key);
+        let st;
+        try { st = fs.statSync(abs); } catch (err) {
+          if ((err.code === 'ENOENT' || err.code === 'ENOTDIR') && !have.deleted) candidates.push(key);
+          continue;
+        }
+        if (!overlay.isUnchanged(abs, have, st)) candidates.push(key);
+      }
+      // Base-index paths the walk did not reach and that are confirmed absent (watcher off). Only these get
+      // a removal entry; the planning step below sends them to the writer lock, which re-checks them.
+      const { removals, next } = _reconcileRemovals(cwd, { reached, entries, ignore, outOfScope });
+      for (const key of removals) candidates.push(key);
+      const reconciled = new Set(removals);
+      if (candidates.length === 0) { if (next) _writeCursor(cwd, next.cursor, next.pending); return 0; }
+
       // One python3 process for the stale Python files, not one each (#970).
-      try { __require('./src/extractors/python').prefetch(stale.map((s) => s.f)); } catch (_) {}
-      for (const { f, key } of stale) {
+      try { __require('./src/extractors/python').prefetch(candidates.map((k) => path.join(cwd, k))); } catch (_) {}
+      const entryCfg = entryConfig(cwd);
+      // Planning reads the view loaded above, once per attempt, not once per file. Each item carries the
+      // entry it was planned from, and publish checks it against the store under the writer lock. A view a
+      // concurrent writer has changed is planned again; nothing is written from it.
+      let planning = entries;
+      const build = (rel) => {
+        const abs = path.join(cwd, rel);
+        let obs;
+        // A file that cannot be read is skipped, as the parent did: one unreadable candidate must not stop the
+        // refresh for every other file. Nothing is recorded for it, so neither a removal nor a stale entry is written.
+        try { obs = overlay.observeFile(abs); } catch (_) { return null; }
+        if (obs.kind) return null;
+        const have = planning.get(rel);
+        if (obs.missing) {
+          // A removal is recorded only over an entry that holds something to remove. With nothing planned to
+          // remove, the item still goes to the lock, which decides against the store as it is then.
+          // Nothing to remove. A path confirmed absent by reconciliation (no entry yet) is recorded as removed;
+          // the lock re-observes it, so a path re-created in the meantime is planned again instead.
+          if (!have || have.deleted) {
+            const removal = !have && reconciled.has(rel);
+            return { abs, obs, entry: removal ? { at: obs.at, deleted: true } : null, plan: have };
+          }
+          return { abs, obs, entry: { at: obs.at, deleted: true }, plan: have };
+        }
+        // Same bytes as the entry already describes: nothing to record. This is the racy-clean case (the stat
+        // is not trusted yet). The lock confirms the store still agrees; no write happens when it does.
+        if (have && have.src && have.src.h === obs.h) return { abs, obs, entry: null, plan: have };
         try {
-          const at = Date.now(); // before the read: an edit during it stays uncovered
-          const { sigs, more } = entryParts(f, fs.readFileSync(f, 'utf8'), cwd, entryCfg);
+          const { sigs, more } = entryParts(abs, obs.text, cwd, entryCfg);
           // An empty result is not recorded: this tier cannot tell a file with no
           // signatures from an extractor that failed, and a wrong removal is worse
           // than a stale entry the next full run replaces. A scanner that cannot
           // run throws and lands here too — nothing unredacted is ever stored.
-          if (sigs.length > 0) fresh.push([key, more.length > 0 ? { at, sigs, more } : { at, sigs }]);
-        } catch (_) {}
-      }
-      if (fresh.length > 0) overlay.update(cwd, (m) => { for (const [k, e] of fresh) overlay.put(m, k, e); });
-      return fresh.length;
+          if (sigs.length === 0) return null;
+          const entry = { at: obs.at, sigs };
+          if (more.length > 0) entry.more = more;
+          return { abs, obs, entry, plan: have };
+        } catch (_) {
+          return null;
+        }
+      };
+      const r = overlay.publish(cwd, candidates, build, {
+        beforeAttempt: () => { planning = overlay.load(cwd); },
+      });
+      if (!r.ok) { overlay.warnOnce(r.failure); }
+      // A window that had removals advances only once they are recorded; a window without removals advances at once.
+      if (next && (removals.length === 0 || r.ok)) _writeCursor(cwd, next.cursor, next.pending);
+      return r.written;
     } catch (_) {
       return 0;
     }
@@ -3358,12 +3541,37 @@ __factories["./src/cache/overlay"] = function(module, exports) {
    *   { at, sigs: string[] }                 replace the file's signatures
    *   { at, deleted: true }                  the file contributes nothing now
    *   { at, sigs: string[], additive: true } add these to whatever the file has
+   *   any of the above with `src`            the entry was built from the bytes `src` describes
    *
-   * Zero-dependency, bundle-safe (fs + path only).
+   * SOURCE IDENTITY (`src`)
+   * -----------------------
+   * A producer reads a file, extracts, and publishes later. In between the file may
+   * change, and an older extraction must never overwrite a newer one. So a producer
+   * records what it READ (`observeFile`: SHA-1 of the bytes, size, mtime, ctime, inode),
+   * extracts outside the writer lock, and publishes with `updateObserved`, which re-reads
+   * the file under the lock and commits only when those bytes are still the current ones.
+   * Commit order and timestamps play no part: a stale extraction cannot pass the check.
+   *
+   * `isUnchanged` lets a reader trust a stored `src` from the stat alone, following the
+   * racy-clean rule of the extraction cache: a file last modified less than RACY_MS before
+   * the entry was observed is re-read, because a second write within the same clock tick
+   * can keep the size, mtime and ctime.
+   *
+   * WRITER LOCK AND FAILURES
+   * ------------------------
+   * `updateEx` and `updateObserved` report why a write did not land (`failure.category`),
+   * and the text the user sees is `describeFailure`. A malformed, truncated, invalid or
+   * unreadable overlay is never replaced: writers refuse, and the file is left byte for byte.
+   * The lock is never reclaimed automatically (see the lock section). Readers keep working
+   * on the base index when the overlay cannot be read.
+   *
+   * Zero-dependency, bundle-safe (fs, os, path, and the extraction cache's content hash).
    */
 
   const fs = require('fs');
+  const os = require('os');
   const path = require('path');
+  const { contentHash, RACY_MS } = __require('./src/cache/extract-cache');
 
   const DIR = '.context';
   const OVERLAY_FILE = 'overlay.json';
@@ -3375,27 +3583,200 @@ __factories["./src/cache/overlay"] = function(module, exports) {
   // every full run and shadow the fresh base entry, so it is not trusted.
   const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
+  const LOCK_FILE = 'overlay.json.lock';
+  const LOCK_WAIT_MS = 2000;
+  const LOCK_POLL_MS = 5;
+  const MAX_ATTEMPTS = 3;
+  const DEDUPE_MS = 60 * 1000;
+
+  const SHOWN_OVERLAY = path.posix.join(DIR, OVERLAY_FILE);
+  const SHOWN_LOCK = path.posix.join(DIR, LOCK_FILE);
+
   function overlayPath(cwd) { return path.join(cwd, DIR, OVERLAY_FILE); }
   function livePath(cwd) { return path.join(cwd, DIR, LIVE_FILE); }
+  function lockPath(cwd) { return path.join(cwd, DIR, LOCK_FILE); }
 
-  /** Repo-relative key with forward slashes, or null for a path outside `cwd`. */
+  /** Repo-relative key with forward slashes, or null for a path outside `cwd` or one the store cannot hold. */
   function relKey(cwd, p) {
     const rel = path.relative(cwd, path.resolve(cwd, p)).replace(/\\/g, '/');
-    return !rel || rel.startsWith('..') ? null : rel;
+    // The reader's key rule decides: a key it rejects, once written, makes every later write refuse the store.
+    return rel.startsWith('..') || !_validKey(rel) ? null : rel;
   }
 
-  /** Write-then-rename so a concurrent reader never sees half a file. */
-  function writeAtomic(file, text) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.tmp`;
+  // ── Failures ────────────────────────────────────────────────────────────────
+  // A failure is { ok: false, category, code, message }. `category` is stable and is what
+  // callers and tests match on; `message` names only the file (relative), the OS error code,
+  // and what to do. It never contains file contents or absolute paths.
+
+  const PERMISSION_CODES = new Set(['EACCES', 'EPERM', 'EROFS']);
+
+  const FAILURE_TEXT = {
+    corrupt: () => `${SHOWN_OVERLAY} is not a valid overlay (malformed, truncated or invalid structure). `
+      + `Writes are refused and the file is left unchanged. Run \`sigmap doctor\` for detail. To recover, `
+      + `move or delete ${SHOWN_OVERLAY} (keep a copy if you want to inspect it), then run \`sigmap\`. `
+      + 'The next change re-creates the overlay.',
+    unreadable: (code) => `${SHOWN_OVERLAY} cannot be read (${code}). Writes are refused and the file is left unchanged. `
+      + `Restore read access to ${SHOWN_OVERLAY}, or move or delete it as for a corrupt overlay, then run \`sigmap\`.`,
+    permission: (code) => `the .context directory cannot be written (${code}). The overlay is unchanged. `
+      + 'Fix the permissions on .context/ and retry the change.',
+    'temp-write': (code) => `a temporary overlay file could not be written (${code}). The overlay is unchanged. `
+      + 'Free disk space or fix permissions, then retry the change.',
+    rename: (code) => `${SHOWN_OVERLAY} could not be replaced (${code}). The previous overlay is still in place. `
+      + 'Retry the change; if this repeats, check the filesystem.',
+    'lock-create': (code) => `the writer lock ${SHOWN_LOCK} could not be created (${code}). The change was not recorded. `
+      + 'Fix the permissions on .context/ and retry.',
+    'lock-held': (code, pid) => `another process (pid ${pid || 'unknown'}) still held ${SHOWN_LOCK} after `
+      + `${LOCK_WAIT_MS / 1000} s. The change was not recorded. Retry; the next full run supersedes it.`,
+    'lock-stale': (code, pid) => `${SHOWN_LOCK} was left by process ${pid}, which is no longer running. `
+      + 'Automatic recovery is disabled because it cannot be made safe. Check for a running watcher or MCP server with '
+      + '`sigmap daemon status`; if none is running, delete '
+      + `${SHOWN_LOCK} and retry.`,
+    'lock-unreadable': () => `${SHOWN_LOCK} exists but holds no readable owner record. A writer may have stopped while `
+      + 'creating it. If no sigmap process is running (check with `sigmap daemon status`), delete it and retry.',
+    'lock-lost': () => `${SHOWN_LOCK} was removed or replaced while this change was being written, so the change may `
+      + 'not be safe to keep. Run `sigmap` to rebuild the index from the sources, then retry.',
+    'lock-release': () => `${SHOWN_LOCK} could not be removed after the change was written. A later writer will report `
+      + `it as held; check the filesystem, then delete ${SHOWN_LOCK} when no sigmap process is running.`,
+    callback: (code) => `the change could not be computed (${code}). Nothing was written.`,
+    'stale-source': () => 'the source file kept changing or could not be read, so the change was not recorded. '
+      + 'Check that the file is readable and save it once more; sigmap will record it on the next read.',
+  };
+
+  function _fail(category, code, pid) {
+    const text = FAILURE_TEXT[category];
+    // Every write failure starts the same way, so a caller can recognise it and the category says why.
+    const message = `could not write ${SHOWN_OVERLAY} (${category}). ${text ? text(code || 'unknown', pid) : ''}`.trim();
+    return { ok: false, category, code: code || null, message };
+  }
+
+  /** The user-facing sentence for a failure returned by this module. */
+  function describeFailure(failure) {
+    return failure && failure.message ? failure.message : 'the overlay was not updated';
+  }
+
+  // Stderr output for failures that a long-lived caller would otherwise repeat on every
+  // read: one line per (category, file) per DEDUPE_MS, with the number suppressed since.
+  const _reported = new Map();
+
+  /**
+   * Write a failure to stderr, at most once per category per minute. Never writes to stdout:
+   * the MCP server speaks JSON-RPC on stdout.
+   * @returns {boolean} whether a line was written
+   */
+  function warnOnce(failure, sink) {
+    if (!failure || failure.ok !== false) return false;
+    const key = failure.category;
+    const now = Date.now();
+    const seen = _reported.get(key);
+    if (seen && now - seen.at < DEDUPE_MS) { seen.suppressed++; return false; }
+    const suppressed = seen ? seen.suppressed : 0;
+    _reported.set(key, { at: now, suppressed: 0 });
+    const note = suppressed ? ` (${suppressed} similar warning${suppressed === 1 ? '' : 's'} suppressed)` : '';
+    const line = `[sigmap] overlay: ${describeFailure(failure)}${note}\n`;
+    (sink || ((s) => process.stderr.write(s)))(line);
+    return true;
+  }
+
+  function _stage(category, err) {
+    const e = new Error(category);
+    e.stage = category;
+    e.code = (err && err.code) || 'EIO';
+    return e;
+  }
+
+  // ── Writer lock ─────────────────────────────────────────────────────────────
+  // Every writer runs its read-merge-write inside this lock, so two processes (the
+  // watcher, the MCP server, the CLI) cannot each save a map missing the other's
+  // entries. Readers take no lock: writeAtomic makes each save a complete file.
+  //
+  // The lock is a file created with O_EXCL. Its record holds the owner's pid, host and a
+  // random token. Only the owner removes it, and only after checking the token.
+  //
+  // NO AUTOMATIC RECLAIM. A lock left by a dead owner is reported (`lock-stale`) and left in
+  // place. Removing it needs a check of the owner and a separate unlink; between those two
+  // calls another process can create a successor lock, and the unlink then removes the
+  // successor's lock. Two reclaimers can do this, so no compare-and-unlink is safe with only
+  // create, read, rename and unlink. The failure is bounded and the recovery is explicit.
+
+  function _sleep(ms) { Atomics.wait(_sleepCell, 0, 0, ms); }
+  const _sleepCell = new Int32Array(new SharedArrayBuffer(4));
+
+  function _readRaw(file) {
+    try { return fs.readFileSync(file, 'utf8'); } catch (_) { return null; }
+  }
+
+  function _parseOwner(raw) {
     try {
-      fs.writeFileSync(tmp, text, 'utf8');
-      fs.renameSync(tmp, file);
-    } catch (err) {
-      try { fs.unlinkSync(tmp); } catch (_) {}
-      throw err;
+      const o = JSON.parse(raw);
+      return o && typeof o.token === 'string' && Number.isInteger(o.pid) && o.pid > 0 && typeof o.host === 'string' ? o : null;
+    } catch (_) { return null; }
+  }
+
+  /** True only when the owner is provably gone: same host, and its pid no longer exists. */
+  function _ownerGone(owner) {
+    if (owner.host !== os.hostname() || owner.pid === process.pid) return false;
+    try { process.kill(owner.pid, 0); return false; } catch (err) { return err.code === 'ESRCH'; }
+  }
+
+  function _lockError(category, pid) {
+    const e = new Error(category);
+    e.stage = category;
+    e.code = null;
+    e.pid = pid || null;
+    return e;
+  }
+
+  /** Take the lock; returns its token. Throws a stage error when it cannot, without waiting past LOCK_WAIT_MS. */
+  function _acquire(cwd) {
+    const file = lockPath(cwd);
+    try { fs.mkdirSync(path.dirname(file), { recursive: true }); } catch (err) { throw _stage('permission', err); }
+    const token = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 10)}`;
+    const record = JSON.stringify({ token, pid: process.pid, host: os.hostname(), at: Date.now() });
+    const deadline = Date.now() + LOCK_WAIT_MS;
+    for (;;) {
+      let fd = null;
+      try {
+        fd = fs.openSync(file, 'wx');
+      } catch (err) {
+        if (err.code !== 'EEXIST') throw _stage(PERMISSION_CODES.has(err.code) ? 'permission' : 'lock-create', err);
+      }
+      if (fd !== null) {
+        try {
+          fs.writeSync(fd, record);
+        } catch (err) {
+          fs.closeSync(fd);
+          try { fs.unlinkSync(file); } catch (_) { /* the lock was ours; nothing else to undo */ }
+          throw _stage('lock-create', err);
+        }
+        fs.closeSync(fd);
+        return token;
+      }
+      const raw = _readRaw(file);
+      if (raw === null) {
+        // Removed between the failed create and the read: try again straight away.
+        if (Date.now() >= deadline) throw _lockError('lock-held', null);
+        continue;
+      }
+      const owner = _parseOwner(raw);
+      if (owner && _ownerGone(owner)) throw _lockError('lock-stale', owner.pid);
+      if (Date.now() >= deadline) throw _lockError(owner ? 'lock-held' : 'lock-unreadable', owner ? owner.pid : null);
+      _sleep(LOCK_POLL_MS);
     }
   }
+
+  /**
+   * Remove the lock if it still carries our token.
+   * @returns {'released'|'lost'|'failed'} 'lost': the record was gone or belongs to someone else
+   */
+  function _release(file, token) {
+    const raw = _readRaw(file);
+    if (raw === null) return 'lost';
+    const owner = _parseOwner(raw);
+    if (!owner || owner.token !== token) return 'lost';
+    try { fs.unlinkSync(file); return 'released'; } catch (_) { return 'failed'; }
+  }
+
+  // ── Reading the store ───────────────────────────────────────────────────────
 
   function _valid(e) {
     return !!e && typeof e === 'object' && Number.isFinite(e.at)
@@ -3403,56 +3784,403 @@ __factories["./src/cache/overlay"] = function(module, exports) {
       && (e.more === undefined || (Array.isArray(e.more) && e.more.every((s) => typeof s === 'string')));
   }
 
+  function _validSrc(s) {
+    if (s === undefined) return true;
+    return !!s && typeof s === 'object'
+      && typeof s.h === 'string' && /^[0-9a-f]{40}$/.test(s.h)
+      && Number.isFinite(s.z) && s.z >= 0 && Number.isFinite(s.m) && Number.isFinite(s.c) && Number.isFinite(s.i);
+  }
+
+  function _validKey(rel) {
+    if (typeof rel !== 'string' || rel.length === 0 || rel.startsWith('/') || /^[A-Za-z]:/.test(rel)) return false;
+    // Same rule as split('/') with no empty and no '..' segment, without allocating an array per key.
+    let start = 0;
+    for (let i = 0; i <= rel.length; i++) {
+      if (i === rel.length || rel.charCodeAt(i) === 47) {
+        const len = i - start;
+        if (len === 0) return false;
+        if (len === 2 && rel.charCodeAt(start) === 46 && rel.charCodeAt(start + 1) === 46) return false;
+        start = i + 1;
+      }
+    }
+    return true;
+  }
+
   /**
-   * Every overlay entry, or an empty Map when the store is absent or unreadable.
+   * The state of the store on disk, without changing it.
+   * @returns {{state:'absent'|'ok', entries:Map} | {state:'corrupt', reason:string} | {state:'unreadable', code:string}}
+   */
+  function _inspect(cwd) {
+    let raw;
+    try {
+      raw = fs.readFileSync(overlayPath(cwd), 'utf8');
+    } catch (err) {
+      if (err.code === 'ENOENT') return { state: 'absent', entries: new Map() };
+      return { state: 'unreadable', code: err.code || 'EIO' };
+    }
+    let data;
+    try { data = JSON.parse(raw); } catch (_) {
+      // Any parse failure is 'malformed-json': a truncated file and a garbled one need the same recovery.
+      return { state: 'corrupt', reason: 'malformed-json' };
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data) || data.schema !== SCHEMA) {
+      return { state: 'corrupt', reason: 'schema' };
+    }
+    if (!data.entries || typeof data.entries !== 'object' || Array.isArray(data.entries)) {
+      return { state: 'corrupt', reason: 'entries' };
+    }
+    const horizon = Date.now() + MAX_FUTURE_SKEW_MS;
+    const entries = new Map();
+    let malformed = false;
+    for (const [rel, e] of Object.entries(data.entries)) {
+      // A malformed entry makes the store 'corrupt' for WRITES (nothing is rewritten, the bytes stay as
+      // they are). Readers keep the well-formed entries, as they always have.
+      if (!_validKey(rel) || !_valid(e) || !_validSrc(e.src)) { malformed = true; continue; }
+      if (e.at <= horizon) entries.set(rel, e);
+    }
+    return malformed ? { state: 'corrupt', reason: 'entry-shape', entries } : { state: 'ok', entries };
+  }
+
+  /** The state of the overlay file: 'absent', 'ok', 'corrupt' or 'unreadable' (for `sigmap doctor`). */
+  function inspect(cwd) {
+    const r = _inspect(cwd);
+    return { state: r.state, reason: r.reason || null, code: r.code || null, entries: r.state === 'ok' ? r.entries.size : 0 };
+  }
+
+  /**
+   * Every well-formed overlay entry. An empty Map when the store is absent, unreadable, not parseable
+   * as an overlay, or of another schema: then the base index stands. A store with a malformed entry
+   * still serves its good entries.
    * @param {string} cwd
-   * @returns {Map<string, {at:number, sigs?:string[], deleted?:boolean, additive?:boolean}>}
+   * @returns {Map<string, {at:number, sigs?:string[], deleted?:boolean, additive?:boolean, src?:object}>}
    */
   function load(cwd) {
-    const out = new Map();
+    const r = _inspect(cwd);
+    return r.state === 'ok' || r.reason === 'entry-shape' ? r.entries : new Map();
+  }
+
+  // ── Source identity ─────────────────────────────────────────────────────────
+
+  function _sameStat(a, b) {
+    return a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs && a.ino === b.ino;
+  }
+
+  function _readBytes(fd, size) {
+    const buf = Buffer.alloc(size);
+    let off = 0;
+    while (off < size) {
+      const n = fs.readSync(fd, buf, off, size - off, off);
+      if (n === 0) break;
+      off += n;
+    }
+    return off === size ? buf : buf.subarray(0, off);
+  }
+
+  /**
+   * What a file holds right now: its bytes' SHA-1 and text, and its stat. The stat is taken
+   * before and after the read, and the read is repeated if the file changed in between.
+   *
+   * @param {string} abs
+   * @returns {{at:number, missing:true} | {at:number, kind:'dir'|'other'|'changing'} |
+   *           {at:number, missing:false, h:string, text:string, fp:{z:number,m:number,c:number,i:number}}}
+   */
+  function observeFile(abs) {
+    const at = Date.now();
+    let fd;
     try {
-      const data = JSON.parse(fs.readFileSync(overlayPath(cwd), 'utf8'));
-      if (!data || data.schema !== SCHEMA || !data.entries || typeof data.entries !== 'object') return out;
-      const horizon = Date.now() + MAX_FUTURE_SKEW_MS;
-      for (const [rel, e] of Object.entries(data.entries)) if (_valid(e) && e.at <= horizon) out.set(rel, e);
-    } catch (_) { /* absent or corrupt → nothing is overlaid, the base index stands */ }
+      // O_NONBLOCK: opening a named pipe for reading otherwise waits for a writer, before fstat can
+      // tell that it is not a file. It has no effect on a regular file and is undefined on Windows.
+      fd = fs.openSync(abs, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK || 0));
+    } catch (err) {
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return { at, missing: true };
+      throw err;
+    }
+    try {
+      for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+        const before = fs.fstatSync(fd);
+        if (!before.isFile()) return { at, kind: before.isDirectory() ? 'dir' : 'other' };
+        const buf = _readBytes(fd, before.size);
+        const after = fs.fstatSync(fd);
+        if (_sameStat(before, after) && buf.length === before.size) {
+          return {
+            at, missing: false, h: contentHash(buf), text: buf.toString('utf8'),
+            fp: { z: before.size, m: before.mtimeMs, c: before.ctimeMs, i: before.ino },
+          };
+        }
+      }
+      return { at, kind: 'changing' };
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+
+  /** Whether an observation still describes the file: same bytes, or both absent. */
+  function _sameSource(obs, cur) {
+    if (obs.kind || cur.kind) return false;
+    if (obs.missing || cur.missing) return obs.missing === cur.missing;
+    return obs.h === cur.h;
+  }
+
+  // Files whose content was verified after their last change was RACY_MS in the past. Keyed by
+  // absolute path: the stat at verification time, so a later stat that matches needs no read.
+  const _final = new Map();
+
+  /**
+   * Record that `obs` (a complete observation) matched the file, so a later stat that is
+   * unchanged can be trusted without reading. Only final observations are recorded.
+   */
+  function markVerified(abs, obs) {
+    if (!obs || obs.missing || obs.kind) return;
+    const settled = Math.max(obs.fp.m, obs.fp.c) <= obs.at - RACY_MS;
+    if (settled) _final.set(abs, { h: obs.h, z: obs.fp.z, m: obs.fp.m, c: obs.fp.c, i: obs.fp.i });
+  }
+
+  /**
+   * Whether an entry's stored `src` still describes the file from its stat alone, so no read
+   * is needed. False when the stat differs, or when the file changed within RACY_MS of the
+   * entry's stamp (the stat can then not be trusted; re-read it instead).
+   * @param {string} abs - the file's absolute path
+   * @param {object} entry
+   * @param {{size:number, mtimeMs:number, ctimeMs:number, ino:number}} st
+   */
+  function isUnchanged(abs, entry, st) {
+    const s = entry && entry.src;
+    if (!s || !st) return false;
+    if (s.z !== st.size || s.m !== st.mtimeMs || s.c !== st.ctimeMs || s.i !== st.ino) return false;
+    if (Math.max(s.m, s.c) <= entry.at - RACY_MS) return true;
+    const f = _final.get(abs);
+    return !!f && f.z === st.size && f.m === st.mtimeMs && f.c === st.ctimeMs && f.i === st.ino;
+  }
+
+  // ── Writing the store ───────────────────────────────────────────────────────
+
+  /** Write-then-rename so a concurrent reader never sees half a file. Throws a stage error. */
+  /** The store as the file holds it. Serialized once per check; a no-op is a byte-equal result. */
+  function _text(entries) {
+    return JSON.stringify({ schema: SCHEMA, entries: Object.fromEntries(entries) });
+  }
+
+  function _save(cwd, text) {
+    const file = overlayPath(cwd);
+    try { fs.mkdirSync(path.dirname(file), { recursive: true }); } catch (err) { throw _stage('permission', err); }
+    const tmp = `${file}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(tmp, text, 'utf8');
+    } catch (err) {
+      _unlinkQuiet(tmp);
+      throw _stage(PERMISSION_CODES.has(err.code) ? 'permission' : 'temp-write', err);
+    }
+    try {
+      fs.renameSync(tmp, file);
+    } catch (err) {
+      _unlinkQuiet(tmp);
+      throw _stage('rename', err);
+    }
+  }
+
+  function _unlinkQuiet(file) {
+    try { fs.unlinkSync(file); } catch (_) { /* nothing to remove */ }
+  }
+
+
+  /**
+   * Run `fn` on the entries under the writer lock and save them if they changed.
+   * Never throws; returns the outcome.
+   * @returns {{ok:boolean, changed:boolean, value?:any, failure?:object}}
+   */
+  function _run(cwd, fn) {
+    let token;
+    try {
+      token = _acquire(cwd);
+    } catch (err) {
+      return { ok: false, changed: false, failure: _fail(err.stage || 'lock-create', err.code, err.pid) };
+    }
+    let out;
+    try {
+      out = _apply(cwd, fn);
+    } finally {
+      // Release whatever happened inside. The outcome is decided below, not here.
+      out = _settle(out, _release(lockPath(cwd), token));
+    }
     return out;
   }
 
-  function _save(cwd, entries) {
-    writeAtomic(overlayPath(cwd), JSON.stringify({ schema: SCHEMA, entries: Object.fromEntries(entries) }));
+  /** The read, the callback and the save, under the lock. Returns the outcome; never throws. */
+  function _apply(cwd, fn) {
+    const r = _inspect(cwd);
+    if (r.state === 'corrupt') return { ok: false, changed: false, failure: _fail('corrupt', r.reason) };
+    if (r.state === 'unreadable') return { ok: false, changed: false, failure: _fail('unreadable', r.code) };
+    const entries = r.entries;
+    const before = _text(entries);
+    let value;
+    try {
+      value = fn(entries);
+    } catch (err) {
+      return { ok: false, changed: false, failure: _fail('callback', err && err.code ? err.code : (err && err.name) || 'Error') };
+    }
+    const after = _text(entries);
+    if (after === before) return { ok: true, changed: false, value };
+    try {
+      _save(cwd, after);
+    } catch (err) {
+      return { ok: false, changed: false, failure: _fail(err.stage || 'rename', err.code) };
+    }
+    return { ok: true, changed: true, value };
+  }
+
+  /** A successful outcome stays successful only if the lock was ours to the end. */
+  function _settle(out, released) {
+    if (!out.ok) return out;
+    if (released === 'lost') return { ok: false, changed: out.changed, failure: _fail('lock-lost') };
+    if (released === 'failed') return { ok: false, changed: out.changed, failure: _fail('lock-release') };
+    return out;
+  }
+
+  /** Whether two stored entries are the same record (undefined equals only undefined). */
+  function _sameEntry(a, b) {
+    if (a === undefined || b === undefined) return a === b;
+    return JSON.stringify(a) === JSON.stringify(b);
   }
 
   /**
-   * Read-modify-write the store in one step. The function receives the live Map.
-   * A failure to write is swallowed: the overlay is an accelerator, never a
-   * correctness dependency — the next full run supersedes whatever was lost.
+   * Read-modify-write the store in one step, under the writer lock, so no other writer's
+   * entries can be lost between the read and the write. The function receives the live Map.
    *
    * @param {string} cwd
    * @param {(entries: Map) => void} fn
-   * @returns {boolean} whether the store was written
+   * @returns {boolean} whether the store is now as `fn` left it (true for a no-op)
    */
   function update(cwd, fn) {
-    try {
-      const entries = load(cwd);
-      fn(entries);
-      _save(cwd, entries);
-      return true;
-    } catch (_) { return false; }
+    return updateEx(cwd, fn).ok;
   }
 
   /**
-   * Record one entry unless the store already holds a NEWER one for the file. Two
-   * writers can race (the watcher, the MCP server's freshen); the later `at` is
-   * the better description of the file, so a slow writer must not overwrite it.
+   * `update` with the reason for a failure. A no-op is `ok: true, changed: false`; a failed write
+   * is `ok: false` with `failure.category` and `failure.message`. The stored overlay is never
+   * changed by a failed call.
+   * @returns {{ok:boolean, changed:boolean, value?:any, failure?:{category:string,code:string|null,message:string}}}
+   */
+  function updateEx(cwd, fn) {
+    const r = _run(cwd, fn);
+    return { ok: r.ok, changed: r.changed, value: r.value, failure: r.failure };
+  }
+
+  /**
+   * Record one entry unless the store already holds a NEWER one for the file.
+   *
+   * Entries with `src` were verified against the file under the lock, so each one describes
+   * the current bytes at its commit and either may replace the other. A removal has no `src`,
+   * but it is recorded only after the file was found missing, so it counts as verified too. An
+   * unverified entry may not replace an entry stamped at or after its own time; a verified one
+   * wins a tie with it. Ties between unverified entries keep the existing one.
    *
    * @returns {boolean} whether the entry was recorded
    */
   function put(entries, rel, entry) {
+    // Not every key comes through relKey (removals use base-index paths).
+    if (!_validKey(rel)) return false;
     const cur = entries.get(rel);
-    if (cur && cur.at > entry.at) return false;
+    if (cur) {
+      if (entry.src && cur.src) { entries.set(rel, entry); return true; }
+      if (entry.src || entry.deleted) { if (cur.at > entry.at) return false; }
+      else if (cur.at >= entry.at) return false;
+    }
     entries.set(rel, entry);
     return true;
+  }
+
+  /**
+   * Publish entries built from observations, committing each one only if its file still holds
+   * the observed bytes. The comparison happens under the writer lock; the caller has already
+   * extracted outside it.
+   *
+   * An item may carry `plan`: the entry the caller planned from. Under the lock the store's entry must
+   * still equal `plan`; otherwise the item is stale and is planned again. `opts.beforeAttempt(n)` runs
+   * before each retry so the caller can re-read its planning view once per attempt.
+   *
+   * @param {string} cwd
+   * @param {Array<{rel:string, abs:string, obs:object, entry:object}>} items
+   *        `entry` carries `at` (the observation's `at`) and either `sigs`, `more` or `deleted: true`.
+   *        A `deleted` entry for a file that is still present is an unverified removal and goes stale.
+   * @returns {{ok:boolean, changed:boolean, written:number, stale:string[], failure?:object}}
+   */
+  /**
+   * Items that write nothing are checked against one read of the store, without the writer lock, so an
+   * unchanged refresh takes no lock and creates no lock file. A batch with a write takes the locked path.
+   */
+  function _verifyOnly(cwd, items) {
+    const r = _inspect(cwd);
+    if (!r.entries) return { ok: true, changed: false, written: 0, stale: [] };
+    const stale = [];
+    for (const it of items) {
+      let cur;
+      // Unreadable now: not evidence of the bytes it was planned from, so it is stale and planned again.
+      try { cur = observeFile(it.abs); } catch (_) { stale.push(it.rel); continue; }
+      if (!_sameSource(it.obs, cur)) { stale.push(it.rel); continue; }
+      if ('plan' in it && !_sameEntry(it.plan, r.entries.get(it.rel))) { stale.push(it.rel); continue; }
+      if (!cur.missing) markVerified(it.abs, cur);
+    }
+    return { ok: true, changed: false, written: 0, stale };
+  }
+
+  function updateObserved(cwd, items) {
+    if (items.every((it) => !it.entry)) {
+      const v = _verifyOnly(cwd, items);
+      return { ok: true, changed: false, written: 0, stale: v.stale };
+    }
+    const r = _run(cwd, (entries) => {
+      const stale = [];
+      let written = 0;
+      for (const it of items) {
+        let cur;
+        // Unreadable under the lock: stale, so it is planned again. This keeps one unreadable file from failing the batch.
+        try { cur = observeFile(it.abs); } catch (_) { stale.push(it.rel); continue; }
+        // An item with no entry only verifies its plan: nothing to write if the store agrees.
+        const wantsGone = !it.entry || it.entry.deleted === true;
+        if (!_sameSource(it.obs, cur) || (!wantsGone && cur.missing)) { stale.push(it.rel); continue; }
+        if ('plan' in it && !_sameEntry(it.plan, entries.get(it.rel))) { stale.push(it.rel); continue; }
+        if (!it.entry) { if (!cur.missing) markVerified(it.abs, cur); continue; }
+        const entry = Object.assign({}, it.entry);
+        if (cur.missing) delete entry.src;
+        else entry.src = { h: cur.h, z: cur.fp.z, m: cur.fp.m, c: cur.fp.c, i: cur.fp.i };
+        if (put(entries, it.rel, entry)) {
+          written++;
+          if (!cur.missing) markVerified(it.abs, cur);
+        }
+      }
+      return { stale, written };
+    });
+    if (!r.ok) return { ok: false, changed: false, written: 0, stale: [], failure: r.failure };
+    return { ok: true, changed: r.changed, written: r.value.written, stale: r.value.stale };
+  }
+
+  /**
+   * Build and publish entries for a set of files, re-observing the files that changed while
+   * they were read. `build(rel)` runs outside the lock and returns `{abs, obs, entry}`, or null
+   * when there is nothing to record for that file.
+   *
+   * @returns {{ok:boolean, written:number, failure?:object, unstable?:string[]}}
+   */
+  function publish(cwd, rels, build, opts = {}) {
+    let todo = rels.slice();
+    let written = 0;
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS && todo.length > 0; attempt++) {
+      if (attempt > 1 && typeof opts.beforeAttempt === 'function') opts.beforeAttempt(attempt);
+      const items = [];
+      for (const rel of todo) {
+        const it = build(rel);
+        if (it) items.push(Object.assign({ rel }, it));
+      }
+      if (items.length === 0) return { ok: true, written };
+      const r = updateObserved(cwd, items);
+      if (!r.ok) return { ok: false, written, failure: r.failure };
+      written += r.written;
+      todo = r.stale;
+    }
+    if (todo.length > 0) {
+      return { ok: false, written, failure: _fail('stale-source'), unstable: todo };
+    }
+    return { ok: true, written };
   }
 
   /**
@@ -3500,7 +4228,7 @@ __factories["./src/cache/overlay"] = function(module, exports) {
   /**
    * Drop entries a full run has superseded. Called after a full generate, with the
    * instant that run began.
-   * @returns {number} entries removed
+   * @returns {number} entries removed (0 also when the store could not be updated; see warnOnce)
    */
   function prune(cwd, baseMs) {
     let removed = 0;
@@ -3508,11 +4236,12 @@ __factories["./src/cache/overlay"] = function(module, exports) {
     let any = false;
     for (const e of load(cwd).values()) if (e.at < baseMs) { any = true; break; }
     if (!any) return 0;
-    update(cwd, (entries) => {
+    const r = updateEx(cwd, (entries) => {
       for (const [rel, e] of [...entries]) {
         if (e.at < baseMs) { entries.delete(rel); removed++; }
       }
     });
+    if (!r.ok) { warnOnce(r.failure); return 0; }
     return removed;
   }
 
@@ -3520,6 +4249,18 @@ __factories["./src/cache/overlay"] = function(module, exports) {
   // Facts only the watcher can measure. Written by the watcher process alone;
   // everything derivable (overlay depth, staleness) is computed at read time so it
   // can never disagree with the overlay it describes.
+
+  function writeAtomic(file, text) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(tmp, text, 'utf8');
+      fs.renameSync(tmp, file);
+    } catch (err) {
+      _unlinkQuiet(tmp);
+      throw err;
+    }
+  }
 
   /** @returns {object|null} the recorded watcher telemetry, or null when none */
   function readLive(cwd) {
@@ -3542,8 +4283,10 @@ __factories["./src/cache/overlay"] = function(module, exports) {
   }
 
   module.exports = {
-    SCHEMA, overlayPath, livePath, relKey,
-    load, update, put, apply, pending, prune,
+    SCHEMA, overlayPath, livePath, lockPath, relKey,
+    load, inspect, update, updateEx, updateObserved, publish, put, apply, pending, prune,
+    observeFile, isUnchanged, markVerified,
+    describeFailure, warnOnce,
     readLive, writeLive,
   };
 
@@ -8939,7 +9682,14 @@ __factories["./src/doctor/diagnose"] = function(module, exports) {
       if (ctxFiles.length) {
         const { liveIndexState } = __require('./src/analysis/index-state');
         const live = liveIndexState(cwd);
-        if (live.overlayDepth > 0 || live.watcher) {
+        if (live.store && (live.store.state === 'corrupt' || live.store.state === 'unreadable')) {
+          // Writes are refused until the store is repaired, so the live index cannot be kept current.
+          const what = live.store.state === 'corrupt'
+            ? `not a valid overlay (${live.store.reason})`
+            : `unreadable (${live.store.code})`;
+          add('live', 'Live index', 'warn', `.context/overlay.json is ${what}; writes are refused and the file is left unchanged`,
+            'move or delete .context/overlay.json (keep a copy), then run: sigmap');
+        } else if (live.overlayDepth > 0 || live.watcher) {
           const parts = [];
           if (live.overlayDepth > 0) parts.push(`${live.overlayDepth} file(s) served from the overlay, not yet in the written context files`);
           if (live.watcher) parts.push(live.watcher.running ? `watcher running (pid ${live.watcher.pid})` : 'last watcher is not running');
@@ -29916,24 +30666,35 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
       if (!key) return `${rel} is outside the project.`;
       // The filter a full run applies: an ignored file is not resurrected by a hook.
       if (matchesIgnore(key, loadIgnorePatterns(cwd))) return `${rel} is excluded by .contextignore — not indexed.`;
-      const at = Date.now();
-      let content = args.content;
-      if (typeof content !== 'string') {
-        try { content = fs.readFileSync(abs, 'utf8'); } catch (_) { content = ''; }
+      // Content the agent supplies is not on disk, so it has no source identity to verify. It is
+      // recorded as an unverified entry (the stamp decides ties).
+      if (typeof args.content === 'string') {
+        const at = Date.now();
+        // The same stages a full run applies — a secret in the file is redacted here too.
+        const { sigs, more } = entryParts(abs, args.content, cwd);
+        if (sigs.length === 0) return `No signatures found in ${rel}; the index is unchanged.`;
+        const r = overlay.updateEx(cwd, (entries) => overlay.put(entries, key, more.length > 0 ? { at, sigs, more } : { at, sigs }));
+        if (!r.ok) return `_notify_file_created failed: ${overlay.describeFailure(r.failure)}_`;
+        if (!r.changed) return `${rel} is already indexed from a newer observation; the index is unchanged.`;
+        return `Indexed ${rel}: ${sigs.length} signature(s) now live.`;
       }
-      // The same stages a full run applies — a secret in the file is redacted here
-      // too, and the module-doc line is kept — so this entry cannot replace a
-      // redacted base entry with a leaky one.
-      const { sigs, more } = entryParts(abs, content, cwd);
-      // An empty result is NOT a removal: this tier cannot tell a file with no
-      // signatures from one it cannot read or does not know, and a wrong removal is
-      // worse than a stale entry the next full run replaces. Use notify_file_deleted
-      // for a file that is gone.
-      if (sigs.length === 0) return `No signatures found in ${rel}; the index is unchanged.`;
-      if (!overlay.update(cwd, (entries) => overlay.put(entries, key, more.length > 0 ? { at, sigs, more } : { at, sigs }))) {
-        return `_notify_file_created failed: could not write the live overlay_`;
-      }
-      return `Indexed ${rel}: ${sigs.length} signature(s) now live.`;
+      // Read from disk: the bytes are verified under the writer lock before the entry is recorded.
+      let sigCount = 0;
+      const r = overlay.publish(cwd, [key], (k) => {
+        const obs = overlay.observeFile(abs);
+        if (obs.missing || obs.kind) return null;
+        // An empty result is not recorded (see freshen): it cannot be told apart from an extractor failure.
+        const { sigs, more } = entryParts(abs, obs.text, cwd);
+        sigCount = sigs.length;
+        if (sigs.length === 0) return null;
+        const entry = { at: obs.at, sigs };
+        if (more.length > 0) entry.more = more;
+        return { abs, obs, entry };
+      });
+      if (!r.ok) return `_notify_file_created failed: ${overlay.describeFailure(r.failure)}_`;
+      if (sigCount === 0) return `No signatures found in ${rel}; the index is unchanged.`;
+      if (r.written === 0) return `${rel} is already indexed from a newer observation; the index is unchanged.`;
+      return `Indexed ${rel}: ${sigCount} signature(s) now live.`;
     } catch (err) {
       return `_notify_file_created failed: ${err.message}_`;
     }
@@ -29956,7 +30717,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
       // A signature an agent hands over is scanned like any other.
       const sig = redactSecrets([String(args.signature) + line], abs, entryConfig(cwd)).sigs[0];
       let count = 1;
-      const wrote = overlay.update(cwd, (entries) => {
+      const wrote = overlay.updateEx(cwd, (entries) => {
         const cur = entries.get(key);
         // Adding one symbol must never REPLACE the file's other symbols, so an
         // entry that did not come from a whole-file extraction is additive.
@@ -29969,7 +30730,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
         entries.set(key, entry);
         count = entry.sigs.length;
       });
-      if (!wrote) return `_notify_symbol_added failed: could not write the live overlay_`;
+      if (!wrote.ok) return `_notify_symbol_added failed: ${overlay.describeFailure(wrote.failure)}_`;
       try {
         const total = __require('./src/retrieval/ranker').buildSigIndex(cwd).get(key);
         if (total) count = total.length;
@@ -29986,15 +30747,21 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
     if (!rel) return 'Missing required argument: path';
     try {
       const overlay = __require('./src/cache/overlay');
-      const key = overlay.relKey(cwd, path.resolve(cwd, rel));
+      const abs = path.resolve(cwd, rel);
+      const key = overlay.relKey(cwd, abs);
       if (!key) return `${rel} is outside the project.`;
       let had = false;
       try { had = __require('./src/retrieval/ranker').buildSigIndex(cwd).has(key); } catch (_) {}
       // A tombstone, not a dropped entry: the file may live in the base index,
-      // which only a full run rewrites.
-      if (!overlay.update(cwd, (entries) => overlay.put(entries, key, { at: Date.now(), deleted: true }))) {
-        return `_notify_file_deleted failed: could not write the live overlay_`;
-      }
+      // which only a full run rewrites. It is recorded only if the file is gone on disk.
+      let stillThere = false;
+      const r = overlay.publish(cwd, [key], () => {
+        const obs = overlay.observeFile(abs);
+        if (!obs.missing) { stillThere = true; return null; }
+        return { abs, obs, entry: { at: obs.at, deleted: true } };
+      });
+      if (!r.ok) return `_notify_file_deleted failed: ${overlay.describeFailure(r.failure)}_`;
+      if (stillThere) return `${rel} still exists on disk, so the live index is unchanged. Use notify_file_created to re-index it.`;
       return had ? `Removed ${rel} from the live index.` : `${rel} was not in the live index.`;
     } catch (err) {
       return `_notify_file_deleted failed: ${err.message}_`;
@@ -34749,6 +35516,28 @@ __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
   }
 
   /**
+   * Paths the index holds (files with signatures, and bare files), for the removal check in cache/freshen.
+   * Parsed once per index file: cached by its mtime, size and inode, so a rewritten index is read again.
+   * A corrupt or foreign-schema index yields an empty list, which removes nothing.
+   * @param {string} cwd
+   * @returns {{rels: string[], abs: string[]}|null} the relative paths and, at the same index, their absolute
+   *   forms (computed once per index version); null when there is no index file
+   */
+  const _pathCache = new Map();
+  function readIndexPaths(cwd) {
+    let st;
+    try { st = fs.statSync(indexPath(cwd)); } catch (_) { return null; }
+    const sig = `${st.mtimeMs}:${st.size}:${st.ino}`;
+    const hit = _pathCache.get(cwd);
+    if (hit && hit.sig === sig) return hit.paths;
+    const meta = readFullIndexMeta(cwd);
+    const rels = [...meta.index.keys(), ...meta.bare];
+    const paths = { rels, abs: rels.map((k) => path.join(cwd, k)) };
+    _pathCache.set(cwd, { sig, paths });
+    return paths;
+  }
+
+  /**
    * Load the complete signature index, or an empty Map when absent/unreadable.
    *
    * Deliberately NOT version-busted (unlike .sigmap-cache.json): a stale but
@@ -34838,7 +35627,7 @@ __factories["./src/retrieval/sig-index-store"] = function(module, exports) {
     return readFullIndexMeta(cwd).baseMs;
   }
 
-  module.exports = { writeFullIndex, readFullIndex, readFullIndexMeta, readIndexStamp, indexPath, SCHEMA, INDEX_FILE };
+  module.exports = { writeFullIndex, readFullIndex, readFullIndexMeta, readIndexStamp, readIndexPaths, indexPath, SCHEMA, INDEX_FILE };
 
 };
 
@@ -47780,47 +48569,62 @@ function patchLiveFiles(cwd, config, absFiles, ctx) {
   const { indexLimit, splitForIndex, moreForIndex, EXTRACT_CEILING } = requireSourceOrBundled('./src/cache/entry');
   const patchLimit = indexLimit(config);
   const readLimit = Math.max(patchLimit, EXTRACT_CEILING);
-  const updates = [];
-  let removed = 0;
   let full = false;
+  const absByKey = new Map();
   for (const abs of absFiles) {
     if (watchKind(cwd, config, abs, ctx) !== 'file') continue;
     const key = overlay.relKey(cwd, abs);
-    if (!key) continue;
-    const at = Date.now(); // before the read: an edit during it stays uncovered
-    let content = null;
-    try {
-      // lstat, not stat: a full run lists regular files only (walkDir's
-      // Dirent.isFile() is false for a symlink), so a symlink is not indexed here either.
-      const st = fs.lstatSync(abs);
-      if (st.isDirectory()) { full = true; continue; }
-      if (st.isFile()) content = fs.readFileSync(abs, 'utf8');
-    } catch (_) {
-      // Gone. If the index holds files UNDER this path it was a directory that
-      // was removed or moved away; the platform will not name the files.
+    if (key) absByKey.set(key, abs);
+  }
+  // Each file is read and extracted outside the writer lock. overlay.publish commits a result only
+  // if the file still holds the bytes that were extracted, and re-observes a file that changed
+  // meanwhile (#926 stale-parse rule). outcome keeps the LAST build per key: true = indexed,
+  // false = removed. known() is changed only after the commit succeeds, so a stale retry never
+  // sees a half-applied state.
+  const outcome = new Map();
+  const build = (key) => {
+    const abs = absByKey.get(key);
+    outcome.delete(key);
+    let st = null;
+    try { st = fs.lstatSync(abs); } catch (_) { st = null; }
+    if (st && st.isDirectory()) { full = true; return null; }
+    // lstat, not stat: a full run lists regular files only, so a symlink is not indexed here either.
+    const regular = st !== null && st.isFile();
+    let obs = { at: Date.now(), missing: true };
+    // A file that cannot be read is left as it is (as freshen does): it must not stop the other files' patch.
+    if (regular) { try { obs = overlay.observeFile(abs); } catch (_) { return null; } }
+    // A directory, a special file, or a file that kept changing under us: only a full run can settle it.
+    if (obs.kind) { full = true; return null; }
+    if (obs.missing && st === null) {
+      // The path is gone. If the index holds files UNDER it, it was a directory that was removed or
+      // moved away, and the platform will not name those files.
       const under = key + '/';
       for (const k of ctx.known()) if (k.startsWith(under)) { full = true; break; }
     }
-    let sigs = content === null ? [] : detectAndExtract(abs, content, readLimit, config.exactness, cwd);
+    const sigs = obs.missing ? [] : detectAndExtract(abs, obs.text, readLimit, config.exactness, cwd);
     if (sigs.length === 0) {
-      // A removal only means something for a path the index holds. An editor's
-      // swap or atomic-save temp file comes and goes without ever being indexed,
-      // and must not leave an entry behind.
-      if (ctx.known().has(key)) { updates.push([key, { at, deleted: true }]); ctx.known().delete(key); removed++; }
-      continue;
+      // A removal only means something for a path the index holds. An editor's swap or
+      // atomic-save temp file comes and goes without ever being indexed, and must not leave an entry.
+      if (!ctx.known().has(key)) return null;
+      outcome.set(key, false);
+      return { abs, obs, entry: { at: obs.at, deleted: true } };
     }
     const split = splitForIndex(finishFileSigs(sigs, abs, cwd, config, ctx.testIndex()), config);
-    const entry = { at, sigs: indexSigsFor(abs, content, split.view, config) };
+    const entry = { at: obs.at, sigs: indexSigsFor(abs, obs.text, split.view, config) };
     if (split.more.length > 0) entry.more = moreForIndex(split.more, config);
-    updates.push([key, entry]);
-    ctx.known().add(key);
+    outcome.set(key, true);
+    return { abs, obs, entry };
+  };
+  const r = overlay.publish(cwd, [...absByKey.keys()], build);
+  // A patch that did not land is not a patch: let the caller regenerate. The message names the
+  // category, never the content.
+  if (!r.ok) throw new Error(overlay.describeFailure(r.failure));
+  let removed = 0;
+  for (const [key, live] of outcome) {
+    if (live) ctx.known().add(key);
+    else { ctx.known().delete(key); removed++; }
   }
-  if (updates.length > 0) {
-    // A patch that did not land is not a patch: let the caller regenerate.
-    const wrote = overlay.update(cwd, (entries) => { for (const [k, e] of updates) overlay.put(entries, k, e); });
-    if (!wrote) throw new Error('could not write .context/overlay.json');
-  }
-  return { files: updates.length, removed, full };
+  return { files: r.written, removed, full };
 }
 
 function watchMode(cwd, config) {

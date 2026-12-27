@@ -409,6 +409,8 @@ function liveIndexState(cwd) {
   return {
     overlayDepth: pending.size,
     overlay: all,
+    // The store itself: 'absent', 'ok', 'corrupt' or 'unreadable'. A refused store must be visible here.
+    store: overlay.inspect(cwd),
     watcher,
     lastLatencyMs: t ? num(t.lastLatencyMs) : null,
     lastLatencyPath: t && typeof t.lastLatencyPath === 'string' ? t.lastLatencyPath : null,
