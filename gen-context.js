@@ -30062,6 +30062,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
   const { createCheckpoint, getArchitectureOverview, getDiffContext, logSessionUsage, notifyFileCreated, notifyFileDeleted, notifySymbolAdded } = __require('./src/mcp/handlers-session');
   const { CONTEXT_COLD_FILE, CONTEXT_FILE } = __require('./src/mcp/handlers-shared');
   const { getBudget, getCalleeSignatures, getLines, queryKnowledgeMap, readMemory, squeezeOutput, verifySuggestion } = __require('./src/mcp/handlers-tools');
+  const { swallow } = __require('./src/util/swallow');
 
   function _readContextFiles(cwd) {
     const paths = [path.join(cwd, CONTEXT_FILE), path.join(cwd, CONTEXT_COLD_FILE)];
@@ -30092,7 +30093,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
       const contextFile = resolveContextFile(cwd);
       if (!contextFile) return '';
       let config = {};
-      try { config = __require('./src/config/loader').loadConfig(cwd); } catch (_) {}
+      try { config = __require('./src/config/loader').loadConfig(cwd); } catch (err) { /* optional probe: default config */ swallow(err, 'mcp/handlers _stalenessBanner'); }
       const warning = stalenessWarning(contextStaleness(contextFile, cwd, config, opts), { tail: STALE_TAILS.mcp });
       return warning ? `> ⚠ ${warning}\n\n` : '';
     } catch (_) { return ''; }
@@ -30159,7 +30160,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
 
     const query = args.query.toLowerCase();
     try {
-      try { __require('./src/cache/freshen').freshen(cwd); } catch (_) {}
+      try { __require('./src/cache/freshen').freshen(cwd); } catch (err) { /* optional probe: freshen is best-effort */ swallow(err, 'mcp/handlers searchSignatures'); }
       const { buildSigIndex } = __require('./src/retrieval/ranker');
       // every signature the index keeps: a symbol is found here whenever get_callee_signatures finds it (#982)
       const index = buildSigIndex(cwd, { full: true });
@@ -30227,7 +30228,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
     const { resolveProfile, asOfLabel } = __require('./src/config/models');
     const { tierInfo } = __require('./src/routing/hints');
     let profile = resolveProfile();
-    try { profile = resolveProfile(__require('./src/config/loader').loadConfig(cwd)); } catch (_) {}
+    try { profile = resolveProfile(__require('./src/config/loader').loadConfig(cwd)); } catch (err) { /* optional probe: default model profile */ swallow(err, 'mcp/handlers getRouting'); }
     if (!fs.existsSync(contextPath)) {
       return (
         '_No context file found. Run `node gen-context.js --routing` first._\n\n' +
@@ -30286,7 +30287,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
     } catch (_) {
       return null;
     } finally {
-      if (fd !== undefined) { try { fs.closeSync(fd); } catch (_) { /* already closed */ } }
+      if (fd !== undefined) { try { fs.closeSync(fd); } catch (err) { /* safe cleanup: already closed */ swallow(err, 'mcp/handlers _generatedNote'); } }
     }
   }
 
@@ -30325,7 +30326,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
         lines.push(...sigs);
       } else {
         let pathOnly = false;
-        try { pathOnly = __require('./src/retrieval/sig-index-store').readFullIndexMeta(cwd).bare.includes(targetRel); } catch (_) { /* no index */ }
+        try { pathOnly = __require('./src/retrieval/sig-index-store').readFullIndexMeta(cwd).bare.includes(targetRel); } catch (err) { /* optional probe: no index */ swallow(err, 'mcp/handlers explainFile'); }
         lines.push(pathOnly
           ? '_No signatures to list: the extractor reads nothing from this file, so it is ranked by its path only (query_context can return it)._'
           : (_generatedNote(targetAbs, targetRel) || '_No signatures indexed for this file. Run: node gen-context.js_'));
@@ -30375,7 +30376,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
           const fc = fs.readFileSync(f, 'utf8');
           const imps = extractImports(f, fc, fileSet);
           if (imps.includes(targetAbs)) callers.push(path.relative(cwd, f).replace(/\\/g, '/'));
-        } catch (_) {}
+        } catch (err) { /* optional probe: unreadable candidate caller */ swallow(err, 'mcp/handlers explainFile'); }
       }
       if (callers.length > 0) {
         for (const c of callers) lines.push('- ' + c);
@@ -30454,7 +30455,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
       const topK = Math.min(Math.max(1, parseInt(args.topK, 10) || 10), 25);
       // Build dependency graph for neighbor boost — non-fatal if it fails
       let graph = null;
-      try { graph = buildRankingGraph(cwd); } catch (_) {}
+      try { graph = buildRankingGraph(cwd); } catch (err) { /* optional probe: graph optional */ swallow(err, 'mcp/handlers queryContext'); }
       // Opt-in call-graph neighbor boost + surface enrichment + centrality blend — non-fatal
       let callGraph = null;
       let centrality = null;
@@ -30478,7 +30479,7 @@ __factories["./src/mcp/handlers"] = function(module, exports) {
         if (retrieval && retrieval.bodyWords) {
           bodyWords = __require('./src/retrieval/body-words').loadOrBuild(cwd, index);
         }
-      } catch (_) {}
+      } catch (err) { /* optional probe: optional ranking enrichments */ swallow(err, 'mcp/handlers queryContext'); }
       const results = rank(args.query, index, { topK, cwd, graph, callGraph, centrality, expansions, bodyWords });
       return _stalenessBanner(cwd, { honorOverlay: true }) + formatRankTable(results, args.query);
     } catch (err) {
@@ -30542,6 +30543,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
   const path = require('path');
   const { git } = __require('./src/util/git');
   const { CONTEXT_FILE } = __require('./src/mcp/handlers-shared');
+  const { swallow } = __require('./src/util/swallow');
 
   /**
    * create_checkpoint({ note? }) → string
@@ -30580,7 +30582,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
         lines.push('**Recent commits:**');
         for (const l of log.split('\n')) lines.push(`- ${l}`);
       }
-    } catch (_) {} // ignore — not every project uses git
+    } catch (err) { /* optional probe: not every project uses git */ swallow(err, 'mcp/handlers-session createCheckpoint'); }
     lines.push('');
 
     // ── Context stats ────────────────────────────────────────────────────────
@@ -30645,7 +30647,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
     const store = __require('./src/session/store');
     const { formatUsage } = __require('./src/session/render');
     let config = {};
-    try { config = __require('./src/config/loader').loadConfig(cwd) || {}; } catch (_) {}
+    try { config = __require('./src/config/loader').loadConfig(cwd) || {}; } catch (err) { /* optional probe: default config */ swallow(err, 'mcp/handlers-session logSessionUsage'); }
     const r = recordFromMcp(cwd, args, conn, { config });
     const rec = store.readSessions(cwd).sessions.find((s) => s.id === r.id);
     const out = [`logged ${r.id} [${rec ? rec.provenance : 'unavailable'}] ${formatUsage(rec ? rec.usage : null)}`];
@@ -30734,7 +30736,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
       try {
         const total = __require('./src/retrieval/ranker').buildSigIndex(cwd).get(key);
         if (total) count = total.length;
-      } catch (_) { /* the live-added count stands */ }
+      } catch (err) { /* optional probe: the live-added count stands */ swallow(err, 'mcp/handlers-session notifySymbolAdded'); }
       return `Added signature to ${args.file} (${count} total).`;
     } catch (err) {
       return `_notify_symbol_added failed: ${err.message}_`;
@@ -30751,7 +30753,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
       const key = overlay.relKey(cwd, abs);
       if (!key) return `${rel} is outside the project.`;
       let had = false;
-      try { had = __require('./src/retrieval/ranker').buildSigIndex(cwd).has(key); } catch (_) {}
+      try { had = __require('./src/retrieval/ranker').buildSigIndex(cwd).has(key); } catch (err) { /* optional probe: default not-indexed label */ swallow(err, 'mcp/handlers-session notifyFileDeleted'); }
       // A tombstone, not a dropped entry: the file may live in the base index,
       // which only a full run rewrites. It is recorded only if the file is gone on disk.
       let stillThere = false;
@@ -30805,7 +30807,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
       try {
         const impacts = analyzeImpact(srcFiles, cwd, { depth });
         impactByFile = new Map(impacts.map((r) => [r.file, r.impact]));
-      } catch (_) { /* graph optional */ }
+      } catch (err) { /* optional probe: graph optional */ swallow(err, 'mcp/handlers-session getDiffContext'); }
 
       const scope = a.base ? `vs ${a.base}` : (a.staged ? 'staged' : 'working tree');
       const out = [
@@ -30843,7 +30845,7 @@ __factories["./src/mcp/handlers-session"] = function(module, exports) {
         out.push('');
 
         let src = '';
-        try { src = fs.readFileSync(path.resolve(cwd, rel), 'utf8'); } catch (_) {}
+        try { src = fs.readFileSync(path.resolve(cwd, rel), 'utf8'); } catch (err) { /* optional probe: file may be deleted or unreadable */ swallow(err, 'mcp/handlers-session getDiffContext'); }
         const sigs = src ? extractFile(rel, src) : [];
         if (sigs.length) {
           out.push('```');
@@ -30929,6 +30931,7 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
 
   const fs   = require('fs');
   const path = require('path');
+  const { swallow } = __require('./src/util/swallow');
 
   /**
    * get_lines({ file, start, end }) → string
@@ -30977,7 +30980,7 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
     try {
       const { scan } = __require('./src/security/scanner');
       safeLines = scan(slice, rel).safe;
-    } catch (_) {} // non-fatal: fall back to raw slice
+    } catch (err) { /* optional probe: non-fatal, fall back to raw slice */ swallow(err, 'mcp/handlers-tools getLines'); }
 
     return [
       `# ${rel}:${from}-${to}`,
@@ -31025,7 +31028,7 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
           out.push(`**Focus files:** ${s.topFiles.map((f) => f.file).slice(0, 5).join(', ')}`);
         }
       }
-    } catch (_) { /* session optional */ }
+    } catch (err) { /* optional probe: session optional */ swallow(err, 'mcp/handlers-tools readMemory'); }
 
     return out.join('\n');
   }
@@ -31040,7 +31043,7 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
   function getBudget(args, cwd) {
     const { budgetStatus } = __require('./src/tracking/budget');
     let config = {};
-    try { config = __require('./src/config/loader').loadConfig(cwd) || {}; } catch (_) {}
+    try { config = __require('./src/config/loader').loadConfig(cwd) || {}; } catch (err) { /* optional probe: default config */ swallow(err, 'mcp/handlers-tools getBudget'); }
     const opts = { config };
     if (args && args.session) opts.session = String(args.session);
     if (args && args.budgetTokens != null) opts.budgetTokens = Number(args.budgetTokens);
@@ -31085,7 +31088,7 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
     }
 
     try {
-      try { __require('./src/cache/freshen').freshen(cwd); } catch (_) {}
+      try { __require('./src/cache/freshen').freshen(cwd); } catch (err) { /* optional probe: freshen is best-effort */ swallow(err, 'mcp/handlers-tools getCalleeSignatures'); }
       const { buildSigIndex } = __require('./src/retrieval/ranker');
       const { buildSymbolCandidates, closestMatch, formatSuggestion } = __require('./src/verify/closest-match');
       const index = buildSigIndex(cwd, { full: true }); // a definition past what the ranker reads still counts (#982)
@@ -31157,7 +31160,7 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
     const { issues, summary } = result;
     const cov = __require('./src/verify/coverage');
     let config = {};
-    try { config = __require('./src/config/loader').loadConfig(cwd); } catch (_) {}
+    try { config = __require('./src/config/loader').loadConfig(cwd); } catch (err) { /* optional probe: default config */ swallow(err, 'mcp/handlers-tools verifySuggestion'); }
     const index = cov.indexState(cwd, summary, config);
     const coverage = cov.coverageOf(summary, index);
     summary.coverage = coverage;
@@ -31220,11 +31223,11 @@ __factories["./src/mcp/handlers-tools"] = function(module, exports) {
       try {
         const { loadConfig } = __require('./src/config/loader');
         srcDirs = loadConfig(cwd).srcDirs;
-      } catch (_) {}
+      } catch (err) { /* optional probe: default srcDirs */ swallow(err, 'mcp/handlers-tools squeezeOutput'); }
       try {
         const { buildSigIndex } = __require('./src/retrieval/ranker');
         symbolIndex = buildSigIndex(cwd, { full: true });
-      } catch (_) {}
+      } catch (err) { /* optional probe: symbol enrichment optional */ swallow(err, 'mcp/handlers-tools squeezeOutput'); }
       sq = squeeze(content, { srcDirs, symbolIndex });
     } catch (err) {
       return `_squeeze_output failed: ${err.message}_`;
