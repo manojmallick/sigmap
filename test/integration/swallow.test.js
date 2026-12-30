@@ -117,7 +117,7 @@ test('all 21 src/mcp swallow sites emit their module and function on stderr when
     fs.writeFileSync(path.join(fixture, 'src', 'empty.js'), '// empty\n');
     fs.writeFileSync(path.join(fixture, '.github', 'copilot-instructions.md'), '### src/app.js\n```\nfunction greet(x)  :1-1\n```\n\n### src/caller.js\n```\nconst greet  :1-1\n```\n');
     fs.writeFileSync(path.join(fixture, '.context', 'sig-index.json'), JSON.stringify({
-      version: 1,
+      schema: 1,
       files: {
         'src/app.js': ['function greet(x)  :1-1'],
         'src/caller.js': ['const greet  :1-1'],
@@ -247,8 +247,26 @@ test('all 21 src/mcp swallow sites emit their module and function on stderr when
           h.getRouting({}, cwd);
         }),
         capture('handlers _generatedNote close', () => {
-          fs.closeSync = () => { throw new Error('forced close'); };
-          h.explainFile({ path: 'src/empty.js' }, cwd);
+          const emptyAbs = path.resolve(cwd, 'src/empty.js');
+          const origOpenSync = fs.openSync;
+          let targetFd;
+          fs.openSync = function (p) {
+            const fd = origOpenSync.apply(this, arguments);
+            if (path.resolve(String(p)) === emptyAbs) targetFd = fd;
+            return fd;
+          };
+          fs.closeSync = function (fd) {
+            if (fd === targetFd) {
+              origCloseSync.apply(this, arguments);
+              throw new Error('forced close');
+            }
+            return origCloseSync.apply(this, arguments);
+          };
+          try {
+            h.explainFile({ path: 'src/empty.js' }, cwd);
+          } finally {
+            fs.openSync = origOpenSync;
+          }
         }),
         capture('handlers explainFile meta', () => {
           failMap = { '../retrieval/sig-index-store': true };
