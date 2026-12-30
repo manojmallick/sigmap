@@ -2,6 +2,7 @@
 
 const fs   = require('fs');
 const path = require('path');
+const { swallow } = require('../util/swallow');
 
 /**
  * get_lines({ file, start, end }) → string
@@ -50,7 +51,7 @@ function getLines(args, cwd) {
   try {
     const { scan } = require('../security/scanner');
     safeLines = scan(slice, rel).safe;
-  } catch (_) {} // non-fatal: fall back to raw slice
+  } catch (err) { /* optional probe: non-fatal, fall back to raw slice */ swallow(err, 'mcp/handlers-tools getLines'); }
 
   return [
     `# ${rel}:${from}-${to}`,
@@ -98,7 +99,7 @@ function readMemory(args, cwd) {
         out.push(`**Focus files:** ${s.topFiles.map((f) => f.file).slice(0, 5).join(', ')}`);
       }
     }
-  } catch (_) { /* session optional */ }
+  } catch (err) { /* optional probe: session optional */ swallow(err, 'mcp/handlers-tools readMemory'); }
 
   return out.join('\n');
 }
@@ -113,7 +114,7 @@ function readMemory(args, cwd) {
 function getBudget(args, cwd) {
   const { budgetStatus } = require('../tracking/budget');
   let config = {};
-  try { config = require('../config/loader').loadConfig(cwd) || {}; } catch (_) {}
+  try { config = require('../config/loader').loadConfig(cwd) || {}; } catch (err) { /* optional probe: default config */ swallow(err, 'mcp/handlers-tools getBudget'); }
   const opts = { config };
   if (args && args.session) opts.session = String(args.session);
   if (args && args.budgetTokens != null) opts.budgetTokens = Number(args.budgetTokens);
@@ -158,7 +159,7 @@ function getCalleeSignatures(args, cwd) {
   }
 
   try {
-    try { require('../cache/freshen').freshen(cwd); } catch (_) {}
+    try { require('../cache/freshen').freshen(cwd); } catch (err) { /* optional probe: freshen is best-effort */ swallow(err, 'mcp/handlers-tools getCalleeSignatures'); }
     const { buildSigIndex } = require('../retrieval/ranker');
     const { buildSymbolCandidates, closestMatch, formatSuggestion } = require('../verify/closest-match');
     const index = buildSigIndex(cwd, { full: true }); // a definition past what the ranker reads still counts (#982)
@@ -230,7 +231,7 @@ function verifySuggestion(args, cwd) {
   const { issues, summary } = result;
   const cov = require('../verify/coverage');
   let config = {};
-  try { config = require('../config/loader').loadConfig(cwd); } catch (_) {}
+  try { config = require('../config/loader').loadConfig(cwd); } catch (err) { /* optional probe: default config */ swallow(err, 'mcp/handlers-tools verifySuggestion'); }
   const index = cov.indexState(cwd, summary, config);
   const coverage = cov.coverageOf(summary, index);
   summary.coverage = coverage;
@@ -293,11 +294,11 @@ function squeezeOutput(args, cwd) {
     try {
       const { loadConfig } = require('../config/loader');
       srcDirs = loadConfig(cwd).srcDirs;
-    } catch (_) {}
+    } catch (err) { /* optional probe: default srcDirs */ swallow(err, 'mcp/handlers-tools squeezeOutput'); }
     try {
       const { buildSigIndex } = require('../retrieval/ranker');
       symbolIndex = buildSigIndex(cwd, { full: true });
-    } catch (_) {}
+    } catch (err) { /* optional probe: symbol enrichment optional */ swallow(err, 'mcp/handlers-tools squeezeOutput'); }
     sq = squeeze(content, { srcDirs, symbolIndex });
   } catch (err) {
     return `_squeeze_output failed: ${err.message}_`;
